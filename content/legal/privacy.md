@@ -111,6 +111,8 @@ instructed not to reproduce it anywhere else. That reading is not stored: we kee
 which of your students it could be, and only until the class set is saved (an unsaved scan is deleted after 7 days). Matching a name to a student happens only
 inside our system, and neither request is ever given your class list. Earlier versions cut the name off the top of the page before grading; that also cut
 off questions near the top of a photographed page, so the whole page is now graded.
+For a **writing** class set, only the first request reads the name — the page-matching step —
+and the rubric scoring request that follows is sent no name and no class list at all.
 
 ### 3.3 Collected automatically
 

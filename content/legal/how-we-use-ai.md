@@ -92,6 +92,8 @@ sees on a page -- except that, when a whole class set is graded, it reports the 
 sees on each student's pages so we can check no answers landed on the wrong child (that
 reading is not stored; we keep only which of your students it could be, until the class
 set is saved or, unsaved, for 7 days) -- and the image is deleted automatically on a schedule rather than kept.
+For a **writing** class set that same name reading happens in the page-matching step before any
+scoring; the rubric scoring call itself is sent no name and no roster.
 
 ---
 

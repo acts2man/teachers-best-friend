@@ -676,6 +676,26 @@ export function writingScored(a: Assessment, studentId: string): boolean {
   return rows.length > 0 && rows.every((r) => r.response?.rubricScore !== undefined);
 }
 
+/**
+ * True once this student's writing for THESE pages has been scored and saved:
+ * every rubric trait has a suggested score AND every page in `pageUploadIds`
+ * is already stored to the student. Writing rows carry no `responses` on the
+ * scan group, so the scan session cannot tell a graded essay from an ungraded
+ * one by the group alone -- this reads the saved assessment instead. A student
+ * who was scored earlier but has a NEW page in this row is not "saved": the
+ * new page still needs scoring, so it is not skipped on resume and its pages
+ * are not treated as already graded (review G5/B2).
+ */
+export function writingRowSaved(
+  a: Assessment,
+  studentId: string,
+  pageUploadIds: string[],
+): boolean {
+  if (!writingScored(a, studentId)) return false;
+  const saved = new Set(a.studentUploadIds?.[studentId] ?? []);
+  return pageUploadIds.every((id) => saved.has(id));
+}
+
 /** True once the teacher has confirmed every rubric dimension for this student. */
 export function writingConfirmed(a: Assessment, studentId: string): boolean {
   const rows = writingRows(a, studentId);

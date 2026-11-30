@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome";
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];
@@ -67,6 +67,12 @@ async function open(W, H) {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   await page.goto(BASE + "/assessments?id=math-demo", { waitUntil: "networkidle", timeout: 30000 });
   await page.getByRole("tab", { name: "2. Student writing" }).click();
+  // The writing tab now opens on the class-set camera (review of PR #218); the
+  // one-student view -- where "Replace writing" lives -- is behind "One student
+  // at a time". Switch to it before reaching the button (SF6).
+  const single = page.getByRole("button", { name: /One student at a time/ });
+  await single.waitFor({ timeout: 15000 });
+  await single.click();
   const btn = page.getByRole("button", { name: "Replace writing" });
   await btn.waitFor({ timeout: 15000 });
   await btn.scrollIntoViewIfNeeded();

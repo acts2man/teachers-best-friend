@@ -149,7 +149,7 @@ test("no other save hands sync_workspace the context's one-class `students`", ()
   // argument here is safe.
   const usesClassOnly = (v) =>
     /(?<![.\w$])students\b|\bresult\.students\b/.test(
-      v.replace(/keepOtherClassStudents\(\s*w\.students,\s*students,\s*[^)]*\)/g, "keepOtherClassStudents(ALL, BEFORE, AFTER)"),
+      v.replace(/keepOtherClassStudents\(\s*w\.students,\s*students,\s*(?:result\.students|roster)\s*\)/g, "keepOtherClassStudents(ALL, BEFORE, AFTER)"),
     );
   let checked = 0;
   for (const f of readdirSync("components").filter((x) => x.endsWith(".tsx"))) {

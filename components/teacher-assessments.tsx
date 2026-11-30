@@ -1007,8 +1007,8 @@ export function AssessmentView() {
                 {writingUpload === "class" ? (
                   // The writing class set runs on the SAME class-scan machinery
                   // as a math/reading test (camera, name match, scan session,
-                  // resume, page reservations, Move/Swap/Undo); only grading
-                  // branches to the rubric path (review of PR #218).
+                  // resume, page reservations, the matching-screen pile edits);
+                  // only grading branches to the rubric path (review of PR #218).
                   <ClassScanPanel
                     assessment={a}
                     onUseSingle={() => setWritingUpload("single")}

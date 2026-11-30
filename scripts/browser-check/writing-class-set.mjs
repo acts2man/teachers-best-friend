@@ -8,9 +8,14 @@
 //   4. a reload on the matching screen restores it (scan session);
 //   5. after scoring, a reload brings the rubric scores and each student's pages
 //      back from the saved workspace;
-//   6. the stack is reserved up front; a 402 shows the out-of-credits message.
-// (Move/Swap/Undo, photos-never-lost and mid-grade resume are the SAME shared
-// ClassScanPanel code the math class-set browser checks already exercise.)
+//   6. the stack is reserved up front; a 402 shows the out-of-credits message;
+//   B1. the per-student saves chain on the revision each returns (the mock 409s
+//       a stale one, so a lost student shows up here), and
+//   B3. a NEW student in the first row is saved before its scoring call (the
+//       mock 400s a studentId the saved workspace doesn't know).
+// (The matching-screen pile edits, photos-never-lost and mid-grade resume are
+// the SAME shared ClassScanPanel code the math class-set browser checks already
+// exercise. Single-page Move/Swap/Undo is not part of any class set.)
 import { chromium } from "playwright";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,7 +74,7 @@ async function shoot(page, n) {
 
 /** A context whose mocked workspace + scan session are STATEFUL: a save is read
  *  back on the next load (round trip), and the session survives a reload. */
-function makeContext(browser, { W, H, roster, sameName, reserve402 }) {
+function makeContext(browser, { W, H, roster, sameName, reserve402, newStudent }) {
   const [A, B] = roster;
   const base = JSON.parse(readFileSync(join(OUT, "fixture.json"), "utf8"));
   base.classes = base.classes.map((c) => ({ ...c, demo: false, gradingMode: "percentage" }));
@@ -87,9 +92,17 @@ function makeContext(browser, { W, H, roster, sameName, reserve402 }) {
     await ctx.route("**/api/workspace", (r) => {
       if (r.request().method() === "GET") return r.fulfill(json({ workspace: state.served, revision: state.revision, aiReady: true, authProvider: "supabase", impersonating: null }));
       const body = JSON.parse(r.request().postData() || "{}");
+      // The real route: a PUT whose revision is not the current one is a stale
+      // write and gets 409 (app/api/workspace/route.ts). This is what the whole
+      // class set leans on -- every per-student save must carry the revision the
+      // LAST save returned, or the 2nd save onward 409s and only the first
+      // student is kept (B1). Without this the mock cannot catch that bug.
+      if (body.revision !== state.revision)
+        return r.fulfill(json({ error: "This classroom changed in another tab. Reload to see the latest version before saving." }, 409));
       state.saved = body.workspace || body;
       state.served = state.saved; // read back on the next load -> round trip
       state.revision += 1;
+      state.saves = (state.saves ?? 0) + 1;
       return r.fulfill(json({ revision: state.revision }));
     });
     await ctx.route("**/api/quota", (r) => r.fulfill(json({ plan_id: "starter", quota: 500, used: 0, remaining: 500, can_scan: true })));
@@ -114,10 +127,24 @@ function makeContext(browser, { W, H, roster, sameName, reserve402 }) {
       if (p.mode === "name_strip") {
         const first = p.uploadIds[0];
         // The first pile's body ids are 1,3,5 (strips 2,4,6); the second 7,9,11.
-        const which = first === "upload-2" ? A.name : first === "upload-8" ? (sameName ? A.name : B.name) : "";
+        // `newStudent`: the first pile reads as a name NOT on the roster, so its
+        // row becomes a new student the teacher adds -- the case that 400'd
+        // before B3 (the new student was scored before any save wrote it).
+        const firstName = newStudent ? "Pat Quinn" : A.name;
+        const which = first === "upload-2" ? firstName : first === "upload-8" ? (sameName ? A.name : B.name) : "";
         return r.fulfill(json({ result: { pages: [{ page: 0, name: which, confidence: 96, box: { x: 0.1, y: 0.05, width: 0.5, height: 0.08 } }] } }));
       }
       if (p.mode === "writing") {
+        // The real server checks the studentId is in the SAVED workspace, in the
+        // assessment's class (lib/analyze-shared.ts). A new student scored before
+        // its save would 400 here -- which is exactly what B3 must prevent.
+        const w = state.served;
+        const asst = w.assessments.find((x) => x.id === p.assessmentId);
+        const known = asst && (w.students || []).some((s) => s.id === p.studentId && s.classId === asst.classId);
+        if (!known) {
+          state.studentIdRejections = (state.studentIdRejections ?? 0) + 1;
+          return r.fulfill(json({ error: "Choose a student from this assessment’s classroom." }, 400));
+        }
         state.writingReqs.push({ studentId: p.studentId, pages: p.uploadIds.length });
         const responses = TRAITS.map((t, i) => ({
           id: p.studentId + t.id, studentId: p.studentId, questionId: t.id, answer: "", correct: i === 0,
@@ -270,6 +297,44 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   } catch (e) {
     fail.push(`402: stopped -- ${String(e.message || e).split("\n")[0]}`);
     await page.screenshot({ path: join(OUT, "writing-class-set-FAILED-402.png") });
+  }
+  await ctx.close();
+}
+
+// B1 + B3: a NEW student in the first row is saved before any scoring call, and
+// the per-student saves each carry the revision the last one returned. The mock
+// now 409s a stale revision and 400s a studentId the saved workspace doesn't
+// know, so a regression in either shows up here as an unscored student.
+{
+  const { ctx, state } = await makeContext(browser, { W: 390, H: 844, roster, newStudent: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  try {
+    await openCamera(page);
+    await captureTwoStudents(page);
+    const score = page.getByRole("button", { name: /^Score 2 students$/ });
+    await score.waitFor({ timeout: 30000 });
+    check(!(await score.isDisabled()), `new: an off-roster name is ready to score as a new student`);
+    await score.click();
+    await page.waitForFunction(() => !document.querySelector(".class-scan-groups"), null, { timeout: 30000 }).catch(() => {});
+    await sleep(500);
+    const savedA = state.saved?.assessments?.find((x) => x.id === "writing-demo");
+    const baseIds = new Set(roster.map((s) => s.id));
+    const created = (state.saved?.students || []).filter((s) => !baseIds.has(s.id) && (savedA?.studentUploadIds?.[s.id] || []).length);
+    check(created.length === 1, `new: one new student was created and saved (${created.length})`);
+    check(!state.studentIdRejections, `new: the new student's scoring call was not rejected -- it was saved first (${state.studentIdRejections ?? 0} rejections)`);
+    const newId = created[0]?.id;
+    const scoredNew = (savedA?.responses || []).filter((r) => r.studentId === newId && r.rubricScore !== undefined);
+    check(scoredNew.length === 2, `new: the new student was scored on both traits (${scoredNew.length})`);
+    const scoredB = (savedA?.responses || []).filter((r) => r.studentId === B.id && r.rubricScore !== undefined);
+    check(scoredB.length === 2, `new: the existing student in the second row was also scored (B1: no 409 on the 2nd save)`);
+    check((state.writingReqs || []).some((q) => q.studentId === newId && q.pages === 3), `new: one writing call for the new student, with its 3 pages`);
+    check(errors.length === 0, `new: no page errors ${errors.join(" | ")}`);
+    await page.screenshot({ path: join(OUT, "writing-class-set-new.png") });
+  } catch (e) {
+    fail.push(`new: stopped -- ${String(e.message || e).split("\n")[0]} ${errors.join(" | ")}`);
+    await page.screenshot({ path: join(OUT, "writing-class-set-FAILED-new.png") });
   }
   await ctx.close();
 }

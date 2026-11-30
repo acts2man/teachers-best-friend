@@ -59,7 +59,7 @@ import {
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
 import { Action, Pick, Pill, SectionTitle, Score } from "./teacher-shared";
-import { activeQuestions, confirmedGradesAtRisk, preparationGaps, replaceWritingResponses, writingScored } from "@/lib/teacher-workflow";
+import { activeQuestions, confirmedGradesAtRisk, preparationGaps, replaceWritingResponses, writingRowSaved } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { classroomColors, reconcileEvidence } from "@/lib/teacher-data";
 import { isWritingAssessment } from "@/lib/ela";
@@ -281,6 +281,16 @@ export function ClassScanPanel({
   // `writing` below (review of PR #218). Per-student page cap matches the
   // one-student writing panel (the grading request holds one essay).
   const writing = isWritingAssessment(a);
+  // Whether a scan row's pages count as already graded -- the test
+  // pagesWithoutRow uses to decide which pages to keep for the next grading
+  // and which to leave behind. Writing rows carry no `responses` (their scores
+  // live on the assessment, keyed to rubric traits), so the math default would
+  // read every scored essay as ungraded; writing passes a test against the
+  // saved assessment instead (B2).
+  const rowSaved = writing
+    ? (g: Pick<ResolvedGroup, "key" | "pageUploadIds" | "responses" | "name" | "studentId">) =>
+        !!g.studentId && writingRowSaved(a, g.studentId, g.pageUploadIds)
+    : undefined;
   const WRITING_PAGES_PER_STUDENT = 12;
   const online = useOnline();
   const [scanning, setScanning] = useState(false);
@@ -1624,14 +1634,37 @@ export function ClassScanPanel({
     let next: Assessment = a;
     let done = 0;
     let graded = 0;
+    // Students already scored and saved before this run (a reload mid-scoring,
+    // then Save again): skipped here, but they ARE scored, so they count toward
+    // the total and must not be reported as "couldn't be scored" (review G5).
+    let alreadyScored = 0;
     let outOfScans = false;
     let saveFailed = false;
+    // Students created here for a "new" row exist only in the browser until a
+    // save writes them. The writing scoring call checks its studentId against
+    // the SAVED workspace (lib/analyze-shared.ts) and rejects an id it cannot
+    // find -- so a new student in the very first row would 400 before any save
+    // had a chance to run. Persist every new student first, in one save, then
+    // score. The pages are folded per student inside the loop as before.
+    if (created.length) {
+      const ok = await save({
+        ...w,
+        students: reconcileEvidence(keepOtherClassStudents(w.students, students, roster), next),
+        assessments: w.assessments.map((x) => (x.id === a.id ? next : x)),
+      });
+      if (!ok) {
+        setSaving(false);
+        setStatus("");
+        return;
+      }
+    }
     try {
       for (const row of rows) {
         // Resume-safe: a student already scored (a reload mid-scoring, then Save
         // again) is not scored or charged a second time.
-        if (!replaceConfirmed && writingScored(next, row.studentId)) {
+        if (!replaceConfirmed && writingRowSaved(next, row.studentId, row.pageUploadIds)) {
           done++;
+          alreadyScored++;
           continue;
         }
         let responses: StudentResponse[] = [];
@@ -1700,7 +1733,7 @@ export function ClassScanPanel({
             students: reconcileEvidence(keepOtherClassStudents(w.students, students, roster), next),
             assessments: w.assessments.map((x) => (x.id === a.id ? next : x)),
           },
-          graded + " of " + rows.length + " essays scored — confirm or change each trait",
+          graded + alreadyScored + " of " + rows.length + " essays scored — confirm or change each trait",
         );
         if (!ok) {
           saveFailed = true;
@@ -1713,31 +1746,42 @@ export function ClassScanPanel({
       setSaving(false);
       setStatus("");
     }
+    // A save that genuinely failed leaves the scan as it is -- the workspace
+    // was not persisted, so clearing or releasing now would strand it. Every
+    // other way out finalizes.
+    if (saveFailed) return;
+    // Keep any pages no scored row covers for the next grading, or clear the
+    // scan -- exactly as the math save does. This also hands back the piles the
+    // teacher discarded, and, when an out-of-credits break stopped us partway,
+    // the students we never reached: without it those reservations would sit on
+    // the meter until the ~2h expiry (NIT10). Scored students were each saved
+    // as they finished, and releaseStack returns only never-graded
+    // reservations, so a scored page stays charged.
+    const left = pagesWithoutRow(piles, groups, discarded, rowSaved);
+    if (left.length) keepForNextGrading(left);
+    else reset();
     if (outOfScans) {
       toast.error("You’ve run out of scan credits, so the rest couldn’t be scored. The pages are saved.", {
         action: { label: SEE_PLANS.label, onClick: () => window.location.assign(SEE_PLANS.href) },
       });
       return;
     }
-    if (saveFailed) return;
-    // Done: keep any pages no scored row covers (discarded piles) for the next
-    // grading, or clear the scan -- exactly as the math save does.
-    const left = pagesWithoutRow(piles, groups, discarded);
-    if (left.length) keepForNextGrading(left);
-    else reset();
+    // Students scored = newly scored this run + any already scored before a
+    // reload. The gap is the students whose essay genuinely could not be read.
+    const scored = graded + alreadyScored;
+    const failed = rows.length - scored;
     toast.success(
-      graded +
+      scored +
         " student" +
-        (graded === 1 ? "" : "s") +
+        (scored === 1 ? "" : "s") +
         " scored from the scanned class set" +
         (created.length ? " (" + created.length + " new)" : "") +
         " — tap “One student at a time” to confirm or change each trait",
     );
-    if (graded < rows.length)
+    if (failed > 0)
       toast.warning(
-        rows.length -
-          graded +
-          (rows.length - graded === 1 ? " student's writing" : " students' writing") +
+        failed +
+          (failed === 1 ? " student's writing" : " students' writing") +
           " couldn’t be scored. The pages are saved — score those on the one-student view.",
       );
   }
@@ -1852,7 +1896,7 @@ export function ClassScanPanel({
       // Pages no row covers -- the rest of a run that stopped part-way, or
       // pages the other device added mid-grade -- are kept for the next
       // grading instead of cleared with the rest (G1).
-      const left = pagesWithoutRow(piles, groups, discarded);
+      const left = pagesWithoutRow(piles, groups, discarded, rowSaved);
       if (left.length) keepForNextGrading(left);
       else reset();
       // Straight into grading by question, not the one-student-at-a-time list
@@ -1880,6 +1924,45 @@ export function ClassScanPanel({
     if (!run || splitting || busyScanning || !belongsToRun(g, run)) return;
     const first = g.pageIndexes.slice(0, at);
     const second = g.pageIndexes.slice(at);
+    if (!first.length || !second.length) return;
+    // Writing never re-grades here. Each student's essay is scored on its own
+    // against the rubric at save time (gradeWritingAndSave), not read off a
+    // class_scan answer key -- so a split is a pure reshaping of the pages into
+    // two rows, no AI call. The class_scan request below would always come back
+    // empty on a rubric test and still spend a scan credit; the whole point of
+    // the split is to let the teacher name the second student, which costs
+    // nothing. The first half keeps the row's match; the second is unassigned.
+    if (writing) {
+      const firstIds = g.pageUploadIds.slice(0, at);
+      const secondIds = g.pageUploadIds.slice(at);
+      const rows: ResolvedGroup[] = [
+        { ...g, key: g.key + "-1", pageIndexes: first, pageUploadIds: firstIds, responses: [] },
+        {
+          ...g,
+          key: g.key + "-2",
+          pageIndexes: second,
+          pageUploadIds: secondIds,
+          responses: [],
+          studentId: null,
+          candidateIds: [],
+          suggestedId: null,
+          matchConfidence: 0,
+          unassigned: "split",
+          name: "",
+          detectedName: "",
+        },
+      ];
+      const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();
+      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? rows : [x])) : prev));
+      setDiscarded((d) => {
+        if (!d.has(g.key)) return d;
+        const next = new Set(d);
+        next.add(g.key + "-1").add(g.key + "-2");
+        return next;
+      });
+      toast.success("Split into two students. Choose who the second one is, then score.");
+      return;
+    }
     setSplitting(g.key);
     try {
       const batches = planScanBatches([first, second], run.ids, activeQuestions(a).length);
@@ -1960,7 +2043,7 @@ export function ClassScanPanel({
   // Papers the roster could not narrow to one student. The teacher answers
   // these; nothing is chosen for them, and nothing is saved until they have.
   // Pages on screen that no row covers: kept for the next grading on save.
-  const notGraded = pagesWithoutRow(piles, groups, discarded).flat().length;
+  const notGraded = pagesWithoutRow(piles, groups, discarded, rowSaved).flat().length;
   const undecided = live.filter((g) => g.candidateIds.length > 0 || g.unassigned);
   // Two papers on one student. Not blocked -- a child really can hand in two
   // sheets -- but it is the shape a misread name makes, so it is said plainly

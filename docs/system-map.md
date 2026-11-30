@@ -507,9 +507,15 @@ unassigned is always allowed.
   prop — so it reuses that machinery unchanged: the `ScanCamera mode="class"` camera with
   `onStudent`/`onFinish` (a photo of each page never leaves the camera's saved copy until it has
   uploaded), the scan session (`/api/scans/session`) and `resumeScan`, the up-front page
-  reservation (`/api/scans/reserve`, the "doesn't fit your credits" 402 check), Move/Swap/Undo
-  with new ids, and the "no two piles to one student without resolving" rule — for writing made a
+  reservation (`/api/scans/reserve`, the "doesn't fit your credits" 402 check), the matching-screen
+  edits (reassign a pile to a student `chooseStudent`, rename `updateGroup`, discard a pile
+  `toggleDiscard`, split a row `splitGroup`, and undo the last page), and the "no two piles to one
+  student without resolving" rule — for writing made a
   **hard block** (a rubric score would overwrite the other pile's), where math only warns.
+  (Single-page **Move/Swap/Undo across students** — `MixupPanel`, `lib/answer-mixups.ts` — is NOT
+  part of any class-set flow, math or writing; it lives only in the one-student
+  `StudentResponseReview` on the question-grading screen. The class set reassigns and discards
+  whole piles, it does not move a single page between students.)
   Only the **grading step branches** (`writing = isWritingAssessment(a)`): a writing scan does the
   name pass + matching but grades nothing up front (an essay match is made from the name and the
   page, not from answers); the teacher checks the matches, then each student's pages go to the

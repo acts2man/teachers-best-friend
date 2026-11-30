@@ -5,7 +5,10 @@
 // student's pages with one `mode: "writing"` rubric call and saves via
 // `replaceWritingResponses`. Everything else — the camera's onStudent/onFinish
 // (photos never cleared before upload), the scan session + resumeScan, the
-// up-front page reservation (402 check), Move/Swap/Undo — is the shared code.
+// up-front page reservation (402 check), the matching-screen pile edits (reassign,
+// rename, discard, split, undo last page) — is the shared code. (Single-page
+// Move/Swap/Undo across students is NOT in any class-set flow; it lives only in the
+// one-student StudentResponseReview.)
 //
 // Fails on f595316, where the class set was a separate `writing-class-scan.tsx`
 // component that re-solved the camera/match flow and had no reservation,

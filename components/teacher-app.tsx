@@ -158,6 +158,17 @@ export default function TeacherApp({ view }: { view: string }) {
     () => workspaceSnapshot?.workspace ?? null,
   );
   const [revision, setRevision] = useState(() => workspaceSnapshot?.revision ?? 0);
+  // The revision that save() sends in its PUT body. It is a ref, not the
+  // `revision` state, because a class-set save loops save() several times in a
+  // row (one per student) within a single render: the state does not advance
+  // between those calls, so the 2nd save onward would send the revision the
+  // 1st started from and the server would 409 it as stale ("This classroom
+  // changed in another tab") -- losing every student after the first. The ref
+  // is advanced synchronously on each successful save, so sequential saves
+  // chain 7->8->9. A genuinely stale write from another tab still 409s,
+  // because reload()/save() keep the ref in step with what the server last
+  // returned.
+  const revisionRef = useRef(revision);
   const [loaded, setLoaded] = useState(() => Boolean(workspaceSnapshot));
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -233,6 +244,7 @@ export default function TeacherApp({ view }: { view: string }) {
       };
       workspaceSnapshot = nextSnapshot;
       setW(nextSnapshot.workspace);
+      revisionRef.current = nextSnapshot.revision;
       setRevision(nextSnapshot.revision);
       setAiReady(nextSnapshot.aiReady);
       setAuthProvider(nextSnapshot.authProvider);
@@ -355,7 +367,7 @@ export default function TeacherApp({ view }: { view: string }) {
       const r = await fetch("/api/workspace", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: next, revision }),
+        body: JSON.stringify({ workspace: next, revision: revisionRef.current }),
       });
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
@@ -368,6 +380,7 @@ export default function TeacherApp({ view }: { view: string }) {
         impersonating,
       };
       setW(next);
+      revisionRef.current = d.revision;
       setRevision(d.revision);
       if (message) toast.success(message);
       return true;
