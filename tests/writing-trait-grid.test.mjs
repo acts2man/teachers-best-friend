@@ -118,9 +118,18 @@ test("B1/B6: the reteach note carries the trait, level and rubric descriptor —
   assert.match(note, /level 2 of 4/);
   assert.match(note, /Approaching/);
   assert.match(note, /A clear claim/, "the rubric's description of the trait");
-  // No per-level counts of any shape.
-  assert.doesNotMatch(note, /\d+ at level \d+/, "no per-level counts");
+  // No per-level counts. The removed breakdown was `${c} at level ${i+1}`
+  // joined with ", " -> "2 at level 1, 0 at level 2, …": a comma-joined list
+  // across every level. Assert against THAT shape (and any "N students" tally),
+  // not against the bare phrase "at level" -- the kept single-level wording
+  // ("students at level 2 of 4") contains "at level", so a looser pattern would
+  // false-alarm (SF3, review of #217).
+  assert.doesNotMatch(note, /\d+ at level \d+\s*(?:,|and)/, "no comma-joined per-level count list");
+  assert.doesNotMatch(note, /\b\d+\s+students\b/, "no student tally (e.g. '2 students')");
   assert.doesNotMatch(note, /scores were|Across the class/, "no class score breakdown");
+  // Sanity: the kept single-level wording does contain "at level", so the old
+  // pattern would have fired on it -- proving the new patterns are needed.
+  assert.match(note, /at level 2 of 4/, "the kept wording names the one tapped level");
   for (const s of students) assert.doesNotMatch(note, new RegExp(s.name), "no student name");
   // B6: the top level is not worded as "most attention needed".
   const top = writingTraitReteachNote({ trait: "Answer", level: 4, max: 4, levelLabel: "Exceeding", descriptor: "A clear claim" });
@@ -134,22 +143,57 @@ test("B1: the grid's Reteach link sends the trait/level/rubric-desc and NO count
   assert.match(src, /"&traitLevel=" \+\s*cell\.level/);
   assert.match(src, /"&traitMax=" \+\s*row\.max/);
   assert.match(src, /"&traitLevelName=" \+\s*encodeURIComponent\(cell\.levelInfo\.level\)/);
-  assert.match(src, /"&traitDesc=" \+\s*encodeURIComponent\(row\.dimension\.descriptor/);
+  // traitDesc is the rubric descriptor capped at 400 (SF2).
+  assert.match(src, /"&traitDesc=" \+\s*encodeURIComponent\(desc\)/);
+  assert.match(src, /const desc = \(row\.dimension\.descriptor \|\| ""\)\.slice\(0, 400\)/, "the descriptor is capped at 400");
+  // The RESOLVED catalog code is what is sent as standard=, not the rubric's
+  // own (possibly lettered) code.
+  assert.match(src, /"&standard=" \+/);
+  assert.match(src, /encodeURIComponent\(resolved \?\? ""\)/);
   // The per-level counts are gone from the request entirely.
   assert.doesNotMatch(src, /traitCounts|counts\.join/);
   // No student id or name in the URL it builds.
   const start = src.indexOf("const reteach = () =>");
-  const reteach = src.slice(start, src.indexOf("encodeURIComponent(row.dimension.descriptor", start) + 60).replace(/\/\/[^\n]*/g, "");
+  const reteach = src.slice(start, src.indexOf("encodeURIComponent(desc)", start) + 30).replace(/\/\/[^\n]*/g, "");
   assert.doesNotMatch(reteach, /student=|students=|\.studentId|cell\.students/, "no student identity in the reteach URL");
 });
 
-test("B5: Reteach is offered only when the trait's standard is in the catalog; a note otherwise", () => {
+test("B5: Reteach is offered only when the trait's standard resolves to a catalog code; a note otherwise", () => {
   const src = readFileSync("components/writing-trait-grid.tsx", "utf8");
   assert.match(src, /reteachStandards: Set<string>/, "the catalog codes are a prop");
-  assert.match(src, /const canReteach = code !== "" && reteachStandards\.has\(code\)/);
+  // The gate now resolves (exact/case/lettered-parent) instead of exact-match.
+  assert.match(src, /const resolved = resolveReteachStandard\(code, reteachStandards\)/);
+  assert.match(src, /const canReteach = resolved !== null/);
   assert.match(src, /canReteach \?/, "the action is gated on canReteach");
   assert.match(src, /no standard in your catalog/, "the not-found case explains itself instead of a dead end");
+  // The panel shows the resolved code and, when it differs, the rubric's own.
+  assert.match(src, /Builds a lesson for <strong>\{resolved\}<\/strong>/);
+  assert.match(src, /resolved !== code \?/, "shows '(your rubric: …)' when the code was resolved to a parent");
   // AssessmentView passes the catalog codes.
   const av = readFileSync("components/teacher-assessments.tsx", "utf8");
   assert.match(av, /reteachStandards=\{new Set\(catalog\.map\(\(s\) => s\.code\)\)\}/);
+});
+
+test("B1: resolveReteachStandard resolves exact, case-insensitive, and a lettered parent; null otherwise", () => {
+  const { resolveReteachStandard } = bundle("lib/teacher-catalog.ts");
+  // Michael's grade-4 California catalog has the parent codes, not the lettered
+  // sub-standards his rubric cites.
+  const catalog = new Set(["W.4.2", "W.4.4", "W.4.9", "L.4.2"]);
+  // exact
+  assert.equal(resolveReteachStandard("W.4.2", catalog), "W.4.2");
+  // case-insensitive
+  assert.equal(resolveReteachStandard("w.4.2", catalog), "W.4.2");
+  assert.equal(resolveReteachStandard("l.4.2", catalog), "L.4.2");
+  // lettered parent (W.4.2.B, W.4.2.E, W.4.2.b all -> W.4.2)
+  assert.equal(resolveReteachStandard("W.4.2.B", catalog), "W.4.2");
+  assert.equal(resolveReteachStandard("W.4.2.E", catalog), "W.4.2");
+  assert.equal(resolveReteachStandard("W.4.2.b", catalog), "W.4.2");
+  // none: a code with no catalog match at any step (e.g. Common Core grade 4,
+  // whose built-in list has no W.4/L.4 codes), and the empty/blank code.
+  assert.equal(resolveReteachStandard("RI.4.1", catalog), null);
+  assert.equal(resolveReteachStandard("W.5.1", catalog), null);
+  assert.equal(resolveReteachStandard("", catalog), null);
+  assert.equal(resolveReteachStandard("   ", catalog), null);
+  // A lettered code whose parent is also absent stays null.
+  assert.equal(resolveReteachStandard("RI.4.1.A", catalog), null);
 });

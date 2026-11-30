@@ -392,7 +392,11 @@ export function ReteachView() {
       level: Number(p.get("traitLevel") ?? "1"),
       max: Number(p.get("traitMax")) || 4,
       levelName: p.get("traitLevelName") || "",
-      descriptor: p.get("traitDesc") || "",
+      // Capped at 400 on the way into the request too (the grid caps it on the
+      // way into the URL): a teacher-typed or photo-read rubric description
+      // could, rarely, carry a name, and this bounds how much of one can ride
+      // along (docs/student-data-flow.md section 4).
+      descriptor: (p.get("traitDesc") || "").slice(0, 400),
     };
   };
   const traitReteach = parseTraitReteach(params);

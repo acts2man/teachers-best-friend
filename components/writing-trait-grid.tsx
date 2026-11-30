@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Avatar, Action } from "./teacher-shared";
 import { writingTraitGrid, type WritingTraitCell, type WritingTraitRow } from "@/lib/teacher-class-analysis";
+import { resolveReteachStandard } from "@/lib/teacher-catalog";
 import type { Assessment, Student } from "@/lib/teacher-types";
 
 /**
@@ -152,14 +153,26 @@ function TraitCellPanel({
 }) {
   const phone = useIsMobile();
   const code = row.dimension.standard.trim();
-  const canReteach = code !== "" && reteachStandards.has(code);
+  // The rubric's code resolved to one the catalog actually has (a lettered
+  // sub-standard like W.4.2.B falls back to its parent W.4.2); null when the
+  // catalog has nothing for it, which keeps the plain note instead of a
+  // dead-end button (review of #217).
+  const resolved = resolveReteachStandard(code, reteachStandards);
+  const canReteach = resolved !== null;
+  // A teacher-typed or photo-read rubric description could, in the rare case,
+  // carry a name; cap it so a stray one cannot ride along at length (the
+  // planner caps it again on the way into the request). 400 holds every
+  // built-in rubric descriptor with room to spare.
+  const desc = (row.dimension.descriptor || "").slice(0, 400);
   const reteach = () =>
     go(
       "/lessons?assessment=" +
         a.id +
         "&intent=reteach" +
         "&standard=" +
-        encodeURIComponent(code) +
+        // The RESOLVED catalog code, so the planner plans against a standard it
+        // has -- not the rubric's lettered code, which the catalog may lack.
+        encodeURIComponent(resolved ?? "") +
         // Trait name, the tapped level (and its max and meaning), and the
         // rubric's description of the trait: this -- and nothing about any
         // student, and no per-level count -- is what the lesson request sends to
@@ -173,7 +186,7 @@ function TraitCellPanel({
         "&traitLevelName=" +
         encodeURIComponent(cell.levelInfo.level) +
         "&traitDesc=" +
-        encodeURIComponent(row.dimension.descriptor || ""),
+        encodeURIComponent(desc),
     );
   return (
     <Sheet open onOpenChange={(v) => !v && onClose()}>
@@ -207,7 +220,8 @@ function TraitCellPanel({
                   Reteach this trait
                 </Action>
                 <p className="cell-meta">
-                  Builds a lesson for <strong>{row.dimension.name}</strong>. Only the trait name, the
+                  Builds a lesson for <strong>{resolved}</strong>
+                  {resolved !== code ? <> (your rubric: {code})</> : null}. Only the trait name, the
                   level and the rubric&rsquo;s description of the trait are sent to the AI — never a
                   student&rsquo;s name, a score count or any writing.
                 </p>
