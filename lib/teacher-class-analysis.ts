@@ -231,7 +231,9 @@ export type WritingTraitRow = {
  * on the responses (keyed by trait id) -- no AI call, no new stored field.
  */
 export function writingTraitGrid(a: Assessment, students: Student[]): WritingTraitRow[] {
-  return rubricDimensions(a).map((dimension) => {
+  // Skip a trait with no id: nothing keys a score to it, and two empty ids would
+  // collide as React keys in the grid (review of #217).
+  return rubricDimensions(a).filter((d) => d.id).map((dimension) => {
     const max = dimension.max > 0 ? dimension.max : 4;
     const byStudentLevel = new Map<string, Student[]>();
     const notScored: Student[] = [];
@@ -252,8 +254,12 @@ export function writingTraitGrid(a: Assessment, students: Student[]): WritingTra
       const key = String(r.rubricScore);
       (byStudentLevel.get(key) ?? byStudentLevel.set(key, []).get(key)!).push(student);
     }
+    // From level 0: setWritingScore allows a 0, so a 0 must have a box of its
+    // own or it is counted in `scored` but shown nowhere (review of #217). The
+    // cells now cover every level a score can take (0..max), so their counts
+    // always sum to `scored`.
     const cells: WritingTraitCell[] = [];
-    for (let level = 1; level <= max; level++) {
+    for (let level = 0; level <= max; level++) {
       const studentsAt = byStudentLevel.get(String(level)) ?? [];
       cells.push({ level, count: studentsAt.length, students: studentsAt, levelInfo: rubricLevel(level, max) });
     }

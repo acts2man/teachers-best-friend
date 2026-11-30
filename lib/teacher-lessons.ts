@@ -5,21 +5,31 @@ export function hasCuratedLesson(s:Standard){return ["4.OA.A.3","4.NBT.B.5","4.N
 
 /**
  * The lesson note for a "Reteach this trait" from the writing trait grid
- * (Michael, 11 Nov 2026). It is what the lesson request sends to the AI as its
- * free-text context, so by construction it carries ONLY the trait name, the
- * level the teacher tapped, and the whole-class level counts -- never a
- * student's name or writing (docs/student-data-flow.md section 4). Pure, so the
- * "no identity" contract is a test, not a hope.
+ * (Michael, 11 Nov 2026; review of #217). It is what the lesson request sends to
+ * the AI as its free-text context, so by construction it carries ONLY the trait
+ * NAME, the LEVEL the teacher tapped (its number, max and plain-language
+ * meaning), and the rubric's own description of the trait -- all rubric text,
+ * never a per-level count, a student's name, an id or any writing
+ * (docs/student-data-flow.md section 4). Pure, so the "no student data"
+ * contract is a test, not a hope.
+ *
+ * Worded by the level's MEANING, not "most attention at level X" -- that read
+ * wrong for the top level, whose students are already strong (review of #217).
  */
-export function writingTraitReteachNote(input: { trait: string; level: number; max: number; counts: number[] }): string {
-  const { trait, level, max, counts } = input;
-  const breakdown = counts.map((c, i) => `${c} at level ${i + 1}`).join(", ");
-  return (
-    `Reteach the writing trait "${trait}". ` +
-    `Most attention is needed at level ${level} of ${max}. ` +
-    `Across the class the confirmed scores were: ${breakdown} (out of ${max}). ` +
-    `Build a short lesson that moves students up on this trait.`
-  );
+export function writingTraitReteachNote(input: {
+  trait: string;
+  level: number;
+  max: number;
+  levelLabel: string;
+  descriptor: string;
+}): string {
+  const { trait, level, max, levelLabel, descriptor } = input;
+  const atTop = level >= max;
+  const focus = atTop
+    ? `These students are already at the top level for this trait (level ${level} of ${max}, ${levelLabel}); plan a short lesson to stretch them further on it.`
+    : `Plan a short lesson for students at level ${level} of ${max} (${levelLabel}) to move them up on this trait.`;
+  const desc = descriptor.trim() ? ` What the rubric asks for on this trait: ${descriptor.trim()}.` : "";
+  return `Reteach the writing trait "${trait}". ${focus}${desc}`;
 }
 export function lessonContent(s:Standard):LessonContent {
 if(!hasCuratedLesson(s))throw new Error("This standard requires a specific reteach lesson.");

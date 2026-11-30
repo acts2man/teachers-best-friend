@@ -1008,7 +1008,12 @@ export function AssessmentView() {
                 />
               </TabsContent>
               <TabsContent value="analysis">
-                <WritingTraitGrid assessment={a} students={students} go={go} />
+                <WritingTraitGrid
+                  assessment={a}
+                  students={students}
+                  go={go}
+                  reteachStandards={new Set(catalog.map((s) => s.code))}
+                />
                 <WritingClassPanel assessment={a} students={students} go={go} />
               </TabsContent>
             </Tabs>
