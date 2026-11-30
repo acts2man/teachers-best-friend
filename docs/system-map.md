@@ -498,6 +498,26 @@ unassigned is always allowed.
   the count (`writingReplaceWarning`, through `ConfirmRescan`) -- before anything is uploaded
   or scored. `replaceWritingResponses` keeps verified trait scores unless told
   `replaceConfirmed`. Guarded by `tests/invariants/writing-replace-keeps-confirmed.test.mjs`.
+- **Writing trait grid** (Michael, 11 Nov 2026, "option A"; review of #217): a writing
+  test's Class analysis tab shows rubric traits down the side, score levels **0..max**
+  across (a confirmed 0 has its own box, so the box counts always sum to "N scored"), each
+  box the count of students at that level, coloured by the level on the same 0–4 cuts as the
+  DOK grid (`components/writing-trait-grid.tsx`, `writingTraitGrid` in
+  `lib/teacher-class-analysis.ts`). The grid is sized by the **largest max** across traits
+  (the defaults are 4/4/2), so a mixed rubric lines up: a smaller-max trait shows the levels
+  it does not have as disabled cells and keeps its own "of N". A trait with an empty id is
+  skipped (no duplicate React keys). Computed from the CONFIRMED rubric scores already on the
+  responses (keyed by the trait id) — **no AI call and no new workspace field** (nothing
+  added to `sync_workspace`/`get_workspace_json`). Tapping a box lists those students and
+  offers "Reteach this trait" **only when the trait's standard is in the teacher's catalog**
+  (otherwise a note, not a dead-end planner with no Generate button); it opens the lesson
+  planner carrying only the trait name, the tapped level (and its meaning) and the **rubric's
+  description of the trait** — **no per-level score counts** (removed in the review of #217:
+  `how-we-use-ai.md` promises no mastery records are sent) and never a student name or
+  writing (`writingTraitReteachNote`; the identity-minimisation rule in section 2 and
+  `docs/student-data-flow.md` section 4). The reteach banner clears when the teacher picks a
+  different standard. Guarded by `tests/writing-trait-grid.test.mjs` and
+  `scripts/browser-check/writing-trait-grid.mjs`.
 
 **R7. A stale browser tab never overwrites newer data.**
 - **Why:** every save replaces the whole workspace (R1), so a tab that loaded before another

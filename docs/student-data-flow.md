@@ -4,7 +4,7 @@ Internal record. Not a published policy page, but the published pages must stay
 consistent with it. Update this file whenever a hop, a vendor, or a retention window
 changes.
 
-Last verified against the running system: 2026-10-12 (sections 4, 7 and 8 against the code on the PR 1 and PR 2 branches, since merged as #124 and #125). Section 7 re-checked 2026-10-13 against the code on the #128 branch; what #128 changes there is marked "built, not yet live". Section 4 re-checked 2026-10-21 for lesson plans and the DOK grid's cell panel (D2), against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-27 for the new Math error list and its typed "Other" label, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-28 for pre-teach lessons from the class super grid, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-03 for three lesson versions per generate and "Add question", against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-04 for the class-set grading response's `nameSeen` and 3-page grading requests, against the code on its branch -- built, not yet live. Section 4 corrected 2026-11-10 for AI-provider retention: background requests are sent store:false (provider deletes the response ~10 min after finishing), abuse logs up to 30 days, no zero data retention -- built, not yet live. Section 8 re-checked 2026-11-11 for the review follow-ups: the auto-delete is described as "within about 10 minutes" (OpenAI does not state from when), a gone poll (404/410) fails the scan only if it is still analyzing, and the backfill skips in-flight jobs and gives up on a row after 5 failed deletes -- built, not yet live. Section 8 corrected 2026-11-17 for the second review round: every request goes background under ANALYZE_ASYNC=1 ("Requests are sent as background jobs", not "Longer requests"); a note added that requests sent before store:false went live (PR #215, November 2026) were stored at least 30 days; the backfill now cleans up 'analyzing' orphans older than an hour (skipping only recent in-flight jobs) -- built, not yet live.
+Last verified against the running system: 2026-10-12 (sections 4, 7 and 8 against the code on the PR 1 and PR 2 branches, since merged as #124 and #125). Section 7 re-checked 2026-10-13 against the code on the #128 branch; what #128 changes there is marked "built, not yet live". Section 4 re-checked 2026-10-21 for lesson plans and the DOK grid's cell panel (D2), against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-27 for the new Math error list and its typed "Other" label, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-28 for pre-teach lessons from the class super grid, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-03 for three lesson versions per generate and "Add question", against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-04 for the class-set grading response's `nameSeen` and 3-page grading requests, against the code on its branch -- built, not yet live. Section 4 corrected 2026-11-10 for AI-provider retention: background requests are sent store:false (provider deletes the response ~10 min after finishing), abuse logs up to 30 days, no zero data retention -- built, not yet live. Section 8 re-checked 2026-11-11 for the review follow-ups: the auto-delete is described as "within about 10 minutes" (OpenAI does not state from when), a gone poll (404/410) fails the scan only if it is still analyzing, and the backfill skips in-flight jobs and gives up on a row after 5 failed deletes -- built, not yet live. Section 8 corrected 2026-11-17 for the second review round: every request goes background under ANALYZE_ASYNC=1 ("Requests are sent as background jobs", not "Longer requests"); a note added that requests sent before store:false went live (PR #215, November 2026) were stored at least 30 days; the backfill now cleans up 'analyzing' orphans older than an hour (skipping only recent in-flight jobs) -- built, not yet live. Section 4 re-checked 2026-11-30 for "Reteach this trait" from the writing trait grid (PR #217): the lesson request's note carries only the trait name, the tapped level (and its meaning) and the rubric's description of the trait -- no per-level score counts, no student data -- so content/legal needs no change -- built, not yet live. Section 4 corrected 2026-11-30 (review round of #217): the sentence that said the published pages list "teacher-authored lesson context" was wrong (they list only the DOK-grid, pre-teach and add-question lesson inputs); the accurate claim is that what is sent is rubric text and a teacher-chosen level, neither student data nor a mastery record; the trait description is now capped at 400 characters (URL and request) against a stray name -- built, not yet live.
 
 ---
 
@@ -450,6 +450,42 @@ It never carries a student name, id, answer, wrong-answer text, score or
 roster: the counts are a class-level aggregate over one cluster at one DOK.
 The published pages say so (how-we-use-ai "What is sent", privacy §8,
 student-data-privacy "What is sent").
+
+**Reteach a writing trait, from the writing trait grid (Michael, 11 Nov 2026;
+review of #217, built, not yet live):** "Reteach this trait" in a writing
+trait-grid cell opens the lesson builder for that trait's standard with
+`intent: "reteach"`. The request is an ordinary `lesson` request and carries,
+besides what every lesson request carries (the standard's catalog entry, grade,
+framework, duration, modality), a teacher-note built from the trait only
+(`writingTraitReteachNote` in `lib/teacher-lessons.ts`):
+
+- the trait NAME (rubric text);
+- the LEVEL the teacher tapped, its max, and that level's plain-language band
+  label (Beginning/Approaching/Proficient/Exceeding, from the 0–4 cuts); and
+- the rubric's own DESCRIPTION of that trait (`RubricDimension.descriptor`,
+  rubric text the teacher wrote or the default rubric supplies).
+
+It carries **no per-level score counts** (an earlier build put "2 at level 1,
+0 at level 2 …" in the note; removed in the review of #217 because
+`content/legal/how-we-use-ai.md` promises no mastery records are sent, only
+counts of common error types), and no student name, id, answer, writing or
+roster. Everything in the note is rubric text plus the teacher-chosen level;
+neither is student data nor a mastery record. The grid computes the per-level
+counts only to colour the boxes and list the students in the tapped cell
+locally; none of that leaves the browser in the request. So this request sits
+within what the published pages already promise -- rubric text and a chosen
+level, the same kind of teacher-authored input the DOK-grid, pre-teach and
+add-question lesson flows already send -- and `content/legal/` needs no change.
+(The published pages are not relied on to list "teacher-authored lesson
+context" as a category; they do not. The claim here is narrower: what is sent
+is rubric text and a level, which are not student data.)
+
+One low risk is worth naming: the rubric's trait DESCRIPTION is free text a
+teacher typed or that was read off a photographed rubric, so it could in a rare
+case contain a name. It is capped at 400 characters both on the way into the
+URL (the grid) and on the way into the request (the planner's
+`parseTraitReteach`), which bounds how much of a stray name could ride along;
+every built-in rubric descriptor is well under that.
 
 **Three versions per generate, and "Add question" (Ricky, 27 Oct 2026, built,
 not yet live):** one generate now sends three `lesson` requests side by side

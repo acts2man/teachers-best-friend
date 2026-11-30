@@ -96,6 +96,7 @@ import {
   practicePrintText,
   approachLabel,
   TEACHING_APPROACHES,
+  writingTraitReteachNote,
   type LessonContent,
 } from "@/lib/teacher-lessons";
 import { priorities } from "@/lib/teacher-data";
@@ -375,6 +376,33 @@ export function ReteachView() {
     dokLevels.length && sourceAssessment && standard
       ? lessonFocus(sourceAssessment, standard, dokLevels, errorsFrom)
       : null;
+  // "Reteach this trait" from the writing trait grid: the trait name, the level
+  // the teacher tapped (its max and meaning) and the rubric's description of the
+  // trait -- the only writing data sent to the AI, never a student or a per-level
+  // count (docs/student-data-flow.md section 4). Parsed once here and reused by
+  // the note-prefill effect below (review of #217).
+  const parseTraitReteach = (p: { get(k: string): string | null }) => {
+    const trait = p.get("trait");
+    if (!trait) return null;
+    return {
+      trait,
+      standard: p.get("standard") || "",
+      // Not `|| 1`: level 0 is a real tapped level (a confirmed 0), and `0 || 1`
+      // would show it as level 1 (review of #217).
+      level: Number(p.get("traitLevel") ?? "1"),
+      max: Number(p.get("traitMax")) || 4,
+      levelName: p.get("traitLevelName") || "",
+      // Capped at 400 on the way into the request too (the grid caps it on the
+      // way into the URL): a teacher-typed or photo-read rubric description
+      // could, rarely, carry a name, and this bounds how much of one can ride
+      // along (docs/student-data-flow.md section 4).
+      descriptor: (p.get("traitDesc") || "").slice(0, 400),
+    };
+  };
+  const traitReteach = parseTraitReteach(params);
+  // The banner shows only while the tapped standard is still the chosen focus;
+  // picking a different standard clears it, as the pre-teach banner does (#217).
+  const traitBanner = traitReteach && standard === traitReteach.standard ? traitReteach : null;
   useEffect(() => {
     // Moving to another standard, plan or focus abandons any generate still in
     // flight: bump the run token so its result is dropped, not applied here.
@@ -409,19 +437,36 @@ export function ReteachView() {
         groupIds = (params.get("students") || "").split(",").filter(Boolean);
       setAudience(groupIds.length ? "suggested" : student || "");
       setNotes("");
-      const observed = sourceAssessment?.responses
-        .filter(
-          (r) =>
-            (r.studentId === student || groupIds.includes(r.studentId)) &&
-            r.verified &&
-            !r.correct &&
-            sourceAssessment.questions.some(
-              (q) => q.id === r.questionId && q.standard === st,
-            ),
-        )
-        .map((r) => r.misconception)
-        .filter(Boolean);
-      if (observed?.length) setNotes([...new Set(observed)].join("\n"));
+      const tr = parseTraitReteach(params);
+      if (tr) {
+        // A trait reteach from the writing grid prefills the note from the trait
+        // name, the tapped level and the rubric's description (no student data,
+        // no counts); the per-student misconception prefill below does not apply
+        // to a whole-class trait.
+        setNotes(
+          writingTraitReteachNote({
+            trait: tr.trait,
+            level: tr.level,
+            max: tr.max,
+            levelLabel: tr.levelName,
+            descriptor: tr.descriptor,
+          }),
+        );
+      } else {
+        const observed = sourceAssessment?.responses
+          .filter(
+            (r) =>
+              (r.studentId === student || groupIds.includes(r.studentId)) &&
+              r.verified &&
+              !r.correct &&
+              sourceAssessment.questions.some(
+                (q) => q.id === r.questionId && q.standard === st,
+              ),
+          )
+          .map((r) => r.misconception)
+          .filter(Boolean);
+        if (observed?.length) setNotes([...new Set(observed)].join("\n"));
+      }
     } else {
       setStandard("");
       setAudience("");
@@ -822,6 +867,22 @@ export function ReteachView() {
           Saved lesson plans<Pill>{plans.length}</Pill>
         </Action>
       </PageTitle>
+      {traitBanner && (
+        <div className="reteach-context preteach-context">
+          <BookOpen size={21} />
+          <div>
+            <strong>
+              Writing trait · {traitBanner.trait} · level {traitBanner.level} of {traitBanner.max}
+              {traitBanner.levelName ? " (" + traitBanner.levelName + ")" : ""}
+            </strong>
+            <p>From the writing trait grid — a reteach lesson for this trait at this level.</p>
+            <p className="cell-meta">
+              Only the trait name, the level and the rubric&rsquo;s description of the trait are
+              sent to the AI — never a student&rsquo;s name, a score count or any writing.
+            </p>
+          </div>
+        </div>
+      )}
       {preteach && (
         <div className="reteach-context preteach-context">
           <BookOpen size={21} />
