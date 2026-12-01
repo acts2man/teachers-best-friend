@@ -158,17 +158,6 @@ export default function TeacherApp({ view }: { view: string }) {
     () => workspaceSnapshot?.workspace ?? null,
   );
   const [revision, setRevision] = useState(() => workspaceSnapshot?.revision ?? 0);
-  // The revision that save() sends in its PUT body. It is a ref, not the
-  // `revision` state, because a class-set save loops save() several times in a
-  // row (one per student) within a single render: the state does not advance
-  // between those calls, so the 2nd save onward would send the revision the
-  // 1st started from and the server would 409 it as stale ("This classroom
-  // changed in another tab") -- losing every student after the first. The ref
-  // is advanced synchronously on each successful save, so sequential saves
-  // chain 7->8->9. A genuinely stale write from another tab still 409s,
-  // because reload()/save() keep the ref in step with what the server last
-  // returned.
-  const revisionRef = useRef(revision);
   const [loaded, setLoaded] = useState(() => Boolean(workspaceSnapshot));
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -244,7 +233,6 @@ export default function TeacherApp({ view }: { view: string }) {
       };
       workspaceSnapshot = nextSnapshot;
       setW(nextSnapshot.workspace);
-      revisionRef.current = nextSnapshot.revision;
       setRevision(nextSnapshot.revision);
       setAiReady(nextSnapshot.aiReady);
       setAuthProvider(nextSnapshot.authProvider);
@@ -367,7 +355,7 @@ export default function TeacherApp({ view }: { view: string }) {
       const r = await fetch("/api/workspace", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: next, revision: revisionRef.current }),
+        body: JSON.stringify({ workspace: next, revision }),
       });
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
@@ -380,7 +368,6 @@ export default function TeacherApp({ view }: { view: string }) {
         impersonating,
       };
       setW(next);
-      revisionRef.current = d.revision;
       setRevision(d.revision);
       if (message) toast.success(message);
       return true;
@@ -389,6 +376,78 @@ export default function TeacherApp({ view }: { view: string }) {
         describeFailure(e, "Changes couldn’t be saved."),
       );
       return false;
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+
+  /**
+   * The latest workspace and revision the server has acknowledged, read from
+   * the module-level snapshot that every save() and reload() keeps current.
+   * The writing class-set loop reads this before each per-student save so it
+   * rebases onto whatever the teacher saved in between (a rubric edit) instead
+   * of a stale starting copy.
+   */
+  function latestSaved(): { workspace: Workspace; revision: number } {
+    return {
+      workspace: workspaceSnapshot?.workspace ?? w!,
+      revision: workspaceSnapshot?.revision ?? revision,
+    };
+  }
+
+  /**
+   * A save used ONLY by the writing class-set loop. It differs from save() in
+   * two ways the loop needs and nothing else should want:
+   *   - it sends the revision the caller passes (the one the PREVIOUS loop save
+   *     returned), so the loop's rapid sequential saves chain instead of
+   *     409-ing on the render-closure revision; and
+   *   - it returns the new revision and the saved workspace, so the loop can
+   *     rebase its next student onto the latest state.
+   * save() itself is untouched: every other call site still sends the closure
+   * revision and a second tab still 409s. A genuinely stale loop save (another
+   * tab moved the server on) still comes back `conflict`, and the loop reloads
+   * and re-folds onto the latest rather than overwriting it.
+   */
+  async function saveWriting(
+    next: Workspace,
+    sendRevision: number,
+    message?: string,
+  ): Promise<
+    | { ok: true; revision: number; workspace: Workspace }
+    | { ok: false; reason: "locked" | "conflict" | "error" }
+  > {
+    if (!loaded || impersonating) return { ok: false, reason: "error" };
+    // A teacher save already in flight holds the lock; the loop waits and
+    // retries rather than clobbering it (and rather than failing silently).
+    if (lock.current) return { ok: false, reason: "locked" };
+    next = withLastWorkedOn(next, view, window.location.search);
+    lock.current = true;
+    setBusy(true);
+    try {
+      const r = await fetch("/api/workspace", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspace: next, revision: sendRevision }),
+      });
+      const d = await readJson(r);
+      if (r.status === 409) return { ok: false, reason: "conflict" };
+      if (!r.ok) throw new Error(d.error);
+      workspaceSnapshot = {
+        workspace: next,
+        revision: d.revision,
+        aiReady,
+        authProvider,
+        fetchedAt: Date.now(),
+        impersonating,
+      };
+      setW(next);
+      setRevision(d.revision);
+      if (message) toast.success(message);
+      return { ok: true, revision: d.revision, workspace: next };
+    } catch (e) {
+      toast.error(describeFailure(e, "Changes couldn’t be saved."));
+      return { ok: false, reason: "error" };
     } finally {
       setBusy(false);
       lock.current = false;
@@ -447,6 +506,8 @@ export default function TeacherApp({ view }: { view: string }) {
     refreshQuota: () =>
       window.dispatchEvent(new Event(SCAN_COMPLETE_EVENT)),
     save,
+    saveWriting,
+    latestSaved,
     reload,
     go: (url: string) => {
       // A move to the bare /lessons from another screen is a non-deliberate

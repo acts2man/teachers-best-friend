@@ -93,7 +93,8 @@ sees on each student's pages so we can check no answers landed on the wrong chil
 reading is not stored; we keep only which of your students it could be, until the class
 set is saved or, unsaved, for 7 days) -- and the image is deleted automatically on a schedule rather than kept.
 For a **writing** class set that same name reading happens in the page-matching step before any
-scoring; the rubric scoring call itself is sent no name and no roster.
+scoring; the rubric scoring call itself is sent no name as text and no class list -- though, as
+above, it grades the whole page image, which can show a name the student wrote.
 
 ---
 

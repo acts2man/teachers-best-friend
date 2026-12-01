@@ -89,7 +89,7 @@ import {
   type PageName,
   type ResolvedGroup,
 } from "@/lib/teacher-class-scan";
-import type { Assessment, Student, StudentResponse } from "@/lib/teacher-types";
+import type { Assessment, Student, StudentResponse, Workspace } from "@/lib/teacher-types";
 import { logAppEvent } from "@/lib/app-events-client";
 
 // A whole class set in one batch: Ricky's class is 36 students at up to 5 pages
@@ -274,7 +274,7 @@ export function ClassScanPanel({
    * it is the math/reading class set (unchanged). */
   onUseSingle?: () => void;
 }) {
-  const { w, classroom, students, save, busy, aiReady } = useTeacher();
+  const { w, classroom, students, save, saveWriting, latestSaved, reload, busy, aiReady } = useTeacher();
   // An ELA writing test scores each student's essay against a rubric, not an
   // answer key. The whole scan-match-session-reserve machinery is identical; a
   // few steps branch (reserve mode, the grading call, the save), marked
@@ -954,7 +954,7 @@ export function ClassScanPanel({
 
   /** After a save: the class is saved, but these pages were never graded.
    * They stay on screen as the next scan to grade; nothing else carries over. */
-  function keepForNextGrading(left: Page[][]) {
+  function keepForNextGrading(left: Page[][], opts?: { silent?: boolean }) {
     const count = left.flat().length;
     const keptIds = new Set(left.flat().map((p) => p.bodyId));
     // The saved scan is finished, exactly as reset() finishes it: give back
@@ -974,6 +974,9 @@ export function ClassScanPanel({
     setGroups(null);
     setShownRun(null);
     setDiscarded(new Set());
+    // The out-of-credits path shows one combined message instead (SF5), so it
+    // keeps the pages silently to avoid two toasts that seem to disagree.
+    if (opts?.silent) return;
     toast.warning(
       count +
         (count === 1 ? " page was" : " pages were") +
@@ -1628,41 +1631,108 @@ export function ClassScanPanel({
         created.push(s);
         studentId = s.id;
       }
-      return { studentId, pageUploadIds: g.pageUploadIds };
+      return { key: g.key, studentId, pageUploadIds: g.pageUploadIds };
     });
+    // Write the created ids back onto the matching-screen rows: a row the
+    // teacher marked "new" stays studentId: null in `groups` otherwise, so the
+    // scan session, the leftover-pages count and a resume all read it as
+    // unmatched -- which left the session un-cleared after scoring (B1b).
+    if (created.length)
+      setGroups((prev) =>
+        prev
+          ? prev.map((g) => {
+              const r = rows.find((x) => x.key === g.key);
+              return r && !g.studentId ? { ...g, studentId: r.studentId } : g;
+            })
+          : prev,
+      );
     const roster = [...students, ...created];
-    let next: Assessment = a;
+
+    // Fold one student's pages (and, when it scored, its trait scores) onto a
+    // GIVEN workspace. The workspace passed in is always the latest the server
+    // has, so a rubric the teacher edited mid-run is carried through, never
+    // overwritten (B2): the fold only adds responses and page ids, it never
+    // touches the rubric.
+    const foldStudent = (
+      ws: Workspace,
+      row: { studentId: string; pageUploadIds: string[] },
+      responses: StudentResponse[],
+    ): Workspace => {
+      const current = ws.assessments.find((x) => x.id === a.id) ?? a;
+      let folded: Assessment = {
+        ...current,
+        uploadIds: [...new Set([...current.uploadIds, ...row.pageUploadIds])],
+        studentUploadIds: {
+          ...current.studentUploadIds,
+          [row.studentId]: [...new Set([...(current.studentUploadIds?.[row.studentId] || []), ...row.pageUploadIds])],
+        },
+      };
+      if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses, replaceConfirmed);
+      return {
+        ...ws,
+        students: reconcileEvidence(keepOtherClassStudents(ws.students, students, roster), folded),
+        assessments: ws.assessments.map((x) => (x.id === a.id ? folded : x)),
+      };
+    };
+
+    // One save, rebased onto the latest server state and chained on the
+    // revision the previous save returned. If a teacher save holds the lock it
+    // waits and retries (SF3); on a conflict (another tab moved the server) it
+    // reloads the latest and re-folds onto it, so an edit made elsewhere
+    // survives (B2). Returns false only on a genuine, reported failure.
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const saveChained = async (build: (ws: Workspace) => Workspace, message?: string): Promise<boolean> => {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const latest = latestSaved();
+        const res = await saveWriting(build(latest.workspace), latest.revision, message);
+        if (res.ok) return true;
+        if (res.reason === "locked") {
+          await sleep(300);
+          continue;
+        }
+        if (res.reason === "conflict") {
+          await reload();
+          continue;
+        }
+        return false; // error: saveWriting already surfaced a message
+      }
+      toast.error("Your classroom kept changing while we saved. The students scored so far are saved; try the rest again.");
+      return false;
+    };
+
     let done = 0;
     let graded = 0;
     // Students already scored and saved before this run (a reload mid-scoring,
     // then Save again): skipped here, but they ARE scored, so they count toward
-    // the total and must not be reported as "couldn't be scored" (review G5).
+    // the total and must not be reported as "couldn't be scored" (G5).
     let alreadyScored = 0;
     let outOfScans = false;
     let saveFailed = false;
-    // Students created here for a "new" row exist only in the browser until a
-    // save writes them. The writing scoring call checks its studentId against
-    // the SAVED workspace (lib/analyze-shared.ts) and rejects an id it cannot
-    // find -- so a new student in the very first row would 400 before any save
-    // had a chance to run. Persist every new student first, in one save, then
-    // score. The pages are folded per student inside the loop as before.
-    if (created.length) {
-      const ok = await save({
-        ...w,
-        students: reconcileEvidence(keepOtherClassStudents(w.students, students, roster), next),
-        assessments: w.assessments.map((x) => (x.id === a.id ? next : x)),
-      });
-      if (!ok) {
-        setSaving(false);
-        setStatus("");
-        return;
-      }
+
+    // New students exist only in the browser until a save writes them, and the
+    // scoring call checks its studentId against the SAVED workspace, so a new
+    // student in the first row would 400 before any save (B3). Persist every
+    // new student first.
+    if (
+      created.length &&
+      !(await saveChained((ws) => ({
+        ...ws,
+        students: reconcileEvidence(keepOtherClassStudents(ws.students, students, roster), ws.assessments.find((x) => x.id === a.id) ?? a),
+      })))
+    ) {
+      setSaving(false);
+      setStatus("");
+      return;
     }
+
     try {
       for (const row of rows) {
-        // Resume-safe: a student already scored (a reload mid-scoring, then Save
-        // again) is not scored or charged a second time.
-        if (!replaceConfirmed && writingRowSaved(next, row.studentId, row.pageUploadIds)) {
+        // Resume-safe, judged from the workspace the loop itself just saved
+        // (plus anything saved in between) -- NOT the render's `a`, which never
+        // advances inside this loop (B1a). A student already scored with these
+        // exact pages is not scored or charged again.
+        const current = latestSaved().workspace.assessments.find((x) => x.id === a.id) ?? a;
+        if (!replaceConfirmed && writingRowSaved(current, row.studentId, row.pageUploadIds)) {
           done++;
           alreadyScored++;
           continue;
@@ -1709,36 +1779,18 @@ export function ClassScanPanel({
             detail: { mode: "writing", kind: "error" },
           });
         }
-        // Fold this student's pages and (when it scored) its suggested trait
-        // scores into the assessment, then save at once so a reload keeps it.
-        next = {
-          ...next,
-          uploadIds: [...new Set([...next.uploadIds, ...row.pageUploadIds])],
-          studentUploadIds: {
-            ...next.studentUploadIds,
-            [row.studentId]: [
-              ...new Set([...(next.studentUploadIds?.[row.studentId] || []), ...row.pageUploadIds]),
-            ],
-          },
-        };
-        if (responses.length) {
-          next = replaceWritingResponses(next, row.studentId, responses, replaceConfirmed);
-          graded++;
-        }
-        done++;
-        setStatus("Scored " + done + " of " + rows.length + "…");
-        const ok = await save(
-          {
-            ...w,
-            students: reconcileEvidence(keepOtherClassStudents(w.students, students, roster), next),
-            assessments: w.assessments.map((x) => (x.id === a.id ? next : x)),
-          },
-          graded + alreadyScored + " of " + rows.length + " essays scored — confirm or change each trait",
+        const willGrade = responses.length > 0;
+        setStatus("Scored " + (done + 1) + " of " + rows.length + "…");
+        const ok = await saveChained(
+          (ws) => foldStudent(ws, row, responses),
+          graded + alreadyScored + (willGrade ? 1 : 0) + " of " + rows.length + " essays scored — confirm or change each trait",
         );
         if (!ok) {
           saveFailed = true;
           break;
         }
+        if (willGrade) graded++;
+        done++;
       }
     } catch (e) {
       toast.error(describeFailure(e, "The class set couldn’t be scored. The pages are saved."));
@@ -1747,29 +1799,46 @@ export function ClassScanPanel({
       setStatus("");
     }
     // A save that genuinely failed leaves the scan as it is -- the workspace
-    // was not persisted, so clearing or releasing now would strand it. Every
-    // other way out finalizes.
+    // was not persisted, so clearing or releasing now would strand it.
     if (saveFailed) return;
-    // Keep any pages no scored row covers for the next grading, or clear the
-    // scan -- exactly as the math save does. This also hands back the piles the
-    // teacher discarded, and, when an out-of-credits break stopped us partway,
-    // the students we never reached: without it those reservations would sit on
-    // the meter until the ~2h expiry (NIT10). Scored students were each saved
-    // as they finished, and releaseStack returns only never-graded
-    // reservations, so a scored page stays charged.
-    const left = pagesWithoutRow(piles, groups, discarded, rowSaved);
-    if (left.length) keepForNextGrading(left);
-    else reset();
-    if (outOfScans) {
-      toast.error("You’ve run out of scan credits, so the rest couldn’t be scored. The pages are saved.", {
-        action: { label: SEE_PLANS.label, onClick: () => window.location.assign(SEE_PLANS.href) },
-      });
-      return;
-    }
-    // Students scored = newly scored this run + any already scored before a
-    // reload. The gap is the students whose essay genuinely could not be read.
+
+    // Which pages are done, judged from the workspace the loop just saved and
+    // the rows' real student ids (new students included) -- NOT the stale
+    // `groups`/`rowSaved`, which was the bug: every scored row read as unscored,
+    // the session was never cleared, and "One student at a time" stayed hidden.
+    // A discarded pile is covered too.
+    const savedAssessment = latestSaved().workspace.assessments.find((x) => x.id === a.id) ?? a;
+    const rowGroups = rows.map((r) => ({ key: r.key, pageUploadIds: r.pageUploadIds, name: "x", responses: [] as ResolvedGroup["responses"], studentId: r.studentId }));
+    const discardedGroups = (groups ?? [])
+      .filter((g) => discarded.has(g.key))
+      .map((g) => ({ key: g.key, pageUploadIds: g.pageUploadIds, name: g.name, responses: [] as ResolvedGroup["responses"], studentId: g.studentId }));
+    const left = pagesWithoutRow(
+      piles,
+      [...rowGroups, ...discardedGroups],
+      discarded,
+      (g) => !!g.studentId && writingRowSaved(savedAssessment, g.studentId, g.pageUploadIds),
+    );
+
     const scored = graded + alreadyScored;
     const failed = rows.length - scored;
+    if (outOfScans) {
+      // One accurate message (SF5): no "Press Done" and "pages are saved" at
+      // once. Already-scored students' pages are covered above, so they are
+      // not kept as ungraded. keepForNextGrading stays silent here.
+      if (left.length) keepForNextGrading(left, { silent: true });
+      else reset();
+      toast.error(
+        scored +
+          " of " +
+          rows.length +
+          " students were scored before your scan credits ran out. " +
+          (left.length ? "The rest are kept here — add credits, then press Done to score them." : "Add credits to score the rest."),
+        { action: { label: SEE_PLANS.label, onClick: () => window.location.assign(SEE_PLANS.href) } },
+      );
+      return;
+    }
+    if (left.length) keepForNextGrading(left);
+    else reset();
     toast.success(
       scored +
         " student" +

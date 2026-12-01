@@ -10,9 +10,15 @@
 //      back from the saved workspace;
 //   6. the stack is reserved up front; a 402 shows the out-of-credits message;
 //   B1. the per-student saves chain on the revision each returns (the mock 409s
-//       a stale one, so a lost student shows up here), and
+//       a stale one, so a lost student shows up here); after all save, the scan
+//       session is cleared (DELETE) and "One student at a time" shows on reload;
 //   B3. a NEW student in the first row is saved before its scoring call (the
-//       mock 400s a studentId the saved workspace doesn't know).
+//       mock 400s a studentId the saved workspace doesn't know);
+//   edit. a rubric edit saved mid-run survives (the loop 409s, reloads, re-folds)
+//       and every student's scores still save; and
+//   two-tab. a tab that never reloaded still 409s and does not overwrite the
+//       other tab. The mock gives each page its own name and honours session
+//       DELETE, so none of the above can be hidden by a lax mock.
 // (The matching-screen pile edits, photos-never-lost and mid-grade resume are
 // the SAME shared ClassScanPanel code the math class-set browser checks already
 // exercise. Single-page Move/Swap/Undo is not part of any class set.)
@@ -74,7 +80,7 @@ async function shoot(page, n) {
 
 /** A context whose mocked workspace + scan session are STATEFUL: a save is read
  *  back on the next load (round trip), and the session survives a reload. */
-function makeContext(browser, { W, H, roster, sameName, reserve402, newStudent }) {
+function makeContext(browser, { W, H, roster, sameName, reserve402, newStudent, writingDelayMs }) {
   const [A, B] = roster;
   const base = JSON.parse(readFileSync(join(OUT, "fixture.json"), "utf8"));
   base.classes = base.classes.map((c) => ({ ...c, demo: false, gradingMode: "percentage" }));
@@ -87,29 +93,45 @@ function makeContext(browser, { W, H, roster, sameName, reserve402, newStudent }
     },
     ...base.assessments,
   ];
-  const state = { served: base, saved: null, session: null, revision: 7, uploadN: 0, reserveCalls: 0, writingReqs: [] };
+  const state = { served: base, saved: null, session: null, revision: 7, uploadN: 0, reserveCalls: 0, writingReqs: [], saves: 0, conflicts: 0, sessionDeletes: 0 };
   return browser.newContext({ viewport: { width: W, height: H }, isMobile: W < 800, hasTouch: true, permissions: ["camera"] }).then(async (ctx) => {
     await ctx.route("**/api/workspace", (r) => {
       if (r.request().method() === "GET") return r.fulfill(json({ workspace: state.served, revision: state.revision, aiReady: true, authProvider: "supabase", impersonating: null }));
       const body = JSON.parse(r.request().postData() || "{}");
       // The real route: a PUT whose revision is not the current one is a stale
-      // write and gets 409 (app/api/workspace/route.ts). This is what the whole
-      // class set leans on -- every per-student save must carry the revision the
-      // LAST save returned, or the 2nd save onward 409s and only the first
-      // student is kept (B1). Without this the mock cannot catch that bug.
-      if (body.revision !== state.revision)
+      // write and gets 409 (app/api/workspace/route.ts:186). This is what the
+      // class set leans on -- a save built from a stale copy must NOT silently
+      // win (round-3 BLOCKER 2). The loop handles the 409 by reloading and
+      // re-folding; a second tab that never reloaded just gets the 409.
+      if (body.revision !== state.revision) {
+        state.conflicts += 1;
         return r.fulfill(json({ error: "This classroom changed in another tab. Reload to see the latest version before saving." }, 409));
+      }
       state.saved = body.workspace || body;
       state.served = state.saved; // read back on the next load -> round trip
       state.revision += 1;
-      state.saves = (state.saves ?? 0) + 1;
+      state.saves += 1;
       return r.fulfill(json({ revision: state.revision }));
     });
     await ctx.route("**/api/quota", (r) => r.fulfill(json({ plan_id: "starter", quota: 500, used: 0, remaining: 500, can_scan: true })));
     await ctx.route("**/api/events", (r) => r.fulfill({ status: 204, body: "" }));
     await ctx.route("**/api/scans/session**", (r) => {
-      if (r.request().method() === "GET") return r.fulfill(json(state.session ? { state: state.session, revision: 1 } : { state: null, revision: 0 }));
-      try { state.session = JSON.parse(r.request().postData() || "{}").state ?? state.session; } catch { /* keep */ }
+      const method = r.request().method();
+      if (method === "GET") return r.fulfill(json(state.session ? { state: state.session, revision: 1 } : { state: null, revision: 0 }));
+      // The real client clears the session with DELETE when a scan finishes
+      // (reset / keepForNextGrading -> sync.clear). The mock must honour it, or
+      // a reload would restore a session the app meant to clear and the matching
+      // screen would come back (round-3 BLOCKER 1).
+      if (method === "DELETE") {
+        state.session = null;
+        state.sessionDeletes += 1;
+        return r.fulfill(json({ ok: true, revision: 1 }));
+      }
+      try {
+        const parsed = JSON.parse(r.request().postData() || "{}");
+        if (parsed.state === null) state.session = null;
+        else state.session = parsed.state ?? state.session;
+      } catch { /* keep */ }
       return r.fulfill(json({ revision: 1, ok: true }));
     });
     await ctx.route("**/api/scans/reserve", (r) => {
@@ -132,7 +154,11 @@ function makeContext(browser, { W, H, roster, sameName, reserve402, newStudent }
         // before B3 (the new student was scored before any save wrote it).
         const firstName = newStudent ? "Pat Quinn" : A.name;
         const which = first === "upload-2" ? firstName : first === "upload-8" ? (sameName ? A.name : B.name) : "";
-        return r.fulfill(json({ result: { pages: [{ page: 0, name: which, confidence: 96, box: { x: 0.1, y: 0.05, width: 0.5, height: 0.08 } }] } }));
+        // Each page in the pile gets its OWN name entry from the name pass (the
+        // real pass reads every page), all the pile's student -- so grouping is
+        // driven by a per-page read, not one name for the whole call.
+        const pages = p.uploadIds.map((_, i) => ({ page: i, name: which, confidence: 96, box: { x: 0.1, y: 0.05, width: 0.5, height: 0.08 } }));
+        return r.fulfill(json({ result: { pages } }));
       }
       if (p.mode === "writing") {
         // The real server checks the studentId is in the SAVED workspace, in the
@@ -150,7 +176,11 @@ function makeContext(browser, { W, H, roster, sameName, reserve402, newStudent }
           id: p.studentId + t.id, studentId: p.studentId, questionId: t.id, answer: "", correct: i === 0,
           match: i === 0 ? 100 : 50, rubricScore: i === 0 ? 4 : 2, rubricReason: "demo", misconception: "", confidence: 100, verified: false,
         }));
-        return r.fulfill(json({ result: { responses } }));
+        // Slow scoring lets a teacher save something else (a rubric edit)
+        // between per-student saves (round-3 BLOCKER 2).
+        const send = () => r.fulfill(json({ result: { responses } }));
+        if (writingDelayMs) return new Promise((res) => setTimeout(() => res(send()), writingDelayMs));
+        return send();
       }
       return r.fulfill(json({ result: {} }));
     });
@@ -223,10 +253,16 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(state.writingReqs.length === 2 && state.writingReqs.every((q) => q.pages === 3), `${tag}: one writing call per student, each with its 3 pages`);
     check(state.reserveCalls >= 1, `${tag}: the stack was reserved up front (${state.reserveCalls})`);
 
-    // Must-hold 5: reload brings the saved scores and pages back.
+    // B1: once every student is scored the session is cleared, so a reload does
+    // NOT bring the matching screen back and "One student at a time" is shown.
+    check(state.sessionDeletes >= 1, `${tag}: the scan session was cleared on finish (${state.sessionDeletes})`);
     await page.reload({ waitUntil: "networkidle" });
-    await page.waitForTimeout(600);
-    await page.getByRole("button", { name: /One student at a time/ }).click().catch(() => {});
+    await page.waitForTimeout(800);
+    check((await page.locator(".class-scan-groups").count()) === 0, `${tag}: after scoring + reload, the matching screen is gone`);
+    const oneStudent = page.getByRole("button", { name: /One student at a time/ });
+    check(await oneStudent.isVisible().catch(() => false), `${tag}: "One student at a time" is visible after reload`);
+    // Must-hold 5: reload brings the saved scores and pages back.
+    await oneStudent.click().catch(() => {});
     await page.waitForTimeout(400);
     const afterReload = (await page.locator("body").innerText()).replace(/\s+/g, " ");
     check(/Answer|Cite Evidence/.test(afterReload), `${tag}: the rubric traits and their saved scores come back after a reload`);
@@ -335,6 +371,83 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   } catch (e) {
     fail.push(`new: stopped -- ${String(e.message || e).split("\n")[0]} ${errors.join(" | ")}`);
     await page.screenshot({ path: join(OUT, "writing-class-set-FAILED-new.png") });
+  }
+  await ctx.close();
+}
+
+// BLOCKER 2: slow scoring with a rubric edit saved mid-run. The loop's next
+// save finds the server moved on, gets a 409, reloads, and re-folds onto the
+// edited rubric -- so the edit survives AND every student's scores save.
+{
+  const { ctx, state } = await makeContext(browser, { W: 1366, H: 768, roster, writingDelayMs: 1500 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  try {
+    await openCamera(page);
+    await captureTwoStudents(page);
+    await page.getByRole("button", { name: /^Score 2 students$/ }).click();
+    // After the first student's save lands, simulate the teacher saving a rubric
+    // edit from another path: a PUT at the current revision that renames trait 1.
+    const t0 = Date.now();
+    while (state.saves < 1 && Date.now() - t0 < 25000) await sleep(100);
+    const ws = JSON.parse(JSON.stringify(state.served));
+    const wa = ws.assessments.find((x) => x.id === "writing-demo");
+    wa.rubric = wa.rubric.map((t, i) => (i === 0 ? { ...t, name: "Focus (edited)" } : t));
+    const putStatus = await page.evaluate(
+      async ({ workspace, revision }) => {
+        const r = await fetch("/api/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspace, revision }) });
+        return r.status;
+      },
+      { workspace: ws, revision: state.revision },
+    );
+    check(putStatus === 200, `edit: the mid-run rubric save landed (status ${putStatus})`);
+    await page.waitForFunction(() => !document.querySelector(".class-scan-groups"), null, { timeout: 30000 }).catch(() => {});
+    await sleep(1000);
+    const savedA = state.saved?.assessments?.find((x) => x.id === "writing-demo");
+    check(savedA?.rubric?.[0]?.name === "Focus (edited)", `edit: the mid-run rubric edit survived (${savedA?.rubric?.[0]?.name})`);
+    const scoredN = (id) => (savedA?.responses || []).filter((r) => r.studentId === id && r.rubricScore !== undefined).length;
+    check(scoredN(A.id) === 2 && scoredN(B.id) === 2, `edit: both students' scores still saved (A ${scoredN(A.id)}, B ${scoredN(B.id)})`);
+    check(state.conflicts >= 1, `edit: the loop hit the stale-save 409 and recovered (${state.conflicts})`);
+    check(errors.length === 0, `edit: no page errors ${errors.join(" | ")}`);
+    await page.screenshot({ path: join(OUT, "writing-class-set-edit.png") });
+  } catch (e) {
+    fail.push(`edit: stopped -- ${String(e.message || e).split("\n")[0]} ${errors.join(" | ")}`);
+    await page.screenshot({ path: join(OUT, "writing-class-set-FAILED-edit.png") });
+  }
+  await ctx.close();
+}
+
+// BLOCKER 2 (kept): a second tab that never reloaded still 409s and does not
+// overwrite the first tab's save -- the revision contract save() relies on
+// (save() sends the render-closure revision, unchanged from main).
+{
+  const { ctx, state } = await makeContext(browser, { W: 1366, H: 768, roster });
+  const tabA = await ctx.newPage();
+  const tabB = await ctx.newPage();
+  try {
+    await tabA.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    await tabB.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    // Both tabs loaded at the same revision. Tab A saves; tab B, still holding
+    // the old revision (never reloaded), then saves and must 409.
+    const aStatus = await tabA.evaluate(async () => {
+      const g = await (await fetch("/api/workspace")).json();
+      const ws = { ...g.workspace, __lastTab: "A" };
+      const r = await fetch("/api/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspace: ws, revision: g.revision }) });
+      return r.status;
+    });
+    check(aStatus === 200, `two-tab: tab A's save succeeds (${aStatus})`);
+    const staleRevision = 7; // the revision both tabs loaded at
+    const bStatus = await tabB.evaluate(async (revision) => {
+      const g = await (await fetch("/api/workspace")).json();
+      const ws = { ...g.workspace, __lastTab: "B" };
+      const r = await fetch("/api/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspace: ws, revision }) });
+      return r.status;
+    }, staleRevision);
+    check(bStatus === 409, `two-tab: tab B (not reloaded) gets a 409 (${bStatus})`);
+    check(state.served.__lastTab === "A", `two-tab: tab A's write stands; tab B did not overwrite it (${state.served.__lastTab})`);
+  } catch (e) {
+    fail.push(`two-tab: stopped -- ${String(e.message || e).split("\n")[0]}`);
   }
   await ctx.close();
 }

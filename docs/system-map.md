@@ -524,8 +524,20 @@ unassigned is always allowed.
   reserved so the call charges nothing again). Scores persist through `replaceWritingResponses`
   (keyed by the trait id, their own table — never `student_responses`), each student **saved as it
   finishes** so a reload or a locked phone loses no completed student, and a student already scored
-  is skipped on a resume (no double score, no double charge). A dropped scoring call is retried
-  once (`withRetry`); a 402 shows the out-of-credits message. Per-student page cap is **12** (the
+  (judged from the workspace the loop itself just saved, not the render's assessment) is skipped on
+  a resume (no double score, no double charge). **How the loop's saves chain (review of PR #218,
+  round 3):** `save()` is unchanged from `main` — it sends the render-closure revision, so any
+  ordinary save and a second tab still 409 on a stale write (R7). The class-set loop instead calls
+  `saveWriting(next, sendRevision)` (teacher-app.tsx), which sends the revision the PREVIOUS loop
+  save returned and hands back the new revision and workspace. Before each per-student save the
+  loop re-reads `latestSaved()` (the module-level snapshot every save/reload keeps current) and
+  **folds that student's pages and scores onto the latest workspace** — so a rubric the teacher
+  edits mid-run is carried, not overwritten. A held lock (a teacher save in flight) makes
+  `saveWriting` return `locked`; the loop waits and retries. A genuine `conflict` (another tab
+  moved the server) makes it `reload()` and re-fold onto the fresh copy. There is **no app-wide
+  revision ref**; the chaining lives only in the loop. A dropped scoring call is retried
+  once (`withRetry`); a 402 shows one out-of-credits message that names the real next button, and
+  already-scored students' pages are not kept as ungraded. Per-student page cap is **12** (the
   one-student panel's; the server caps a request at 24). No new workspace field. No AI prompt or
   request-body change — the `name_strip` and `writing` requests are the ones already documented in
   `docs/student-data-flow.md` section 4 (the `name_strip` pass now runs on writing pages too, to

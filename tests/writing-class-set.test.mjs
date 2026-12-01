@@ -57,7 +57,7 @@ test("ClassScanPanel reuses the class-set machinery and branches ONLY grading fo
   // The grading branch: reserve in the writing mode, grade per student, rubric save.
   assert.match(classScan, /reserveStack\(ids, writing \? "writing" : "class_scan"\)/);
   assert.match(classScan, /async function gradeWritingAndSave\(/);
-  assert.match(classScan, /replaceWritingResponses\(next, row\.studentId, responses, replaceConfirmed\)/);
+  assert.match(classScan, /replaceWritingResponses\(folded, row\.studentId, responses, replaceConfirmed\)/);
   // Writing grades NOTHING up front; the match screen shows every pile, and
   // grading is deferred to the per-student rubric calls on save.
   assert.match(classScan, /if \(known && !writing\)/);
@@ -79,7 +79,7 @@ test("must-hold 6: credits reserved up front; a dropped scoring call is retried 
   assert.match(classScan, /gradeWritingAndSave[\s\S]*?withRetry\([\s\S]*?delays: \[1500\][\s\S]*?retryable: isRetryableAnalyzeError/);
   // A 402 is shown as out-of-credits, not "score by hand".
   assert.match(classScan, /isOutOfScans\(describeFailure\(e, ""\)\)/);
-  assert.match(classScan, /run out of scan credits/);
+  assert.match(classScan, /scan credits ran out/);
 });
 
 test("must-hold 7: overwriting confirmed writing scores asks first (confirmedGradesAtRisk)", () => {
