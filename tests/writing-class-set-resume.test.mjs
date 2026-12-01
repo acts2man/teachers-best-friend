@@ -6,7 +6,12 @@
 //   B1. save() in teacher-app.tsx sent the `revision` captured in its render
 //       closure, so the 2nd..Nth per-student save in a class set re-sent the
 //       revision the 1st started from and the server 409'd it ("changed in
-//       another tab"). Fixed with a revisionRef advanced on every save.
+//       another tab"). Fixed (round 3) by a loop-only saveWriting that chains on
+//       the revision each save returns; the app-wide revisionRef that round 2
+//       tried was reverted because it stopped same-tab stale saves from 409-ing.
+//       Round 4: the loop must also not revert student edits made elsewhere --
+//       it folds onto the latest ws.students (real foldWritingStudent), adding
+//       only the students this run created.
 //   B2/G5. A scored writing row carries no `responses` on its scan group (its
 //       scores live on the assessment, keyed to rubric traits), so
 //       pagesWithoutRow -- which treats a row as saved only when it has
@@ -47,9 +52,10 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { writingRowSaved, writingScored, replaceWritingResponses } = bundle("lib/teacher-workflow.ts");
+const { writingRowSaved, writingScored, replaceWritingResponses, foldWritingStudent, withCreatedWritingStudents } = bundle("lib/teacher-workflow.ts");
 const { defaultRubric } = bundle("lib/writing-rubrics.ts");
 const { pagesWithoutRow } = bundle("lib/scan-session.ts");
+const { reconcileEvidence } = bundle("lib/teacher-data.ts");
 
 const RUBRIC = defaultRubric("informational", 4);
 function writingAssessment() {
@@ -185,6 +191,16 @@ test("B1/B2: the resume-skip judges from the workspace the loop just saved, not 
   assert.doesNotMatch(GRADE, /pagesWithoutRow\(piles, groups, discarded, rowSaved\)/, "the stale rowSaved path is gone from the writing loop");
 });
 
+test("B1: the loop folds via the shared foldWritingStudent/withCreatedWritingStudents, not an inline copy", () => {
+  // The component must call the SAME fold the tests above exercise, so it builds
+  // the saved students from the latest ws and keeps edits made elsewhere.
+  assert.match(GRADE, /foldWritingStudent\(ws, a\.id, row, responses, created, reconcileEvidence/);
+  assert.match(GRADE, /withCreatedWritingStudents\(ws, a\.id, created, reconcileEvidence\)/);
+  // The stale pattern that copied name/note/evidence from the loop's starting
+  // roster is gone.
+  assert.doesNotMatch(GRADE, /keepOtherClassStudents\(ws\.students, students, roster\)/, "the stale-roster merge is gone from the writing loop");
+});
+
 test("SF5: students already scored count as scored, not as 'couldn't be scored'", () => {
   assert.match(GRADE, /alreadyScored\+\+/);
   assert.match(GRADE, /const scored = graded \+ alreadyScored/);
@@ -219,94 +235,119 @@ function miniWorkspace() {
     assessments: [writingAssessment()],
   };
 }
-// The loop's per-student fold (mirrors gradeWritingAndSave.foldStudent): it adds
-// pages + scores to the CURRENT assessment in the given workspace, never the
-// rubric, so a rubric edited in between is carried through.
-function foldStudent(ws, row, responses) {
-  const current = ws.assessments.find((x) => x.id === "a");
-  let folded = {
-    ...current,
-    uploadIds: [...new Set([...(current.uploadIds || []), ...row.pageUploadIds])],
-    studentUploadIds: { ...current.studentUploadIds, [row.studentId]: [...new Set([...(current.studentUploadIds?.[row.studentId] || []), ...row.pageUploadIds])] },
+// These tests drive the REAL fold the component uses -- foldWritingStudent and
+// withCreatedWritingStudents from lib/teacher-workflow.ts, not a copy -- through
+// a model of the save transport (saveWriting/latestSaved/reload), which is the
+// React/context part the loop genuinely owns. If the fold reverted the latest
+// workspace (the round-4 bug), these fail.
+const C = "c";
+const stu = (id, name, extra = {}) => ({ id, classId: C, name, color: "#0", evidence: [], notes: "", ...extra });
+// A tiny model of teacher-app's save transport: the server holds one revision,
+// saveWriting 409s a stale one and advances on a match, latestSaved returns the
+// server, reload() catches a lagging reader up. saveChained mirrors the loop:
+// read latest, fold with the REAL fold, save; on conflict reload and retry.
+function makeServer(workspace, revision = 7) {
+  let server = { workspace, revision };
+  let reader = () => server;
+  const api = {
+    latestSaved: () => reader(),
+    reload: () => { reader = () => server; },
+    saveWriting: (next, sendRevision) => {
+      if (sendRevision !== server.revision) return { ok: false, reason: "conflict" };
+      server = { workspace: next, revision: server.revision + 1 };
+      return { ok: true, revision: server.revision, workspace: next };
+    },
+    // Another writer (another tab, or a same-tab save on a different path) moves
+    // the server on without the loop's reader knowing yet.
+    externalSave: (mutate) => { server = { workspace: mutate(server.workspace), revision: server.revision + 1 }; },
+    lagReader: () => { const snap = server; reader = () => snap; },
+    get server() { return server; },
   };
-  if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses);
-  return { ...ws, assessments: ws.assessments.map((x) => (x.id === "a" ? folded : x)) };
-}
-
-test("integration: saves chain across students, a mid-run rubric edit survives, and all pages end covered", () => {
-  // The server holds one revision; saveWriting 409s a stale one (like the real
-  // route), and latestSaved returns whatever the server last acknowledged.
-  let server = { workspace: miniWorkspace(), revision: 7 };
-  const latestSaved = () => server;
-  const saveWriting = (next, sendRevision) => {
-    if (sendRevision !== server.revision) return { ok: false, reason: "conflict" };
-    server = { workspace: next, revision: server.revision + 1 };
-    return { ok: true, revision: server.revision, workspace: next };
-  };
-  const saveChained = (build) => {
+  const saveChained = async (build) => {
     for (let i = 0; i < 8; i++) {
-      const l = latestSaved();
-      const res = saveWriting(build(l.workspace), l.revision);
+      const l = api.latestSaved();
+      const res = api.saveWriting(build(l.workspace), l.revision);
       if (res.ok) return true;
-      if (res.reason === "conflict") continue; // a real reload refreshes latestSaved
+      if (res.reason === "conflict") { api.reload(); continue; }
       return false;
     }
     return false;
   };
+  return { api, saveChained };
+}
+
+test("real fold: saves chain, a new student is added, a mid-run rubric edit survives, pages end covered", async () => {
+  const { api, saveChained } = makeServer(miniWorkspace());
+  const created = [stu("s3", "New Kid")];
   const rows = [
     { key: "g1", studentId: "s1", pageUploadIds: ["p1"] },
     { key: "g2", studentId: "s2", pageUploadIds: ["p2"] },
-    { key: "g3", studentId: "s3", pageUploadIds: ["p3"] }, // a NEW student
+    { key: "g3", studentId: "s3", pageUploadIds: ["p3"] }, // the created student
   ];
-  // Pre-save the new student (no assessment change) -> rev 7->8.
-  assert.ok(saveChained((ws) => ({ ...ws, students: [...ws.students, { id: "s3", classId: "c", name: "New Kid", color: "#3", evidence: [], notes: "" }] })));
-  rows.forEach((row, i) => {
-    // Between student 1 and 2 the teacher edits the rubric and saves -> the
-    // server advances and the first trait's descriptor changes.
-    if (i === 1) {
-      const edited = { ...server.workspace, assessments: server.workspace.assessments.map((x) => (x.id === "a" ? { ...x, rubric: x.rubric.map((d, di) => (di === 0 ? { ...d, descriptor: "TEACHER EDIT" } : d)) } : x)) };
-      server = { workspace: edited, revision: server.revision + 1 };
-    }
-    assert.ok(saveChained((ws) => foldStudent(ws, row, scored(row.studentId))), `student ${row.studentId} saved`);
-  });
-  const finalA = server.workspace.assessments.find((x) => x.id === "a");
+  // Pre-save the new student via the REAL helper.
+  assert.ok(await saveChained((ws) => withCreatedWritingStudents(ws, "a", created, reconcileEvidence)));
+  for (let i = 0; i < rows.length; i++) {
+    // Before student 2, the teacher saves a rubric edit on another path.
+    if (i === 1) api.externalSave((ws) => ({ ...ws, assessments: ws.assessments.map((x) => (x.id === "a" ? { ...x, rubric: x.rubric.map((d, di) => (di === 0 ? { ...d, descriptor: "TEACHER EDIT" } : d)) } : x)) }));
+    assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", rows[i], scored(rows[i].studentId), created, reconcileEvidence)), `student ${rows[i].studentId} saved`);
+  }
+  const finalWs = api.server.workspace;
+  const finalA = finalWs.assessments.find((x) => x.id === "a");
   assert.equal(finalA.rubric[0].descriptor, "TEACHER EDIT", "the mid-run rubric edit was carried, not overwritten");
   for (const r of rows) assert.ok(writingRowSaved(finalA, r.studentId, r.pageUploadIds), `${r.studentId} scored+saved`);
-  // Leftover pages, judged from the saved assessment + the rows' real ids (new
-  // student included) -> empty, so the loop calls reset() and the session clears.
+  assert.ok(finalWs.students.some((s) => s.id === "s3"), "the new student is saved");
   const piles = [[page("p1")], [page("p2")], [page("p3")]];
   const rowGroups = rows.map((r) => ({ key: r.key, pageUploadIds: r.pageUploadIds, name: "x", responses: [], studentId: r.studentId }));
   const left = pagesWithoutRow(piles, rowGroups, new Set(), (g) => !!g.studentId && writingRowSaved(finalA, g.studentId, g.pageUploadIds));
   assert.deepEqual(left, [], "no pages are kept once every student has saved");
 });
 
-test("integration: a conflict (another tab) is recovered by reloading and re-folding, not by overwriting", () => {
-  let server = { workspace: miniWorkspace(), revision: 8 };
-  // latestSaved lags by one revision until a reload catches it up, forcing the
-  // first attempt to send a stale revision and 409.
-  let caughtUp = false;
-  const latestSaved = () => (caughtUp ? server : { workspace: server.workspace, revision: server.revision - 1 });
-  const reload = () => { caughtUp = true; };
-  const saveWriting = (next, sendRevision) => {
-    if (sendRevision !== server.revision) return { ok: false, reason: "conflict" };
-    server = { workspace: next, revision: server.revision + 1 };
-    return { ok: true, revision: server.revision, workspace: next };
-  };
-  let attempts = 0;
-  const saveChained = (build) => {
-    for (let i = 0; i < 8; i++) {
-      attempts++;
-      const l = latestSaved();
-      const res = saveWriting(build(l.workspace), l.revision);
-      if (res.ok) return true;
-      if (res.reason === "conflict") { reload(); continue; }
-      return false;
-    }
-    return false;
-  };
-  const row = { key: "g1", studentId: "s1", pageUploadIds: ["p1"] };
-  assert.ok(saveChained((ws) => foldStudent(ws, row, scored("s1"))), "the save recovers after a conflict");
-  assert.equal(attempts, 2, "one conflict, then one success");
-  assert.equal(server.revision, 9, "the student's scores landed on the latest revision");
-  assert.ok(writingRowSaved(server.workspace.assessments.find((x) => x.id === "a"), "s1", ["p1"]));
+test("BLOCKER 1: a student renamed + noted elsewhere mid-run keeps the new name and note (same tab)", async () => {
+  // Student C is on the roster; the loop starts. Before scoring C, the teacher
+  // (same tab, another path) renames C and adds a note and evidence. The loop
+  // then folds C's scores on -- and must keep the new name/note/evidence.
+  const ws0 = { ...miniWorkspace(), students: [stu("s1", "Ana"), stu("s2", "Ben"), stu("c", "Cara")] };
+  const { api, saveChained } = makeServer(ws0);
+  const created = [];
+  // Score s1 first.
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  // The edit lands on the server (same revision chain, no conflict): C renamed,
+  // a note and a piece of evidence added.
+  api.externalSave((ws) => ({ ...ws, students: ws.students.map((s) => (s.id === "c" ? { ...s, name: "Cara Nguyen", notes: "Needs a conference", evidence: [{ id: "e1", standard: "W.4.1", level: "On grade", source: "confirmed" }] } : s)) }));
+  // Now the loop scores C.
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "c", pageUploadIds: ["pc"] }, scored("c"), created, reconcileEvidence)));
+  const c = api.server.workspace.students.find((s) => s.id === "c");
+  assert.equal(c.name, "Cara Nguyen", "the rename survived");
+  assert.equal(c.notes, "Needs a conference", "the note survived");
+  assert.equal(c.evidence.length, 1, "the evidence survived");
+  assert.ok(writingRowSaved(api.server.workspace.assessments.find((x) => x.id === "a"), "c", ["pc"]), "C's scores saved too");
+});
+
+test("BLOCKER 1: a rename + note made in another tab survives the 409 -> reload -> re-fold path", async () => {
+  const ws0 = { ...miniWorkspace(), students: [stu("s1", "Ana"), stu("c", "Cara")] };
+  const { api, saveChained } = makeServer(ws0);
+  const created = [];
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  // The loop's reader lags (it still holds the post-s1 snapshot); meanwhile
+  // ANOTHER tab renames C and adds a note, moving the server on. The loop's
+  // next save sends the stale revision -> 409 -> reload -> re-fold.
+  api.lagReader();
+  api.externalSave((ws) => ({ ...ws, students: ws.students.map((s) => (s.id === "c" ? { ...s, name: "Cara Nguyen", notes: "Reader this week" } : s)) }));
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "c", pageUploadIds: ["pc"] }, scored("c"), created, reconcileEvidence)), "recovered after the 409");
+  const c = api.server.workspace.students.find((s) => s.id === "c");
+  assert.equal(c.name, "Cara Nguyen", "the other tab's rename survived the re-fold");
+  assert.equal(c.notes, "Reader this week", "the other tab's note survived the re-fold");
+  assert.ok(writingRowSaved(api.server.workspace.assessments.find((x) => x.id === "a"), "c", ["pc"]));
+});
+
+test("BLOCKER 1: a student deleted elsewhere mid-run stays deleted (the loop does not re-add it)", async () => {
+  const ws0 = { ...miniWorkspace(), students: [stu("s1", "Ana"), stu("c", "Cara")] };
+  const { api, saveChained } = makeServer(ws0);
+  const created = [];
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  // The teacher deletes C elsewhere.
+  api.externalSave((ws) => ({ ...ws, students: ws.students.filter((s) => s.id !== "c") }));
+  // The loop scores s1 again (resume-style) -- C must not come back.
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1b"] }, scored("s1"), created, reconcileEvidence)));
+  assert.ok(!api.server.workspace.students.some((s) => s.id === "c"), "the deleted student stayed deleted");
 });

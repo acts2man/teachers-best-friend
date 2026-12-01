@@ -59,7 +59,7 @@ import {
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
 import { Action, Pick, Pill, SectionTitle, Score } from "./teacher-shared";
-import { activeQuestions, confirmedGradesAtRisk, preparationGaps, replaceWritingResponses, writingRowSaved } from "@/lib/teacher-workflow";
+import { activeQuestions, confirmedGradesAtRisk, foldWritingStudent, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { classroomColors, reconcileEvidence } from "@/lib/teacher-data";
 import { isWritingAssessment } from "@/lib/ela";
@@ -982,7 +982,7 @@ export function ClassScanPanel({
         (count === 1 ? " page was" : " pages were") +
         " scanned but not graded yet, so " +
         (count === 1 ? "it is" : "they are") +
-        " kept here. Press Done to grade " +
+        " kept here. Tap the “Grade” button to grade " +
         (count === 1 ? "it." : "them."),
       { duration: 12000 },
     );
@@ -1646,34 +1646,17 @@ export function ClassScanPanel({
             })
           : prev,
       );
-    const roster = [...students, ...created];
-
-    // Fold one student's pages (and, when it scored, its trait scores) onto a
-    // GIVEN workspace. The workspace passed in is always the latest the server
-    // has, so a rubric the teacher edited mid-run is carried through, never
-    // overwritten (B2): the fold only adds responses and page ids, it never
-    // touches the rubric.
+    // Fold one student onto the LATEST workspace. The real fold lives in
+    // lib/teacher-workflow.ts (foldWritingStudent) so the component and its
+    // test run the SAME code: it keeps every student already in `ws` (a rename,
+    // note, confirmed-grade evidence or deletion made elsewhere mid-run), adds
+    // only this run's new students, and never touches the rubric (B1/B2,
+    // round-4 review).
     const foldStudent = (
       ws: Workspace,
       row: { studentId: string; pageUploadIds: string[] },
       responses: StudentResponse[],
-    ): Workspace => {
-      const current = ws.assessments.find((x) => x.id === a.id) ?? a;
-      let folded: Assessment = {
-        ...current,
-        uploadIds: [...new Set([...current.uploadIds, ...row.pageUploadIds])],
-        studentUploadIds: {
-          ...current.studentUploadIds,
-          [row.studentId]: [...new Set([...(current.studentUploadIds?.[row.studentId] || []), ...row.pageUploadIds])],
-        },
-      };
-      if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses, replaceConfirmed);
-      return {
-        ...ws,
-        students: reconcileEvidence(keepOtherClassStudents(ws.students, students, roster), folded),
-        assessments: ws.assessments.map((x) => (x.id === a.id ? folded : x)),
-      };
-    };
+    ): Workspace => foldWritingStudent(ws, a.id, row, responses, created, reconcileEvidence, replaceConfirmed);
 
     // One save, rebased onto the latest server state and chained on the
     // revision the previous save returned. If a teacher save holds the lock it
@@ -1715,10 +1698,7 @@ export function ClassScanPanel({
     // new student first.
     if (
       created.length &&
-      !(await saveChained((ws) => ({
-        ...ws,
-        students: reconcileEvidence(keepOtherClassStudents(ws.students, students, roster), ws.assessments.find((x) => x.id === a.id) ?? a),
-      })))
+      !(await saveChained((ws) => withCreatedWritingStudents(ws, a.id, created, reconcileEvidence)))
     ) {
       setSaving(false);
       setStatus("");
@@ -1832,7 +1812,7 @@ export function ClassScanPanel({
           " of " +
           rows.length +
           " students were scored before your scan credits ran out. " +
-          (left.length ? "The rest are kept here — add credits, then press Done to score them." : "Add credits to score the rest."),
+          (left.length ? "The rest are kept here — add credits, then tap the “Grade” button to score them." : "Add credits to score the rest."),
         { action: { label: SEE_PLANS.label, onClick: () => window.location.assign(SEE_PLANS.href) } },
       );
       return;

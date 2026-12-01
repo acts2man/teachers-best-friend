@@ -57,7 +57,7 @@ test("ClassScanPanel reuses the class-set machinery and branches ONLY grading fo
   // The grading branch: reserve in the writing mode, grade per student, rubric save.
   assert.match(classScan, /reserveStack\(ids, writing \? "writing" : "class_scan"\)/);
   assert.match(classScan, /async function gradeWritingAndSave\(/);
-  assert.match(classScan, /replaceWritingResponses\(folded, row\.studentId, responses, replaceConfirmed\)/);
+  assert.match(classScan, /foldWritingStudent\(ws, a\.id, row, responses, created, reconcileEvidence/);
   // Writing grades NOTHING up front; the match screen shows every pile, and
   // grading is deferred to the per-student rubric calls on save.
   assert.match(classScan, /if \(known && !writing\)/);

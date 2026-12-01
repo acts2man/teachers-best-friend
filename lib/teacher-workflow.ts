@@ -726,6 +726,67 @@ export function replaceWritingResponses(
   };
 }
 
+/**
+ * Fold one student's scanned pages (and, when it scored, its suggested trait
+ * scores) into a workspace, for the writing class-set save loop.
+ *
+ * The workspace passed in is always the LATEST the server has acknowledged, so
+ * this must preserve everything already there and only ADD:
+ *   - the student's pages and rubric responses on the assessment; and
+ *   - any student THIS run created that is not already in `ws.students`.
+ * It builds the saved student list from `ws.students` -- never from a roster
+ * captured when the loop started -- so a rename, a note, confirmed-grade
+ * evidence, or a deletion made elsewhere mid-run is kept, not reverted (the
+ * round-4 review bug). It does not touch the rubric, so a rubric edited
+ * mid-run survives too. reconcileEvidence runs on the folded assessment,
+ * exactly as the one-student writing path does.
+ *
+ * Exported so the component and its test exercise the SAME code, not a copy.
+ */
+export function foldWritingStudent(
+  ws: Workspace,
+  assessmentId: string,
+  row: { studentId: string; pageUploadIds: string[] },
+  responses: StudentResponse[],
+  created: Student[],
+  reconcile: (students: Student[], a: Assessment) => Student[],
+  replaceConfirmed = false,
+): Workspace {
+  const current = ws.assessments.find((x) => x.id === assessmentId);
+  if (!current) return ws;
+  let folded: Assessment = {
+    ...current,
+    uploadIds: [...new Set([...current.uploadIds, ...row.pageUploadIds])],
+    studentUploadIds: {
+      ...current.studentUploadIds,
+      [row.studentId]: [...new Set([...(current.studentUploadIds?.[row.studentId] || []), ...row.pageUploadIds])],
+    },
+  };
+  if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses, replaceConfirmed);
+  const have = new Set(ws.students.map((s) => s.id));
+  const students = [...ws.students, ...created.filter((s) => !have.has(s.id))];
+  return {
+    ...ws,
+    students: reconcile(students, folded),
+    assessments: ws.assessments.map((x) => (x.id === assessmentId ? folded : x)),
+  };
+}
+
+/** Add this run's newly created students to a workspace (used before scoring,
+ * so a new student exists in the SAVED workspace before its scoring call),
+ * keeping every student already there. */
+export function withCreatedWritingStudents(
+  ws: Workspace,
+  assessmentId: string,
+  created: Student[],
+  reconcile: (students: Student[], a: Assessment) => Student[],
+): Workspace {
+  const have = new Set(ws.students.map((s) => s.id));
+  const students = [...ws.students, ...created.filter((s) => !have.has(s.id))];
+  const a = ws.assessments.find((x) => x.id === assessmentId);
+  return { ...ws, students: a ? reconcile(students, a) : students };
+}
+
 /** The "Replace writing" question's wording (G18): how many confirmed trait
  * scores a new scoring of this student's writing would discard. */
 export function writingReplaceWarning(risk: ReturnType<typeof confirmedGradesAtRisk>) {

@@ -418,6 +418,51 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await ctx.close();
 }
 
+// BLOCKER 1 (round 4): a class student edited elsewhere mid-run must not be
+// reverted by the loop's saves. Student C (not scanned) is renamed and gets a
+// note from another path while A and B are scored; C's new name and note must
+// survive, and A and B must still score. Fails on fc4d613, where the loop
+// rebuilt the class roster from its stale starting copy.
+{
+  const C = fixture.students.filter((s) => s.classId === fixture.activeClassId)[2];
+  const { ctx, state } = await makeContext(browser, { W: 1366, H: 768, roster, writingDelayMs: 1500 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  try {
+    await openCamera(page);
+    await captureTwoStudents(page);
+    await page.getByRole("button", { name: /^Score 2 students$/ }).click();
+    // After student 1 saves, another tab renames C and adds a note.
+    const t0 = Date.now();
+    while (state.saves < 1 && Date.now() - t0 < 25000) await sleep(100);
+    const ws = JSON.parse(JSON.stringify(state.served));
+    ws.students = ws.students.map((s) => (s.id === C.id ? { ...s, name: "Renamed Mid Run", notes: "Added mid-run" } : s));
+    const putStatus = await page.evaluate(
+      async ({ workspace, revision }) => {
+        const r = await fetch("/api/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspace, revision }) });
+        return r.status;
+      },
+      { workspace: ws, revision: state.revision },
+    );
+    check(putStatus === 200, `student-edit: the mid-run student edit landed (status ${putStatus})`);
+    await page.waitForFunction(() => !document.querySelector(".class-scan-groups"), null, { timeout: 30000 }).catch(() => {});
+    await sleep(1000);
+    const savedC = (state.saved?.students || []).find((s) => s.id === C.id);
+    check(savedC?.name === "Renamed Mid Run", `student-edit: the rename survived (${savedC?.name})`);
+    check(savedC?.notes === "Added mid-run", `student-edit: the note survived (${savedC?.notes})`);
+    const savedA = state.saved?.assessments?.find((x) => x.id === "writing-demo");
+    const scoredN = (id) => (savedA?.responses || []).filter((r) => r.studentId === id && r.rubricScore !== undefined).length;
+    check(scoredN(A.id) === 2 && scoredN(B.id) === 2, `student-edit: both scanned students still scored (A ${scoredN(A.id)}, B ${scoredN(B.id)})`);
+    check(errors.length === 0, `student-edit: no page errors ${errors.join(" | ")}`);
+    await page.screenshot({ path: join(OUT, "writing-class-set-student-edit.png") });
+  } catch (e) {
+    fail.push(`student-edit: stopped -- ${String(e.message || e).split("\n")[0]} ${errors.join(" | ")}`);
+    await page.screenshot({ path: join(OUT, "writing-class-set-FAILED-student-edit.png") });
+  }
+  await ctx.close();
+}
+
 // BLOCKER 2 (kept): a second tab that never reloaded still 409s and does not
 // overwrite the first tab's save -- the revision contract save() relies on
 // (save() sends the render-closure revision, unchanged from main).

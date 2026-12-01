@@ -531,8 +531,12 @@ unassigned is always allowed.
   `saveWriting(next, sendRevision)` (teacher-app.tsx), which sends the revision the PREVIOUS loop
   save returned and hands back the new revision and workspace. Before each per-student save the
   loop re-reads `latestSaved()` (the module-level snapshot every save/reload keeps current) and
-  **folds that student's pages and scores onto the latest workspace** — so a rubric the teacher
-  edits mid-run is carried, not overwritten. A held lock (a teacher save in flight) makes
+  **folds that student's pages and scores onto the latest workspace** (`foldWritingStudent` in
+  `lib/teacher-workflow.ts`, shared with the test) — so a rubric the teacher edits mid-run is
+  carried, not overwritten. The fold builds the saved student list from the LATEST `ws.students`,
+  adding only the students this run created; it never copies a name, note, evidence or any field
+  from the roster captured when the loop started, so a student renamed, noted or deleted elsewhere
+  mid-run keeps that change (round-4 review). A held lock (a teacher save in flight) makes
   `saveWriting` return `locked`; the loop waits and retries. A genuine `conflict` (another tab
   moved the server) makes it `reload()` and re-fold onto the fresh copy. There is **no app-wide
   revision ref**; the chaining lives only in the loop. A dropped scoring call is retried

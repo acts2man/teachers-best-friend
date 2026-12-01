@@ -345,7 +345,17 @@ export default function TeacherApp({ view }: { view: string }) {
       );
       return false;
     }
-    if (lock.current) return false;
+    if (lock.current) {
+      // A class-set scoring run holds the lock during each per-student PUT (it
+      // is free during the long scoring calls in between). Wait a moment and
+      // retry rather than dropping the teacher's own save silently (SF4).
+      for (let i = 0; i < 8 && lock.current; i++)
+        await new Promise((r) => setTimeout(r, 250));
+      if (lock.current) {
+        toast.error("Still saving the essays — try again in a moment.");
+        return false;
+      }
+    }
     // Where the teacher is goes with the save: Overview's "Pick up where you
     // left off" (lib/last-worked-on.ts). No save of its own.
     next = withLastWorkedOn(next, view, window.location.search);
@@ -417,7 +427,19 @@ export default function TeacherApp({ view }: { view: string }) {
     | { ok: true; revision: number; workspace: Workspace }
     | { ok: false; reason: "locked" | "conflict" | "error" }
   > {
-    if (!loaded || impersonating) return { ok: false, reason: "error" };
+    // Tell the teacher why, rather than stopping the run silently (SF5).
+    if (!loaded) {
+      toast.error("Wait for your classroom to load before saving.");
+      return { ok: false, reason: "error" };
+    }
+    if (impersonating) {
+      toast.error(
+        "You’re viewing " +
+          impersonating.teacherEmail +
+          "’s account, so changes are turned off. Stop viewing to make changes of your own.",
+      );
+      return { ok: false, reason: "error" };
+    }
     // A teacher save already in flight holds the lock; the loop waits and
     // retries rather than clobbering it (and rather than failing silently).
     if (lock.current) return { ok: false, reason: "locked" };
