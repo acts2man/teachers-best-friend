@@ -11,6 +11,7 @@
 //   node scripts/browser-check/phone-overlap-audit.mjs            # all screens, all widths
 //   SCREENS=grade-by-question WIDTHS=412 node scripts/browser-check/phone-overlap-audit.mjs
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -19,7 +20,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out", "audit");
 mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const WIDTHS = (process.env.WIDTHS || "360,390,412,430,1366").split(",").map(Number);
 const HEIGHT = { 360: 780, 390: 844, 412: 915, 430: 932, 1366: 768 };
 

@@ -231,10 +231,13 @@ Submitted work is sent to OpenAI's API for analysis. Specifically:
 - We never send your class roster, or any list of student names, to the AI provider.
 - A lesson plan built from a test's depth-of-knowledge grid sends the standard, the
   depth-of-knowledge level and the class's count of each common error type (from a fixed
-  list) — never a student's name or anything a student wrote. A pre-teach lesson planned
-  from the class super grid sends the same kind of thing for a standard cluster: the
-  cluster, the depth-of-knowledge level, up to three standard codes and the class's error
-  type counts.
+  list) — never a student's name or anything a student wrote. A next-step lesson planned
+  from a class super grid box (reteach, targeted practice, reinforcement or extension)
+  sends the same kind of thing for a standard cluster: the cluster, the depth-of-knowledge
+  level, the standard code you choose in that cluster and the class's error type counts. When you plan your
+  next unit, the request carries the new standard code(s) and the class's count of each
+  common error type across the units you've already tested — never student names, answers
+  or individual scores.
 - When a single student's responses are analyzed, no name is sent — only internal
   identifiers. In whole-class scanning, the AI reads the name the student wrote on the
   page so pages can be sorted back to the right student, and the graded page image may

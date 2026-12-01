@@ -45,7 +45,9 @@ test("(b) the pre-teach focus holds only while the Focus skill is the cell's wea
   assert.match(planning, /const preteach = preteachAt && standard === preteachAt\.standard\.code \? preteachAt : null;/);
   // The banner and the request both read `preteach`.
   assert.match(planning, /\{preteach && \(\s*<div className="reteach-context preteach-context">/);
-  assert.match(planning, /\.\.\.\(preteach\s*\?\s*\{\s*intent: "preteach" as const,/);
+  // The preteach request branch still exists; it now sits after the next-unit
+  // branch (nextUnit ? … : preteach ? …).
+  assert.match(planning, /:\s*preteach\s*\n?\s*\?\s*\{\s*intent: "preteach" as const,/);
 });
 
 test("(c) the share notes say what to do", () => {

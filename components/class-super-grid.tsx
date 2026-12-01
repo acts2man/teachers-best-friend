@@ -9,17 +9,16 @@ import { schoolYearLabel } from "@/lib/school-year";
 import { BookOpen } from "lucide-react";
 import {
   classSuperGrid,
-  preteachFocus,
   studentSuperGrid,
-  type PreteachFocus,
   type Score,
   type SuperGrid,
   type SuperGridCell,
   type SuperGridRow,
 } from "@/lib/super-grid";
-import { Action } from "./teacher-shared";
+import { Action, Pick } from "./teacher-shared";
 import { useTeacher } from "./teacher-context";
 import { DOK_LEVELS } from "@/lib/teacher-class-analysis";
+import type { LessonIntent } from "@/lib/mastery-levels";
 import type { Classroom, Student, Workspace } from "@/lib/teacher-types";
 import { shortAdvice } from "./dok-grid";
 
@@ -33,10 +32,13 @@ import { shortAdvice } from "./dok-grid";
  *
  * A cell opens its panel: the score, how many questions were asked (in the
  * last 30 days and before, by each test's date given), the weakest standards
- * in it and the common errors -- and "Plan a pre-teach lesson" (design step
- * 5), which opens the lesson builder for the cell's weakest standard. Only the
- * cluster, the DOK, the weakest standard codes and the error-type counts go to
- * the AI (lib/super-grid.ts preteachFocus; docs/student-data-flow.md 4).
+ * in it and the common errors -- and the cell's DOK NEXT STEP (Reteach /
+ * targeted practice / optional reinforcement / extension, the same labels and
+ * colours as the test DOK grid; Ricky, 13 Nov 2026), which opens the lesson
+ * builder for a standard the teacher picks from the cluster (the weakest by
+ * default). Only the cluster, the DOK, that standard code and the error-type
+ * counts go to the AI (lib/super-grid.ts superGridCellErrors;
+ * docs/student-data-flow.md 4).
  */
 export function ClassSuperGrid({ w, classroom }: { w: Workspace; classroom: Classroom }) {
   const grid = classSuperGrid(w, classroom);
@@ -72,8 +74,8 @@ export function ClassSuperGrid({ w, classroom }: { w: Workspace; classroom: Clas
  * answers only, in their class's grading mode (lib/super-grid.ts
  * studentSuperGrid). Its panel has the same score, question counts (last 30
  * days and before), weakest standards and common errors -- all the student's
- * own. No AI call, and no pre-teach button: a pre-teach lesson is planned for
- * the class.
+ * own. No AI call, and no next-step action: a lesson is planned for the class,
+ * not from one student's grid.
  */
 export function StudentSuperGrid({ w, classroom, student }: { w: Workspace; classroom: Classroom; student: Pick<Student, "id" | "name"> }) {
   const grid = studentSuperGrid(w, classroom, student.id);
@@ -172,22 +174,30 @@ export function SuperGridView({
           cell={opened.cell}
           sbg={sbg}
           scope={scope}
-          preteach={scope === "class" ? preteachFocus(grid, opened.row.cluster.key, opened.cell.dok) : null}
-          onPreteach={(f) => {
-            setOpened(null);
-            go(
-              "/lessons?standard=" +
-                encodeURIComponent(f.standard.code) +
-                "&grade=" +
-                f.standard.grade +
-                "&framework=" +
-                encodeURIComponent(f.standard.framework) +
-                "&intent=preteach&cluster=" +
-                encodeURIComponent(f.cluster) +
-                "&dok=" +
-                f.dok,
-            );
-          }}
+          // The cell's DOK next step (Reteach / targeted practice / optional
+          // reinforcement / extension), targeting a standard the teacher picks
+          // from this cluster (Ricky, 13 Nov 2026). Only on the class grid.
+          onPlan={
+            scope === "class"
+              ? (target, intent) => {
+                  setOpened(null);
+                  go(
+                    "/lessons?standard=" +
+                      encodeURIComponent(target.code) +
+                      "&grade=" +
+                      target.grade +
+                      "&framework=" +
+                      encodeURIComponent(target.framework) +
+                      "&intent=" +
+                      intent +
+                      "&cluster=" +
+                      encodeURIComponent(opened.row.cluster.key) +
+                      "&dok=" +
+                      opened.cell.dok,
+                  );
+                }
+              : null
+          }
           onClose={() => setOpened(null)}
         />
       )}
@@ -243,20 +253,26 @@ function SuperGridCellPanel({
   cell,
   sbg,
   scope,
-  preteach,
-  onPreteach,
+  onPlan,
   onClose,
 }: {
   row: SuperGridRow;
   cell: SuperGridCell;
   sbg: boolean;
   scope: "class" | "student";
-  preteach: PreteachFocus | null;
-  onPreteach: (f: PreteachFocus) => void;
+  /** Plan a lesson for a chosen standard in this cluster at the cell's DOK
+   * next step. Null on the student grid (planning a lesson is a class move). */
+  onPlan: ((target: { code: string; grade: number; framework: string }, intent: LessonIntent) => void) | null;
   onClose: () => void;
 }) {
   const phone = useIsMobile();
   const name = DOK_LEVELS.find((d) => d.dok === cell.dok)?.name;
+  // The standard the next-step lesson targets: the cell's weakest graded
+  // standard by default (standards are weakest-first), with a picker over the
+  // cluster's graded standards (Ricky, 13 Nov 2026).
+  const graded = cell.standards.filter((s) => s.level);
+  const [target, setTarget] = useState(graded[0]?.code ?? "");
+  const chosen = graded.find((s) => s.code === target) ?? graded[0];
   return (
     <Sheet open onOpenChange={(v) => !v && onClose()}>
       <SheetContent side={phone ? "bottom" : "right"} data-side={phone ? "bottom" : "right"} className="dok-cell-panel super-grid-panel">
@@ -345,18 +361,40 @@ function SuperGridCellPanel({
                   <p className="cell-meta">No error types tagged on these answers yet.</p>
                 )}
               </section>
-              {preteach && (
+              {onPlan && cell.level && chosen && (
                 <section>
-                  <h3>Before the next unit</h3>
-                  <Action onClick={() => onPreteach(preteach)}>
+                  <h3>Next step</h3>
+                  {graded.length > 1 && (
+                    <label className="super-grid-target">
+                      Standard to target
+                      <Pick
+                        label="Standard to plan a lesson for"
+                        value={target}
+                        onChange={setTarget}
+                        options={graded.map((s) => ({
+                          value: s.code,
+                          label: s.code + (s.level ? " — " + shown(s) : ""),
+                        }))}
+                      />
+                      <span className="cell-meta">
+                        The cluster’s standards graded at DOK {cell.dok}.
+                      </span>
+                    </label>
+                  )}
+                  <Action
+                    className={"next-step-action level-" + cell.level.tone}
+                    onClick={() => onPlan({ code: chosen.code, grade: chosen.grade, framework: chosen.framework }, cell.level!.nextStep.intent)}
+                  >
                     <BookOpen size={16} />
-                    Plan a pre-teach lesson
+                    {cell.level.nextStep.label}
                   </Action>
                   <p className="cell-meta">
-                    For {[preteach.standard.code, ...preteach.also].join(", ")} at DOK {preteach.dok}
-                    {preteach.errorTypes.length > 0 && ", aimed at the common errors above"}. Only the cluster, the
-                    DOK level, these standard codes and the error-type counts are sent to the AI — never a
-                    student&rsquo;s name or answer.
+                    Plans a lesson ({cell.level.nextStep.label.toLowerCase()}) for <strong>{chosen.code}</strong>,
+                    {graded.length > 1 ? " the standard you chose" : " this cluster’s weakest graded standard"}, at DOK{" "}
+                    {cell.dok}
+                    {cell.errorTypes.length > 0 && ", aimed at the common errors above"}. Only the cluster, the DOK
+                    level, this standard code and the error-type counts are sent to the AI — never a student&rsquo;s
+                    name or answer.
                   </p>
                 </section>
               )}

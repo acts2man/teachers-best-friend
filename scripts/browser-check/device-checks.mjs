@@ -15,6 +15,7 @@
 //     answer regions, two pages per student) opens without the error screen,
 //     and an answer offers every page of that student's work.
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -22,7 +23,7 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const only = (process.env.CHECKS || "a,b,c,d").split(",");
 
 const pass = [];

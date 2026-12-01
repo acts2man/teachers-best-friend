@@ -23,6 +23,7 @@
 // the SAME shared ClassScanPanel code the math class-set browser checks already
 // exercise. Single-page Move/Swap/Undo is not part of any class set.)
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -32,7 +33,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pass = [];

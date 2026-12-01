@@ -2,6 +2,7 @@
 import { withoutStandardNote } from "@/lib/standard-match";
 import { useEffect, useState } from "react";
 import { StudentSuperGrid } from "./class-super-grid";
+import { LESSONS_OPEN_STANDARD } from "./teacher-planning";
 import { StudentReportDialog } from "./student-report";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -618,7 +619,20 @@ export function DiagnosticsView() {
         description="Find the patterns behind the scores, then choose a thoughtful next step."
       >
         <Action
-          onClick={() => go("/lessons?standard=" + focus)}
+          onClick={() => {
+            // Hand the standard over through sessionStorage and go to the BARE
+            // /lessons (which starts fresh and strips any stale ?lesson= first),
+            // so the force-static router cannot land us on a stale lesson from
+            // an earlier open; the view then opens ?standard= with a same-page
+            // push (item 8). The bare go() also sets the fresh flag itself.
+            try {
+              sessionStorage.setItem(LESSONS_OPEN_STANDARD, focus);
+              go("/lessons");
+            } catch {
+              // No sessionStorage: fall back to the query, which usually works.
+              go("/lessons?standard=" + encodeURIComponent(focus));
+            }
+          }}
           disabled={!focus}
         >
           <Lightbulb size={17} />

@@ -4,6 +4,7 @@
 // (/api/admin/regression) answers with demo numbers. It shows layout only:
 // that a full run's results fit on a phone without overlap or sideways scroll.
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { buildSync } from "esbuild";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,7 @@ const REPO = resolve(HERE, "..", "..");
 const OUT = join(HERE, "out");
 mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 
 const js = buildSync({
   stdin: {

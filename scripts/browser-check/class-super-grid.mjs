@@ -1,5 +1,5 @@
 // The class super grid, build step 1, in a browser at 390x844 and 1366x768.
-// Proven when Lesson Planning opens on the grid (above the lesson builder):
+// Proven when Lesson Planning opens on the grid (above the data-driven block):
 // clusters down the side, DOK 1–4 across, every confirmed answer from this
 // school year's tests; a tapped cell opens its panel with the score,
 // questions in the last 30 days and before (by date given), the weakest
@@ -7,6 +7,7 @@
 // request is made; and nothing scrolls sideways.
 // Seeded demo data only; /api/* is mocked.
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -14,7 +15,7 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];
@@ -68,10 +69,10 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
       await grid.waitFor({ timeout: 15000 });
       const above = await page.evaluate(() => {
         const g = document.querySelector(".class-super-grid");
-        const tabs = document.querySelector(".page-tabs");
-        return !!g && !!tabs && g.getBoundingClientRect().top < tabs.getBoundingClientRect().top;
+        const start = document.querySelector(".data-driven-planning");
+        return !!g && !!start && g.getBoundingClientRect().top < start.getBoundingClientRect().top;
       });
-      check(above, `${tag}: Lesson Planning opens on the super grid, above the lesson builder`);
+      check(above, `${tag}: Lesson Planning opens on the super grid, above the Data-Driven Lesson Planning block`);
       const head = (await grid.locator(".super-grid-head").innerText()).replace(/\s+/g, " ");
       check(/2026–27 school year/.test(head) && /from 2 tests/.test(head), `${tag}: this school year, both tests ("${head.slice(0, 120)}")`);
       check(new RegExp(mode === "sbg" ? "Standards-Based" : "Percentage").test(head), `${tag}: in the class's grading mode`);

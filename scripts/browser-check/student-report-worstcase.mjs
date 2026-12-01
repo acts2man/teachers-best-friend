@@ -4,9 +4,10 @@
 // must still print on at most 2 pages on Letter and A4. Renders the report HTML
 // (built by lib/student-report.ts) with a headless Chromium print. Made-up data.
 import { buildSync } from "esbuild";
+import { chromiumPath } from "./chromium.mjs";
 import { chromium } from "playwright";
 
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 function bundle(path) { const r = buildSync({ entryPoints: [path], bundle: true, platform: "node", format: "cjs", write: false }); const m = { exports: {} }; new Function("module", "exports", r.outputFiles[0].text)(m, m.exports); return m.exports; }
 const R = bundle("lib/student-report.ts");
 const pass = [], fail = [];

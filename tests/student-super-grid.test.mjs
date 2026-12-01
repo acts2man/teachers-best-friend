@@ -100,7 +100,10 @@ test("picking a student shows it above Evidence by standard; its panel is about 
   const grid = readFileSync("components/class-super-grid.tsx", "utf8");
   assert.match(grid, /studentSuperGrid\(w, classroom, student\.id\)/);
   assert.match(grid, /"Questions answered this school year"/);
-  assert.match(grid, /preteach=\{scope === "class" \? preteachFocus\(/, "a pre-teach lesson is planned for the class, not from one student");
+  // The DOK next-step action is a class move: the student grid passes no
+  // onPlan, so a student's panel offers no lesson-planning action (Ricky, 13
+  // Nov 2026, replacing the old class-only pre-teach button).
+  assert.match(grid, /onPlan=\{\s*scope === "class"/, "a lesson is planned for the class, not from one student");
   for (const f of ["lib/super-grid.ts", "components/class-super-grid.tsx"])
     assert.doesNotMatch(readFileSync(f, "utf8"), /fetch\(|\/api\/analyze|callAi/, f + ": no request at all");
 });

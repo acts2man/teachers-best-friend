@@ -764,6 +764,63 @@ Where a small change has the widest effect, roughly in order.
    in place, through the same unsaved-work confirm as the "New lesson plan" button — and waits,
    with a "still being written" note, while a generate is running (`aiBusy`).
 
+   **Opening a specific standard past the stale query** (Ricky, 7 Nov 2026; Classes → Class
+   insights → "Plan the next lesson", item 8). A cross-page `go("/lessons?standard=X")` is not
+   reliable — the force-static router can serve `/lessons` with a stale `?lesson=` from an earlier
+   open, and `ReteachView` reads `?lesson=` before `?standard=`, so it opened the old lesson.
+   Fixed by handing the code over out-of-band: the caller stores it in `sessionStorage`
+   (`LESSONS_OPEN_STANDARD`) and goes to the **bare** `/lessons` (which starts fresh and strips the
+   stale query first); once stripped, `ReteachView` reads the stored code and opens it with a
+   SAME-PAGE `go("/lessons?standard=X")`, which `useSearchParams` does follow. Browser check:
+   `scripts/browser-check/lesson-plan-next.mjs`.
+
+## Lesson Planning: data-driven follow-ups (Ricky, 7 and 13 Nov 2026; built, not yet live)
+
+- **The page is the class's data, then two ways to act on it.** `/lessons` opens on the class
+  super grid, then a green **Data-Driven Lesson Planning** block: **Reteach a Standard** (starts on
+  the weakest graded standard, `weakestStandard`), **Plan your Next Unit**, and **Saved lesson
+  plans**, in that order ("Start from scratch" is kept as a quiet link).
+- **A super-grid box plans its DOK next step.** Tapping a cell shows the same next step as the test
+  DOK grid — Reteach / Offer targeted practice / Offer optional reinforcement / Offer extension
+  activity, from `cell.level.nextStep` with the level's colour — for a standard the teacher picks
+  from the cluster (the weakest by default). It opens `/lessons?standard=…&intent=<nextStep>&
+  cluster=…&dok=…`; the planner recomputes the cluster cell's error-type counts from its own grid
+  (`superGridCellErrors`) and sends `cluster` + `dok` + `errorTypes` (no student data). The old
+  "Plan a pre-teach lesson" button is gone; the `preteach` request path remains in the planner but
+  is no longer linked from the UI.
+- **Plan your Next Unit** (`?start=nextunit`, `NextUnitStart`) builds a lesson for catalog
+  standards the class has NOT been tested on, aimed at the class's common errors so far
+  (`classCommonErrors`): `intent: "nextunit"`, the chosen code as `standard` plus the rest as
+  `alsoStandards`, and the class error-type counts as `errorTypes` — codes and counts only, the
+  same billing path (full + flow, one `lessonRun`) as any Generate. No common-error data yet → it
+  still generates, and says so. The picker draws from `catalog` = `catalogFor(w, grade, framework)`,
+  which already includes the class's **custom and shared** standards, so a grade 9-12 class whose
+  standards are all custom/shared still has a next unit (the "every standard tested" message shows
+  only when `untested` is truly empty). The picker caps the whole selection at **four** standards
+  (review of #219). See docs/student-data-flow.md section 4.
+- **Teaching Approach** is now the Visual / Hands-on / Auditory switch inside the **Lesson Flow**
+  section (every Generate writes all three), not a standalone control; the separate "Teaching
+  approach" tab is gone and its approach-specific framing moved under the switch (review of #219).
+  The pre-generation panel says "We'll generate three approaches" with no up-front menu.
+- **Two free-text inputs, kept apart (review of #219 round 2).** The **theme or backdrop** is an
+  optional flavour field, capped at 200 chars in the browser AND the server (`analyzeInput.theme`,
+  and `lessonRequestBase` cuts it too), in its **own `theme` field** (not `text`), never pre-filled.
+  The editable **Focus line** (`focusText`, shown when `showFocus`) is the gap to target; it is
+  prefilled from the observed misconception (`?student=`/`?students=`), a writing trait's rubric
+  wording (`?trait=`), or a reopened plan's saved focus (`?lesson=`), and rides as **`text`** — the
+  teacher can edit it, as on main. A saved plan's single `notes` field **stores the focus** (no new
+  Lesson field); reopening loads it into the Focus line and leaves the theme empty, so a plan with
+  long notes regenerates without overflowing the 200-char theme cap (the BLOCKER). See section 4.
+- **Mastery-level colours (Ricky, 1 Dec 2026): Beginning red, Approaching yellow, Proficient BLUE,
+  Exceeding GREEN**, set once in `lib/mastery-levels.ts` (`tone`) and painted through `levelClass`/
+  `.tone` + the `level-*` CSS everywhere (grids, legends, meters, student card bands, the print
+  report's `lv-*`, the next-step buttons). `tests/invariants/level-colours.test.mjs` fails if any
+  mapping ever puts Proficient on green or Exceeding on blue.
+- **The classroom switcher is locked while a lesson is being written.** The planner dispatches
+  `LESSON_GENERATING_EVENT` on every `aiBusy` change; the app shell disables the switcher and shows
+  "Your lesson is still being written" — switching classes mid-generate spent the credit and
+  dropped the lesson.
+
 ---
 
 ## 4. Open gaps
