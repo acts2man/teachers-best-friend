@@ -311,7 +311,7 @@ export function ReteachView() {
     [modality, setModality] = useState("Visual"),
     [duration, setDuration] = useState("15"),
     [tab, setTab] = useState("build"),
-    [lessonTab, setLessonTab] = useState("visual"),
+    [lessonTab, setLessonTab] = useState("lesson"),
     [edited, setEdited] = useState(false),
     [editing, setEditing] = useState(false),
     [notes, setNotes] = useState(""),
@@ -419,6 +419,30 @@ export function ReteachView() {
     dokLevels.length && sourceAssessment && standard
       ? lessonFocus(sourceAssessment, standard, dokLevels, errorsFrom)
       : null;
+  // The misconception(s) the student(s) actually showed on this standard, read
+  // from the source test -- the error signal the one-student "Plan a reteach
+  // lesson" (?student=) and the mastery-level group lesson (?students=&intent=)
+  // carry to the AI. It rides as the request's own `text` ("Focus: ..."),
+  // SEPARATE from the theme box (review of #219). Exactly what main sent: the
+  // de-duped misconceptions on this student('s group)'s verified wrong answers
+  // for this standard -- no per-student counts, nothing new.
+  const observedFocus = (() => {
+    if (!sourceAssessment || !standard) return "";
+    const student = params.get("student");
+    const groupIds = (params.get("students") || "").split(",").filter(Boolean);
+    if (!student && !groupIds.length) return "";
+    const observed = sourceAssessment.responses
+      .filter(
+        (r) =>
+          (r.studentId === student || groupIds.includes(r.studentId)) &&
+          r.verified &&
+          !r.correct &&
+          sourceAssessment.questions.some((q) => q.id === r.questionId && q.standard === standard),
+      )
+      .map((r) => r.misconception)
+      .filter(Boolean);
+    return [...new Set(observed)].join("; ");
+  })();
   // "Reteach this trait" from the writing trait grid: the trait name, the level
   // the teacher tapped (its max and meaning) and the rubric's description of the
   // trait -- the only writing data sent to the AI, never a student or a per-level
@@ -480,27 +504,14 @@ export function ReteachView() {
         groupIds = (params.get("students") || "").split(",").filter(Boolean);
       setAudience(groupIds.length ? "suggested" : student || "");
       setNotes("");
-      const tr = parseTraitReteach(params);
-      if (tr) {
-        // A trait reteach from the writing grid prefills the note from the trait
-        // name, the tapped level and the rubric's description (no student data,
-        // no counts); the per-student misconception prefill below does not apply
-        // to a whole-class trait.
-        setNotes(
-          writingTraitReteachNote({
-            trait: tr.trait,
-            level: tr.level,
-            max: tr.max,
-            levelLabel: tr.levelName,
-            descriptor: tr.descriptor,
-          }),
-        );
-      }
-      // The free-text field is now a "theme or backdrop" (Ricky, 13 Nov 2026),
-      // not an observation prompt, so it is NOT pre-filled from the student
-      // work's noted misconceptions any more -- it starts empty for the teacher
-      // to add a theme if they want. The error-type focus the lesson aims at
-      // still comes from the DOK/super-grid counts, not this field.
+      // The free-text field is a "theme or backdrop" (Ricky, 13 Nov 2026), not
+      // an observation prompt, so it is NEVER pre-filled -- not from the student
+      // work's misconceptions and not from a writing trait's rubric wording. It
+      // starts empty for the teacher to add a theme if they want. The error
+      // signal those paths carry (the observed misconception on ?student=/
+      // ?students=, the trait note on a ?trait= reteach) rides the request's own
+      // `text`, built in lessonRequestBase, so the theme box stays the theme box
+      // (review of #219).
     } else {
       setStandard("");
       setAudience("");
@@ -620,11 +631,27 @@ export function ReteachView() {
    * shape and its focus (a DOK-grid cell or a pre-teach). */
   function lessonRequestBase() {
     if (!s) return null;
+    // The theme box holds ONLY the teacher's theme/backdrop; the error signal
+    // (the observed misconception, or a writing trait's rubric wording) rides as
+    // the request's own `text`, so the two never mix (review of #219).
+    const theme = notes.trim();
+    const focusContent = observedFocus
+      ? "Focus: " + observedFocus + "."
+      : traitBanner
+        ? writingTraitReteachNote({
+            trait: traitBanner.trait,
+            level: traitBanner.level,
+            max: traitBanner.max,
+            levelLabel: traitBanner.levelName,
+            descriptor: traitBanner.descriptor,
+          })
+        : "";
     return {
       mode: "lesson" as const,
       standard: s.code,
       duration: Number(duration),
-      text: notes,
+      text: focusContent,
+      ...(theme ? { theme } : {}),
       framework: contextFramework,
       grade: contextGrade,
       ...(nextUnit
@@ -1090,7 +1117,7 @@ export function ReteachView() {
             <button className="text-link" onClick={() => go("/lessons?start=scratch")}>
               Or start from scratch
             </button>{" "}
-            \u2014 any skill, for anyone, with no student data.
+            — any skill, for anyone, with no student data.
           </p>
         </section>
       ) : (
@@ -1142,7 +1169,7 @@ export function ReteachView() {
                   <Lightbulb size={27} />
                 </span>
                 <h2>A focused teaching plan</h2>
-                <p>Match the approach to the gap you observed.</p>
+                <p>A ready-to-teach plan for the skill and students you choose.</p>
                 <div className="form-stack">
                   <label>
                     Student
@@ -1243,8 +1270,8 @@ export function ReteachView() {
                     {savedId ? "Update saved plan" : "Save to lesson plans"}
                   </Action>
                   <span className="field-help">
-                    Below the plan, generate an AI lesson built around the
-                    approach you chose.
+                    Below the plan, generate a full AI lesson — Visual, Hands-on
+                    and Auditory, which you switch between in the Lesson Flow.
                   </span>
                 </div>
               </aside>
@@ -1330,7 +1357,6 @@ export function ReteachView() {
                 ) : (
                 <Tabs value={lessonTab} onValueChange={setLessonTab}>
                   <TabsList className="text-tabs">
-                    <TabsTrigger value="visual">Teaching approach</TabsTrigger>
                     <TabsTrigger value="lesson">Lesson flow</TabsTrigger>
                     <TabsTrigger value="practice">
                       Targeted practice
@@ -1362,65 +1388,10 @@ export function ReteachView() {
                         </TabsList>
                       </Tabs>
                     </div>
-                    {content.flows && (
-                      <p className="cell-meta lesson-version-note">
-                        {hasFlow(content, modality)
-                          ? "The " + approachLabel(modality) + " version. Switch the teaching approach to see the others."
-                          : "The " + approachLabel(modality) + " version didn't come back, so this is the " +
-                            approachLabel(TEACHING_APPROACHES.find((x) => hasFlow(content, x)) ?? "Visual") +
-                            " one. Generate again to try once more."}
-                      </p>
-                    )}
-                    <div className="lesson-materials">
-                      <BookOpen size={17} />
-                      <span>
-                        <strong>Bring along:</strong>{" "}
-                        {flowFor(content, modality).materials.join(" · ")}
-                      </span>
-                    </div>
-                    <div className="lesson-timeline">
-                      {flowFor(content, modality).phases.map((p, i) => {
-                        const boundaries = [0, 2, 5, 9, 12, 15].map((n) =>
-                          Math.round((n * Number(duration)) / 15),
-                        );
-                        return (
-                          <article key={p.name}>
-                            <div className={"timeline-point c" + i}>
-                              <span>{String(i + 1).padStart(2, "0")}</span>
-                            </div>
-                            <div className="timeline-content">
-                              <div>
-                                <h3>{p.name}</h3>
-                                <span>
-                                  <Clock size={13} />
-                                  {custom
-                                    ? p.time
-                                    : boundaries[i] +
-                                      "–" +
-                                      boundaries[i + 1]}{" "}
-                                  min
-                                </span>
-                              </div>
-                              <p>{p.text}</p>
-                              {i === 1 && s.code === "4.NBT.B.5" && (
-                                <div className="equation-callout">
-                                  <span>20 × 4 = 80</span>
-                                  <Plus size={16} />
-                                  <span>3 × 4 = 12</span>
-                                  <strong>92</strong>
-                                </div>
-                              )}
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                    <Insight>
-                      Aim for a clear explanation, not just a correct answer.
-                      That’s where the next teaching move becomes visible.
-                    </Insight>
-                  </TabsContent>
-                  <TabsContent value="visual">
+                    {/* The approach-specific framing that used to live in its own
+                        "Teaching approach" tab (Ricky, 13 Nov 2026): it belongs
+                        here, under the switch, so changing the approach changes
+                        this too. */}
                     <div className="modality-intro">
                       <span className="soft-icon">
                         {modality === "Visual" ? (
@@ -1489,6 +1460,63 @@ export function ReteachView() {
                       These are flexible instructional approaches, not fixed
                       labels for how a child learns.
                     </p>
+                    {content.flows && (
+                      <p className="cell-meta lesson-version-note">
+                        {hasFlow(content, modality)
+                          ? "The " + approachLabel(modality) + " version. Switch the teaching approach to see the others."
+                          : "The " + approachLabel(modality) + " version didn't come back, so this is the " +
+                            approachLabel(TEACHING_APPROACHES.find((x) => hasFlow(content, x)) ?? "Visual") +
+                            " one. Generate again to try once more."}
+                      </p>
+                    )}
+                    <div className="lesson-materials">
+                      <BookOpen size={17} />
+                      <span>
+                        <strong>Bring along:</strong>{" "}
+                        {flowFor(content, modality).materials.join(" · ")}
+                      </span>
+                    </div>
+                    <div className="lesson-timeline">
+                      {flowFor(content, modality).phases.map((p, i) => {
+                        const boundaries = [0, 2, 5, 9, 12, 15].map((n) =>
+                          Math.round((n * Number(duration)) / 15),
+                        );
+                        return (
+                          <article key={p.name}>
+                            <div className={"timeline-point c" + i}>
+                              <span>{String(i + 1).padStart(2, "0")}</span>
+                            </div>
+                            <div className="timeline-content">
+                              <div>
+                                <h3>{p.name}</h3>
+                                <span>
+                                  <Clock size={13} />
+                                  {custom
+                                    ? p.time
+                                    : boundaries[i] +
+                                      "–" +
+                                      boundaries[i + 1]}{" "}
+                                  min
+                                </span>
+                              </div>
+                              <p>{p.text}</p>
+                              {i === 1 && s.code === "4.NBT.B.5" && (
+                                <div className="equation-callout">
+                                  <span>20 × 4 = 80</span>
+                                  <Plus size={16} />
+                                  <span>3 × 4 = 12</span>
+                                  <strong>92</strong>
+                                </div>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                    <Insight>
+                      Aim for a clear explanation, not just a correct answer.
+                      That’s where the next teaching move becomes visible.
+                    </Insight>
                   </TabsContent>
                   <TabsContent value="practice">
                     <div className="practice-header">
@@ -1945,11 +1973,19 @@ function NextUnitStart({
   creating: boolean;
 }) {
   const { aiReady } = useTeacher();
-  // The next unit's standards: catalog standards not yet on the super grid.
+  // The next unit's standards: catalog (built-in + the class's custom and
+  // shared) standards not yet on the super grid.
   const untested = catalog.filter((s) => !tested.has(s.code));
   const chosen = new Set(selected);
-  const toggle = (code: string) =>
-    onSelect(chosen.has(code) ? selected.filter((c) => c !== code) : [...selected, code]);
+  // At most four standards per lesson -- the request carries the first as the
+  // standard and up to three more as alsoStandards (the schema's cap). A fifth
+  // tick is refused and the note says why (review of #219, SF6).
+  const MAX_NEXT_UNIT = 4;
+  const atCap = selected.length >= MAX_NEXT_UNIT;
+  const toggle = (code: string) => {
+    if (chosen.has(code)) onSelect(selected.filter((c) => c !== code));
+    else if (!atCap) onSelect([...selected, code]);
+  };
   return (
     <div className="reteach-start next-unit-start">
       <section className="panel">
@@ -1990,11 +2026,15 @@ function NextUnitStart({
         {untested.length ? (
           <fieldset className="next-unit-standards">
             <legend>Next unit’s standard{untested.length === 1 ? "" : "s"}</legend>
+            <p className="cell-meta next-unit-cap">
+              Pick up to four standards for one lesson{atCap ? " — that’s the most; untick one to swap" : ""}.
+            </p>
             <div className="next-unit-standard-list">
               {untested.map((s) => (
                 <label key={s.code} className={chosen.has(s.code) ? "is-selected" : ""}>
                   <Checkbox
                     checked={chosen.has(s.code)}
+                    disabled={atCap && !chosen.has(s.code)}
                     onCheckedChange={() => toggle(s.code)}
                     aria-label={s.code + " " + s.title}
                   />

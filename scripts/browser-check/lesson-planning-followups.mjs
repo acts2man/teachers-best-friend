@@ -10,8 +10,11 @@
 //   item 6  — Plan your Next Unit: pick an untested standard, see the class's
 //             common errors, add a theme, generate; the /api/analyze body
 //             carries intent "nextunit", the chosen code(s), the error-type
-//             COUNTS and the theme as `text` -- and no student name, id, answer
-//             or per-student score.
+//             COUNTS and the theme in its own `theme` field -- and no student
+//             name, id, answer or per-student score.
+//   blocker1 — the one-student "Plan a reteach lesson" and the mastery-level
+//             group lesson carry the observed misconception as the request's own
+//             `text` ("Focus: …"), with any theme kept in the separate field.
 // California grade 4, so there are untested catalog standards to plan a next
 // unit from. Demo data; /api/* mocked (no AI spend). FAILS on origin/main.
 import { chromium } from "playwright";
@@ -41,6 +44,39 @@ function makeWorkspace() {
   return w;
 }
 const NAMES = makeWorkspace().students.map((s) => s.name);
+
+// Blocker 1 (review of #219): the one-student "Plan a reteach lesson"
+// (?student=) and the mastery-level group lesson (?students=&intent=) must
+// carry the observed misconception as the request's own `text` ("Focus: ..."),
+// separate from the theme. Build a workspace where a known misconception sits on
+// a verified wrong answer, and remember which student/standard to drive.
+const MISCONCEPTION = "Regrouping accuracy";
+function misWorkspace() {
+  const w = makeWorkspace();
+  const math = w.assessments.find((a) => a.id === "math-demo");
+  const r = math.responses.find((x) => x.verified && !x.correct && math.questions.some((q) => q.id === x.questionId && q.standard));
+  const q = math.questions.find((x) => x.id === r.questionId);
+  r.misconception = MISCONCEPTION;
+  // A second student at the same standard, for the group path.
+  const r2 = math.responses.find(
+    (x) => x.verified && !x.correct && x.studentId !== r.studentId && math.questions.some((qq) => qq.id === x.questionId && qq.standard === q.standard),
+  );
+  if (r2) r2.misconception = MISCONCEPTION;
+  return { w, standard: q.standard, student: r.studentId, student2: r2?.studentId };
+}
+const MIS = misWorkspace();
+async function misCtx(browser, W, H, onAnalyze) {
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, isMobile: W < 700, hasTouch: W < 700 });
+  const { w } = misWorkspace();
+  await ctx.route("**/api/workspace", (r) => (r.request().method() === "GET" ? r.fulfill(json({ workspace: w, revision: 7, aiReady: true, authProvider: "supabase", impersonating: null })) : r.fulfill(json({ revision: 8 }))));
+  await ctx.route("**/api/quota", (r) => r.fulfill(json({ plan_id: "starter", quota: 500, used: 0, remaining: 500, can_scan: true })));
+  await ctx.route("**/api/events", (r) => r.fulfill({ status: 204, body: "" }));
+  await ctx.route("**/api/analyze", (r) => {
+    if (onAnalyze) onAnalyze(JSON.parse(r.request().postData() || "{}"));
+    return r.fulfill(json({ model: "mock", result: { objective: "Obj", materials: ["Paper"], phases: [{ time: "0–5", name: "Launch", text: "go" }], practice: [{ q: "p?", a: "1" }], exit: [{ q: "e?", a: "1" }], flows: {} } }));
+  });
+  return ctx;
+}
 
 async function newCtx(browser, W, H, onAnalyze) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, isMobile: W < 700, hasTouch: W < 700 });
@@ -137,10 +173,11 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
       const body = JSON.stringify(req ?? {});
       check(req?.mode === "lesson" && req.intent === "nextunit", `${tag}: a lesson request, intent nextunit (${req?.intent})`);
       check(req?.standard === "4.G.1", `${tag}: the chosen untested standard (${req?.standard})`);
-      check(req?.text === "space adventure", `${tag}: the theme rides in the text field`);
+      check(req?.theme === "space adventure", `${tag}: the theme rides in its own `+"`theme` field"+` (${req?.theme})`);
+      check(!req?.text, `${tag}: and NOT in the text field (text=${JSON.stringify(req?.text)})`);
       check(Array.isArray(req?.errorTypes) && req.errorTypes.every((e) => typeof e.name === "string" && typeof e.count === "number"), `${tag}: error-type names + counts only (${JSON.stringify(req?.errorTypes)})`);
       check(req?.grade === 4 && req?.framework === "California" && typeof req?.duration === "number" && !!req?.modality, `${tag}: grade/framework/duration/modality present`);
-      const allowed = ["mode", "standard", "duration", "modality", "text", "framework", "grade", "intent", "alsoStandards", "errorTypes", "lessonPart", "lessonRun"];
+      const allowed = ["mode", "standard", "duration", "modality", "text", "theme", "framework", "grade", "intent", "alsoStandards", "errorTypes", "lessonPart", "lessonRun"];
       check(Object.keys(req ?? {}).every((k) => allowed.includes(k)), `${tag}: nothing else in the body (${Object.keys(req ?? {}).join(", ")})`);
       check(!NAMES.some((n) => n && body.includes(n)) && !/studentId|misconception|"score"|correct/.test(body), `${tag}: no student name, id, answer or per-student score`);
       check(errors.length === 0, `${tag}: no page errors (next unit) ${errors.join(" | ")}`);
@@ -149,6 +186,42 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
       await page.screenshot({ path: join(OUT, `lesson-planning-followups-FAILED-nextunit-${W}.png`) }).catch(() => {});
     }
     await ctx.close();
+  }
+
+  // --- Blocker 1: the observed misconception rides as the request's own `text`
+  // ("Focus: ..."), separate from the theme, on both error-signal paths ---
+  for (const [label, url, withTheme] of [
+    ["one-student reteach", `/lessons?standard=${encodeURIComponent(MIS.standard)}&student=${MIS.student}&assessment=math-demo`, true],
+    ["mastery-level group", `/lessons?standard=${encodeURIComponent(MIS.standard)}&students=${MIS.student}${MIS.student2 ? "," + MIS.student2 : ""}&assessment=math-demo&intent=practice`, false],
+  ]) {
+    let req = null;
+    const ctx = await misCtx(browser, W, H, (body) => (req = body));
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    try {
+      await page.goto(`${BASE}${url}`, { waitUntil: "networkidle", timeout: 30000 });
+      await page.waitForTimeout(500);
+      if (withTheme) {
+        // Type a theme so we can prove it stays separate from the focus.
+        const ta = page.locator("textarea").first();
+        if (await ta.count()) await ta.fill("pirate voyage");
+      }
+      const gen = page.getByRole("button", { name: /Generate an AI lesson plan/ }).first();
+      await gen.scrollIntoViewIfNeeded();
+      await gen.click();
+      for (let t = 0; t < 100 && !req; t++) await page.waitForTimeout(100);
+      check(typeof req?.text === "string" && req.text.includes(MISCONCEPTION) && /Focus:/.test(req.text), `${tag} ${label}: the misconception rides as text "Focus: …" (${JSON.stringify(req?.text)})`);
+      if (withTheme) {
+        check(req?.theme === "pirate voyage", `${tag} ${label}: the theme is its own field (${req?.theme})`);
+        check(!req.text.includes("pirate voyage"), `${tag} ${label}: the theme is NOT mixed into the focus text`);
+      }
+      await ctx.close();
+    } catch (e) {
+      fail.push(`${tag} ${label}: stopped -- ${String(e.message || e).split("\n")[0]} ${errors.join(" | ")}`);
+      await page.screenshot({ path: join(OUT, `lesson-planning-followups-FAILED-${label.replace(/\W+/g, "-")}-${W}.png`) }).catch(() => {});
+      await ctx.close();
+    }
   }
 }
 await browser.close();

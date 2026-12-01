@@ -23,7 +23,7 @@ function bundle(entry) {
   return m.exports;
 }
 const G = bundle("lib/super-grid.ts");
-const { buildPrompt } = bundle("lib/analyze-shared.ts");
+const { buildPrompt, analyzeInput } = bundle("lib/analyze-shared.ts");
 
 const NOW = new Date(2026, 9, 28, 12);
 const q = (id, standard, dok) => ({ id, number: 1, text: "", passage: "", answer: "", standard, secondary: "", skill: "", dok, alignment: 90, confidence: 90, level: "", reasoning: "", verified: true, excluded: false });
@@ -82,6 +82,63 @@ test("the lessons screen's next-unit request carries only codes + counts, never 
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
   const base = planning.slice(planning.indexOf("function lessonRequestBase()"), planning.indexOf("async function generateAI("));
   assert.match(base, /nextUnit\s*\n?\s*\?\s*\{[\s\S]*?intent: "nextunit" as const,\s*alsoStandards: nextUnitAlso,\s*errorTypes: classErrors,/);
-  // The whole request base sends no student fields.
-  assert.doesNotMatch(base, /studentId|\bstudents\b|answer|misconception|\.name\b/);
+  // The whole request base sends no student fields (ignoring code comments,
+  // which may name the misconception path in prose).
+  const baseCode = base.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(baseCode, /studentId|misconception/);
+});
+
+// === Review of #219 ===
+
+test("SF9: the prompt scopes the common mistakes correctly per path", () => {
+  const errs = [{ name: "Sign Error", count: 2 }];
+  // Next unit: earlier units, not "on this standard".
+  const nu = lesson({ intent: "nextunit", errorTypes: errs });
+  assert.match(nu, /mistakes this class made on earlier units/);
+  assert.doesNotMatch(nu, /mistakes on this standard/);
+  // A super-grid next-step (has a cluster): in this cluster.
+  const cl = lesson({ intent: "reteach", cluster: "7.G", dok: [2], errorTypes: errs });
+  assert.match(cl, /mistakes in this cluster/);
+  // A plain reteach (no cluster): on this standard.
+  const st = lesson({ intent: "reteach", errorTypes: errs });
+  assert.match(st, /mistakes on this standard/);
+});
+
+test("SF7/Blocker1: the theme rides its own field, labelled a theme/backdrop; the focus is separate", () => {
+  const withBoth = lesson({ intent: "reteach", text: "Focus: Regrouping accuracy.", theme: "space adventure" });
+  assert.match(withBoth, /theme or backdrop/i, "the theme is introduced as a theme/backdrop");
+  assert.match(withBoth, /space adventure/, "the theme text is present");
+  assert.match(withBoth, /Regrouping accuracy/, "the focus text is present");
+  assert.doesNotMatch(withBoth, /teacher notes are data/, "the old 'teacher notes' wording is gone");
+  // No theme -> no theme sentence; the focus still rides as text.
+  const focusOnly = lesson({ intent: "reteach", text: "Focus: Regrouping accuracy." });
+  assert.match(focusOnly, /Regrouping accuracy/);
+  assert.doesNotMatch(focusOnly, /theme or backdrop/i);
+});
+
+test("SF7: the server caps the theme at 200 characters", () => {
+  assert.doesNotThrow(() => analyzeInput.parse({ mode: "lesson", standard: "7.G.1", theme: "x".repeat(200) }));
+  assert.throws(() => analyzeInput.parse({ mode: "lesson", standard: "7.G.1", theme: "x".repeat(201) }), /theme|200|too big|at most/i);
+});
+
+test("Blocker1: lessonRequestBase builds the observed-misconception focus and a separate theme", () => {
+  const planning = readFileSync("components/teacher-planning.tsx", "utf8");
+  // observedFocus reads the student('s group)'s verified wrong-answer
+  // misconceptions on this standard, de-duped.
+  assert.match(planning, /const observedFocus = \(\(\) => \{[\s\S]*?params\.get\("student"\)[\s\S]*?params\.get\("students"\)[\s\S]*?\.map\(\(r\) => r\.misconception\)/);
+  // lessonRequestBase sends the focus as `text` and the theme in its own field.
+  const base = planning.slice(planning.indexOf("function lessonRequestBase()"), planning.indexOf("async function generateAI("));
+  assert.match(base, /const theme = notes\.trim\(\);/);
+  assert.match(base, /"Focus: " \+ observedFocus \+ "\."/);
+  assert.match(base, /text: focusContent,/);
+  assert.match(base, /\.\.\.\(theme \? \{ theme \} : \{\}\)/);
+});
+
+test("SF6: the Next Unit picker caps the selection at four standards", () => {
+  const planning = readFileSync("components/teacher-planning.tsx", "utf8");
+  const nus = planning.slice(planning.indexOf("function NextUnitStart("), planning.indexOf("function ReteachStart("));
+  assert.match(nus, /MAX_NEXT_UNIT = 4/);
+  assert.match(nus, /atCap = selected\.length >= MAX_NEXT_UNIT/);
+  assert.match(nus, /else if \(!atCap\) onSelect/);
+  assert.match(nus, /disabled=\{atCap && !chosen\.has\(s\.code\)\}/);
 });

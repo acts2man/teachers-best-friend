@@ -7,6 +7,7 @@
 // opens both reports; All assessments is one tap from the library. Nothing
 // scrolls sideways. Demo data with placeholder names; /api/* mocked.
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -14,7 +15,7 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];

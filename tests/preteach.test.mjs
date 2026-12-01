@@ -93,7 +93,7 @@ test("the super-grid box plans its DOK next step for a chosen standard, no stude
   assert.doesNotMatch(panel, /Plan a pre-teach lesson/, "the pre-teach wording is gone");
   // The next-step label + colour come from the cell's mastery level.
   assert.match(panel, /\{cell\.level\.nextStep\.label\}/);
-  assert.match(panel, /className=\{"level-" \+ cell\.level\.tone\}/);
+  assert.match(panel, /className=\{"next-step-action level-" \+ cell\.level\.tone\}/);
   assert.match(panel, /onPlan\(\{ code: chosen\.code, grade: chosen\.grade, framework: chosen\.framework \}, cell\.level!\.nextStep\.intent\)/);
   // The link the grid builds: standard + grade + framework + intent + cluster +
   // dok, and nothing about a student.
@@ -110,10 +110,13 @@ test("the super-grid box plans its DOK next step for a chosen standard, no stude
   assert.match(planning, /gridFocus\s*\n?\s*\?\s*\{ cluster: gridFocus\.cluster, dok: \[gridFocus\.dok\], errorTypes: gridFocus\.errorTypes \}/);
 });
 
-test("the data-flow doc and the three published pages say what a pre-teach lesson sends", () => {
-  const flow = readFileSync("docs/student-data-flow.md", "utf8");
-  assert.match(flow, /\*\*Pre-teach lessons from the class super grid/);
-  assert.match(flow, /Section 4 re-checked 2026-10-28 for pre-teach lessons/);
-  for (const page of ["how-we-use-ai", "privacy", "student-data-privacy"])
-    assert.match(readFileSync(`content/legal/${page}.md`, "utf8").replace(/\s+/g, " "), /pre-teach lesson (planned )?from (your|the) class super grid/i, page);
+test("the three published pages describe the super-grid next-step and Plan your Next Unit (review of #219)", () => {
+  // The super-grid lesson path is "reteach/next-step" now, not "pre-teach", and
+  // each page gained a Plan your Next Unit line (Troy approved updating them).
+  for (const page of ["how-we-use-ai", "privacy", "student-data-privacy"]) {
+    const text = readFileSync(`content/legal/${page}.md`, "utf8").replace(/\s+/g, " ");
+    assert.match(text, /next-step lesson.*class super grid|class super grid.*next step/i, page + ": super-grid next-step wording");
+    assert.doesNotMatch(text, /pre-teach lesson (planned )?from (your|the) class super grid/i, page + ": the pre-teach wording is gone");
+    assert.match(text, /plan your next unit, the request carries the new standard code\(s\) and the class's count of each common error type across the units you've already tested/i, page + ": the Plan your Next Unit line");
+  }
 });

@@ -793,13 +793,20 @@ Where a small change has the widest effect, roughly in order.
   (`classCommonErrors`): `intent: "nextunit"`, the chosen code as `standard` plus the rest as
   `alsoStandards`, and the class error-type counts as `errorTypes` — codes and counts only, the
   same billing path (full + flow, one `lessonRun`) as any Generate. No common-error data yet → it
-  still generates, and says so. See docs/student-data-flow.md section 4.
+  still generates, and says so. The picker draws from `catalog` = `catalogFor(w, grade, framework)`,
+  which already includes the class's **custom and shared** standards, so a grade 9-12 class whose
+  standards are all custom/shared still has a next unit (the "every standard tested" message shows
+  only when `untested` is truly empty). The picker caps the whole selection at **four** standards
+  (review of #219). See docs/student-data-flow.md section 4.
 - **Teaching Approach** is now the Visual / Hands-on / Auditory switch inside the **Lesson Flow**
-  section (every Generate writes all three), not a standalone control; the pre-generation panel
-  says "We'll generate three approaches" with no up-front menu.
-- **The free-text field is an optional theme or backdrop**, capped at 200 characters, reusing the
-  same `text`/notes slot (nothing new sent) and no longer pre-filled from a student's
-  misconceptions (section 4).
+  section (every Generate writes all three), not a standalone control; the separate "Teaching
+  approach" tab is gone and its approach-specific framing moved under the switch (review of #219).
+  The pre-generation panel says "We'll generate three approaches" with no up-front menu.
+- **The free-text field is an optional theme or backdrop**, capped at 200 characters in the browser
+  AND the server, sent in its **own `theme` field** (not `text`), never pre-filled. The error
+  signal is sent separately as `text`: the one-student "Plan a reteach lesson" and the
+  mastery-level group lesson carry `"Focus: <observed misconception>"`, and the writing-trait
+  reteach carries its rubric note there (review of #219, section 4).
 - **The classroom switcher is locked while a lesson is being written.** The planner dispatches
   `LESSON_GENERATING_EVENT` on every `aiBusy` change; the app shell disables the switcher and shows
   "Your lesson is still being written" — switching classes mid-generate spent the credit and

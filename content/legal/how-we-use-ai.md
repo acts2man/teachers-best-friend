@@ -69,10 +69,14 @@ no pipeline that would collect student work for that purpose.
   example "Sign Error: 5"). Only those counts, from a fixed list of error types — never a
   student's name or anything a student wrote. A label you type yourself under "Other" is
   sent only as "Other", never in your words.
-- When you plan a pre-teach lesson from your class super grid: the standard cluster (for
-  example "7.RP"), the depth-of-knowledge level, up to three of the cluster's weakest
-  standard codes, and how many answers across your class's tests showed each common error
-  type. Again only codes and counts — never a student's name or anything a student wrote.
+- When you tap a box in your class super grid to plan its next step (reteach, targeted
+  practice, reinforcement or extension): the standard cluster (for example "7.RP"), the
+  depth-of-knowledge level, up to three of the cluster's weakest standard codes, and how
+  many answers across your class's tests showed each common error type. Again only codes
+  and counts — never a student's name or anything a student wrote.
+- When you plan your next unit, the request carries the new standard code(s) and the
+  class's count of each common error type across the units you've already tested — never
+  student names, answers or individual scores.
 - When you ask for one more practice or exit-ticket question: the lesson's own questions
   in that section, so the new one doesn't repeat them. That is the lesson text you are
   looking at, not student work.
@@ -81,8 +85,9 @@ no pipeline that would collect student work for that purpose.
 - Student names. When the app analyzes student responses, it transmits an internal
   identifier — a random string meaningless outside our system.
 - Your students' history, mastery records, or notes you have written about them. (A
-  lesson plan may carry the class's count of each common error type on one standard or
-  one cluster, as above — a total for the class, never a record of any one student.)
+  lesson plan may carry the class's count of each common error type — on one standard, one
+  cluster, or, when you plan your next unit, pooled across the units you've already tested,
+  as above — a total for the class, never a record of any one student.)
 - Anything about other students, other classes, or other teachers.
 
 There is one honest exception. If a student wrote their name on the worksheet, that

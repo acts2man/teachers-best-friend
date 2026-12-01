@@ -376,18 +376,21 @@ function SuperGridCellPanel({
                           label: s.code + (s.level ? " — " + shown(s) : ""),
                         }))}
                       />
+                      <span className="cell-meta">
+                        The cluster’s standards graded at DOK {cell.dok}.
+                      </span>
                     </label>
                   )}
                   <Action
-                    className={"level-" + cell.level.tone}
+                    className={"next-step-action level-" + cell.level.tone}
                     onClick={() => onPlan({ code: chosen.code, grade: chosen.grade, framework: chosen.framework }, cell.level!.nextStep.intent)}
                   >
                     <BookOpen size={16} />
                     {cell.level.nextStep.label}
                   </Action>
                   <p className="cell-meta">
-                    Plans a {cell.level.nextStep.label.toLowerCase()} lesson for <strong>{chosen.code}</strong>, the
-                    {graded.length > 1 ? " standard you chose" : " cluster's weakest standard"} in this cluster, at DOK{" "}
+                    Plans a {cell.level.nextStep.label.toLowerCase()} lesson for <strong>{chosen.code}</strong>,
+                    {graded.length > 1 ? " the standard you chose" : " this cluster’s weakest graded standard"}, at DOK{" "}
                     {cell.dok}
                     {cell.errorTypes.length > 0 && ", aimed at the common errors above"}. Only the cluster, the DOK
                     level, this standard code and the error-type counts are sent to the AI — never a student&rsquo;s
