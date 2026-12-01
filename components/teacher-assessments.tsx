@@ -136,6 +136,7 @@ import { AnswerKeyReview } from "./teacher-answer-key";
 import { ScanCamera } from "./scan-camera";
 import { ClassScanPanel } from "./teacher-class-scan";
 import { DokGrid } from "./dok-grid";
+import { WritingTraitGrid } from "./writing-trait-grid";
 import { isWritingAssessment } from "@/lib/ela";
 import { genreLabel, isSimplifiedBand } from "@/lib/writing-rubrics";
 import {
@@ -1023,6 +1024,12 @@ export function AssessmentView() {
                 )}
               </TabsContent>
               <TabsContent value="analysis">
+                <WritingTraitGrid
+                  assessment={a}
+                  students={students}
+                  go={go}
+                  reteachStandards={new Set(catalog.map((s) => s.code))}
+                />
                 <WritingClassPanel assessment={a} students={students} go={go} />
               </TabsContent>
             </Tabs>

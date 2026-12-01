@@ -157,3 +157,39 @@ export function catalogFor(w: Pick<Workspace, "customStandards" | "sharedStandar
     seen.add(s.code); return true;
   });
 }
+
+/**
+ * The catalog code a writing-rubric trait should reteach against, or null when
+ * the catalog has nothing for it.
+ *
+ * A rubric trait names a standard the teacher typed or the default rubric
+ * carries, and a real rubric uses the lettered sub-standards the frameworks
+ * publish -- Michael's grade-4 California rubric cites W.4.2.B, W.4.2.E, L.4.2.
+ * Our built-in catalogs list only the parent codes (W.4.2, L.4.2), so an
+ * exact-match gate hid "Reteach this trait" on every lettered trait. Resolve in
+ * widening steps: the exact code, then case-insensitively, then the parent with
+ * a single trailing letter part removed (W.4.2.B / W.4.2.E / W.4.2.b -> W.4.2),
+ * exact then case-insensitive. The resolved code is what the planner plans
+ * against, so it must be a code the catalog actually has. Returns null when
+ * nothing matches (e.g. a Common Core grade-4 catalog that has no W.4/L.4
+ * codes at all) -- the trait then shows the plain note, not a dead-end button.
+ */
+export function resolveReteachStandard(raw: string, catalog: Set<string>): string | null {
+  const code = raw.trim();
+  if (!code) return null;
+  const ciFind = (want: string) => {
+    const lower = want.toLowerCase();
+    for (const c of catalog) if (c.toLowerCase() === lower) return c;
+    return null;
+  };
+  if (catalog.has(code)) return code;
+  const ci = ciFind(code);
+  if (ci) return ci;
+  const parent = code.replace(/\.[A-Za-z]$/, "");
+  if (parent !== code) {
+    if (catalog.has(parent)) return parent;
+    const pci = ciFind(parent);
+    if (pci) return pci;
+  }
+  return null;
+}
