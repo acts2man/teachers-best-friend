@@ -39,6 +39,10 @@ function workspace() {
     plan("long-note", NOTE_372),
     plan("trait-note", NOTE_450),
     plan("one-student", "Regrouping accuracy", { studentIds: [student.id], assessmentId: "math-demo" }),
+    // #219 round 3: a one-student plan saved with the Focus CLEARED. Reopening
+    // must keep it cleared (no refill from the student's misconception) and an
+    // unchanged plan must never ask about unsaved work.
+    plan("cleared-focus", "", { studentIds: [student.id], assessmentId: "math-demo" }),
   ];
   return w;
 }
@@ -47,12 +51,13 @@ const PLANS = [
   { id: "long-note", label: "372-char note", expect: NOTE_372 },
   { id: "trait-note", label: "~450-char trait note", expect: NOTE_450 },
   { id: "one-student", label: "one-student plan", expect: "Regrouping accuracy" },
+  { id: "cleared-focus", label: "plan saved with the Focus cleared", expect: "", cleared: true },
 ];
 
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 for (const [W, H] of [[390, 844], [1366, 768]]) {
   const tag = `${W}x${H}`;
-  for (const { id, label, expect } of PLANS) {
+  for (const { id, label, expect, cleared } of PLANS) {
     let req = null;
     let rejected = false;
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, isMobile: W < 700, hasTouch: W < 700 });
@@ -81,6 +86,20 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
       check(focusVal.trim() === expect.trim(), `${tag} ${label}: the saved notes reopened as the Focus line`);
       const themeVal = await page.locator('label:has-text("theme or backdrop") textarea').first().inputValue().catch(() => "x");
       check(themeVal === "", `${tag} ${label}: the theme box is empty on reopen`);
+      if (cleared) {
+        // Nothing was changed, so starting a new plan must not ask about unsaved work.
+        const np = page.getByRole("button", { name: /New lesson plan/ }).first();
+        await np.scrollIntoViewIfNeeded();
+        await np.click();
+        await page.waitForTimeout(600);
+        const asked = await page.getByText(/Start a new lesson plan\?/).count();
+        check(asked === 0, `${tag} ${label}: an unchanged plan does not ask about unsaved work`);
+        const started = await page.getByRole("heading", { name: "Data-Driven Lesson Planning" }).isVisible();
+        check(started, `${tag} ${label}: New lesson plan went straight to the Start panel`);
+        check(errors.length === 0, `${tag} ${label}: no page errors ${errors.join(" | ")}`);
+        await ctx.close();
+        continue;
+      }
       const gen = page.getByRole("button", { name: /Generate an AI lesson plan/ }).first();
       await gen.scrollIntoViewIfNeeded();
       await gen.click();

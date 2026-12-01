@@ -510,14 +510,11 @@ export function ReteachView() {
         setNotes("");
         // A saved plan's stored notes ARE the focus (that is what main saved and
         // sent as text), so they load into the Focus line, not the theme box
-        // (review of #219 round 2). If a plan somehow saved no focus, rebuild it
-        // from its students + assessment, so a one-student/group plan still
-        // regenerates aimed at the gap.
-        setFocusText(
-          p.notes?.trim()
-            ? p.notes
-            : misconceptionFor(w.assessments.find((a) => a.id === p.assessmentId), p.standard, null, p.studentIds),
-        );
+        // (review of #219 round 2). Taken exactly as saved: a focus the teacher
+        // cleared stays cleared, as on main, and reopening an unchanged plan is
+        // never "unsaved" (review of #219 round 3). saveLesson stores the focus,
+        // so a one-student/group plan saved here keeps its focus without a rebuild.
+        setFocusText(p.notes ?? "");
         setDate(p.date);
         setCustom(p.custom);
         setSavedId(p.id);
@@ -1303,7 +1300,7 @@ export function ReteachView() {
                       value={notes}
                       onChange={(e) => setNotes(e.target.value.slice(0, 200))}
                       maxLength={200}
-                      placeholder="Optional — e.g. “space adventure”."
+                      placeholder="Optional — e.g. “space adventure”. Not saved with the plan."
                     />
                   </label>
                   <Action
@@ -2110,7 +2107,7 @@ function NextUnitStart({
             value={notes}
             onChange={(e) => onNotes(e.target.value.slice(0, 200))}
             maxLength={200}
-            placeholder="Optional — e.g. “space adventure”."
+            placeholder="Optional — e.g. “space adventure”. Not saved with the plan."
           />
         </label>
         <div className="form-grid">
@@ -2376,7 +2373,7 @@ function ReteachStart({
                 value={notes}
                 onChange={(e) => onNotes(e.target.value.slice(0, 200))}
                 maxLength={200}
-                placeholder="Optional — e.g. “space adventure”."
+                placeholder="Optional — e.g. “space adventure”. Not saved with the plan."
               />
             </label>
             <Action onClick={onGenerate} disabled={!aiReady || creating}>

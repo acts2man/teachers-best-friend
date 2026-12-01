@@ -145,7 +145,10 @@ test("Blocker1: a reopened plan loads its saved notes as the FOCUS (text), rebui
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
   // On ?lesson=, the saved notes load into the Focus line (not the theme), with
   // a rebuild from studentIds + assessmentId when empty, and the theme starts empty.
-  assert.match(planning, /setFocusText\(\s*p\.notes\?\.trim\(\)\s*\?\s*p\.notes\s*:\s*misconceptionFor\(w\.assessments\.find\(\(a\) => a\.id === p\.assessmentId\), p\.standard, null, p\.studentIds\),?\s*\)/);
+  // Taken exactly as saved: a cleared focus stays cleared (no rebuild that
+  // refills it and makes an unchanged plan look "unsaved" -- #219 round 3).
+  assert.match(planning, /setFocusText\(p\.notes \?\? ""\);/);
+  assert.doesNotMatch(planning, /p\.notes\?\.trim\(\)\s*\?\s*p\.notes\s*:\s*misconceptionFor/);
   // saveLesson persists the focus in the single notes field (no new field).
   assert.match(planning, /notes: focusText\.trim\(\),/);
 });
