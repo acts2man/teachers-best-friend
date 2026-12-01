@@ -315,6 +315,12 @@ export function ReteachView() {
     [edited, setEdited] = useState(false),
     [editing, setEditing] = useState(false),
     [notes, setNotes] = useState(""),
+    // The editable "Focus" line (review of #219 round 2): the gap the lesson
+    // targets -- the observed misconception, a writing trait's rubric wording,
+    // or a reopened plan's saved focus. Prefilled, teacher-editable, and sent as
+    // the request's `text` (never the theme). Kept separate from `notes`, which
+    // is now only the theme/backdrop.
+    [focusText, setFocusText] = useState(""),
     [date, setDate] = useState(tomorrow()),
     [custom, setCustom] = useState<Lesson["custom"]>(),
     // "Plan your Next Unit" (Ricky, 13 Nov 2026): the other NEXT-unit standards
@@ -426,23 +432,36 @@ export function ReteachView() {
   // SEPARATE from the theme box (review of #219). Exactly what main sent: the
   // de-duped misconceptions on this student('s group)'s verified wrong answers
   // for this standard -- no per-student counts, nothing new.
-  const observedFocus = (() => {
-    if (!sourceAssessment || !standard) return "";
-    const student = params.get("student");
-    const groupIds = (params.get("students") || "").split(",").filter(Boolean);
-    if (!student && !groupIds.length) return "";
-    const observed = sourceAssessment.responses
+  // The de-duped misconceptions a student (or group) showed on `standardCode`,
+  // from their verified wrong answers on `assessment` -- exactly what main put
+  // in the notes box and sent as `text`. Used to prefill the editable Focus line
+  // for the one-student and group paths, and to rebuild a reopened plan's focus
+  // from its studentIds + assessmentId when the saved notes are empty.
+  const misconceptionFor = (
+    assessment: typeof sourceAssessment,
+    standardCode: string,
+    student: string | null,
+    groupIds: string[],
+  ): string => {
+    if (!assessment || !standardCode || (!student && !groupIds.length)) return "";
+    const observed = assessment.responses
       .filter(
         (r) =>
           (r.studentId === student || groupIds.includes(r.studentId)) &&
           r.verified &&
           !r.correct &&
-          sourceAssessment.questions.some((q) => q.id === r.questionId && q.standard === standard),
+          assessment.questions.some((q) => q.id === r.questionId && q.standard === standardCode),
       )
       .map((r) => r.misconception)
       .filter(Boolean);
     return [...new Set(observed)].join("; ");
-  })();
+  };
+  const traitNoteFor = (
+    tr: { trait: string; level: number; max: number; levelName: string; descriptor: string } | null,
+  ): string =>
+    tr
+      ? writingTraitReteachNote({ trait: tr.trait, level: tr.level, max: tr.max, levelLabel: tr.levelName, descriptor: tr.descriptor })
+      : "";
   // "Reteach this trait" from the writing trait grid: the trait name, the level
   // the teacher tapped (its max and meaning) and the rubric's description of the
   // trait -- the only writing data sent to the AI, never a student or a per-level
@@ -480,6 +499,7 @@ export function ReteachView() {
     if (suppressStale) return;
     const l = params.get("lesson"),
       st = params.get("standard");
+    // The theme box always starts empty; the Focus line is prefilled per path.
     if (l) {
       const p = w.lessons.find((p) => p.id === l);
       if (p) {
@@ -487,7 +507,17 @@ export function ReteachView() {
         setStandard(p.standard);
         setModality(p.modality);
         setDuration(String(p.duration));
-        setNotes(p.notes);
+        setNotes("");
+        // A saved plan's stored notes ARE the focus (that is what main saved and
+        // sent as text), so they load into the Focus line, not the theme box
+        // (review of #219 round 2). If a plan somehow saved no focus, rebuild it
+        // from its students + assessment, so a one-student/group plan still
+        // regenerates aimed at the gap.
+        setFocusText(
+          p.notes?.trim()
+            ? p.notes
+            : misconceptionFor(w.assessments.find((a) => a.id === p.assessmentId), p.standard, null, p.studentIds),
+        );
         setDate(p.date);
         setCustom(p.custom);
         setSavedId(p.id);
@@ -504,20 +534,19 @@ export function ReteachView() {
         groupIds = (params.get("students") || "").split(",").filter(Boolean);
       setAudience(groupIds.length ? "suggested" : student || "");
       setNotes("");
-      // The free-text field is a "theme or backdrop" (Ricky, 13 Nov 2026), not
-      // an observation prompt, so it is NEVER pre-filled -- not from the student
-      // work's misconceptions and not from a writing trait's rubric wording. It
-      // starts empty for the teacher to add a theme if they want. The error
-      // signal those paths carry (the observed misconception on ?student=/
-      // ?students=, the trait note on a ?trait= reteach) rides the request's own
-      // `text`, built in lessonRequestBase, so the theme box stays the theme box
-      // (review of #219).
+      // Prefill the editable Focus line: a writing-trait reteach carries the
+      // trait's rubric wording; the one-student (?student=) and group
+      // (?students=) paths carry the observed misconception. The teacher can
+      // edit it; it rides as `text`. The theme box stays empty (review of #219).
+      const tr = parseTraitReteach(params);
+      setFocusText(tr ? traitNoteFor(tr) : misconceptionFor(sourceAssessment, st, student, groupIds));
     } else {
       setStandard("");
       setAudience("");
       setCustom(undefined);
       setSavedId(null);
       setNotes("");
+      setFocusText("");
       setEdited(false);
       setEditing(false);
     }
@@ -568,6 +597,10 @@ export function ReteachView() {
         : audience === "suggested"
           ? students.filter((st) => suggestedIds.includes(st.id))
           : students.filter((st) => st.id === audience);
+  // The editable Focus line shows on the paths that carry a gap to target: the
+  // one-student reteach (?student=), the mastery-level group (?students=), a
+  // writing-trait reteach, and any reopened saved plan (review of #219 round 2).
+  const showFocus = !!(params.get("student") || params.get("students") || savedId || traitBanner);
   function printLesson(practiceOnly = false) {
     if (!s || !content) return;
     // Ricky (27 Oct): the answer key prints after the targeted practice and
@@ -579,7 +612,7 @@ export function ReteachView() {
           duration,
           approach: modality,
           adaptation: adaptations[modality],
-          notes,
+          notes: focusText,
           phaseTime: (i) =>
             custom
               ? flowFor(content, modality).phases[i]?.time ?? ""
@@ -605,7 +638,10 @@ export function ReteachView() {
       title: s.title,
       duration: Number(duration),
       modality,
-      notes,
+      // The single persisted free-text field stores the FOCUS (the gap), as it
+      // always has -- never the ephemeral theme, which a reopen would otherwise
+      // mistake for the focus (review of #219 round 2). No new Lesson field.
+      notes: focusText.trim(),
       date,
       completed: false,
       studentIds: group.map((s) => s.id),
@@ -631,26 +667,17 @@ export function ReteachView() {
    * shape and its focus (a DOK-grid cell or a pre-teach). */
   function lessonRequestBase() {
     if (!s) return null;
-    // The theme box holds ONLY the teacher's theme/backdrop; the error signal
-    // (the observed misconception, or a writing trait's rubric wording) rides as
-    // the request's own `text`, so the two never mix (review of #219).
-    const theme = notes.trim();
-    const focusContent = observedFocus
-      ? "Focus: " + observedFocus + "."
-      : traitBanner
-        ? writingTraitReteachNote({
-            trait: traitBanner.trait,
-            level: traitBanner.level,
-            max: traitBanner.max,
-            levelLabel: traitBanner.levelName,
-            descriptor: traitBanner.descriptor,
-          })
-        : "";
+    // The Focus line is the gap to target and rides as `text` exactly as the
+    // teacher left it; the theme box is flavour and rides as `theme`, cut to 200
+    // characters here as well as in the input, so a reopened plan whose focus is
+    // long can never overflow the theme cap (review of #219 round 2).
+    const text = focusText.trim();
+    const theme = notes.trim().slice(0, 200);
     return {
       mode: "lesson" as const,
       standard: s.code,
       duration: Number(duration),
-      text: focusContent,
+      text,
       ...(theme ? { theme } : {}),
       framework: contextFramework,
       grade: contextGrade,
@@ -864,6 +891,7 @@ export function ReteachView() {
     setCustom(undefined);
     setSavedId(null);
     setNotes("");
+    setFocusText("");
     setEdited(false);
     setEditing(false);
   }
@@ -879,7 +907,9 @@ export function ReteachView() {
     savedId,
     editing,
     savedCustom: savedCopy?.custom,
-    meta: savedCopy ? { notes, date, duration: Number(duration) } : undefined,
+    // `notes` persists the focus now, so the dirty check compares the Focus line
+    // (not the ephemeral theme) against the saved copy (review of #219 round 2).
+    meta: savedCopy ? { notes: focusText, date, duration: Number(duration) } : undefined,
     savedMeta: savedCopy ? { notes: savedCopy.notes, date: savedCopy.date, duration: savedCopy.duration } : undefined,
   });
   // Switching the focus skill while aiBusy would abandon the running generate
@@ -917,6 +947,7 @@ export function ReteachView() {
     setStandard("");
     setAudience("");
     setNotes("");
+    setFocusText("");
     setEdited(false);
     setEditing(false);
     setTab("build");
@@ -1253,6 +1284,19 @@ export function ReteachView() {
                           : "The whole class (or choose students)"}
                     </span>
                   </div>
+                  {showFocus && (
+                    <label className="lesson-focus-field">
+                      Focus
+                      <textarea
+                        value={focusText}
+                        onChange={(e) => setFocusText(e.target.value)}
+                        placeholder="What to target — e.g. the misconception these students showed."
+                      />
+                      <span className="field-help">
+                        We aim the lesson at this. Edit it, or clear it to teach the standard fresh.
+                      </span>
+                    </label>
+                  )}
                   <label>
                     Would you like to add a theme or backdrop to your lesson plan?
                     <textarea
@@ -1748,6 +1792,9 @@ export function ReteachView() {
               creating={aiBusy}
               notes={notes}
               onNotes={setNotes}
+              focus={focusText}
+              onFocus={setFocusText}
+              showFocus={showFocus}
               duration={duration}
               onDuration={setDuration}
             />
@@ -2046,6 +2093,11 @@ function NextUnitStart({
               ))}
             </div>
           </fieldset>
+        ) : catalog.length === 0 ? (
+          <p className="cell-meta">
+            This class has no standards yet. Add standards for this grade and framework (or scan a
+            test) and they’ll show up here to plan from.
+          </p>
         ) : (
           <p className="cell-meta">
             Every standard in this grade and framework has already been tested with this class, so
@@ -2094,6 +2146,9 @@ function ReteachStart({
   creating,
   notes,
   onNotes,
+  focus,
+  onFocus,
+  showFocus,
   duration,
   onDuration,
 }: {
@@ -2104,6 +2159,9 @@ function ReteachStart({
   creating: boolean;
   notes: string;
   onNotes: (value: string) => void;
+  focus: string;
+  onFocus: (value: string) => void;
+  showFocus: boolean;
   duration: string;
   onDuration: (value: string) => void;
 }) {
@@ -2301,6 +2359,17 @@ function ReteachStart({
                 />
               </label>
             </div>
+            {showFocus && (
+              <label className="block-label lesson-focus-field">
+                Focus
+                <textarea
+                  value={focus}
+                  onChange={(e) => onFocus(e.target.value)}
+                  placeholder="What to target — e.g. the misconception these students showed."
+                />
+                <span className="field-help">We aim the lesson at this. Edit it, or clear it to teach the standard fresh.</span>
+              </label>
+            )}
             <label className="block-label">
               Would you like to add a theme or backdrop to your lesson plan?
               <textarea

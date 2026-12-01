@@ -202,16 +202,19 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     try {
       await page.goto(`${BASE}${url}`, { waitUntil: "networkidle", timeout: 30000 });
       await page.waitForTimeout(500);
+      // SF2: the editable Focus line is shown and prefilled with the misconception.
+      const focusBox = page.locator(".lesson-focus-field textarea").first();
+      check((await focusBox.inputValue().catch(() => "")).includes(MISCONCEPTION), `${tag} ${label}: the Focus line is prefilled with the misconception`);
       if (withTheme) {
-        // Type a theme so we can prove it stays separate from the focus.
-        const ta = page.locator("textarea").first();
-        if (await ta.count()) await ta.fill("pirate voyage");
+        // Type a theme in the SEPARATE theme box (not the focus) to prove they split.
+        const themeBox = page.locator('label:has-text("theme or backdrop") textarea').first();
+        if (await themeBox.count()) await themeBox.fill("pirate voyage");
       }
       const gen = page.getByRole("button", { name: /Generate an AI lesson plan/ }).first();
       await gen.scrollIntoViewIfNeeded();
       await gen.click();
       for (let t = 0; t < 100 && !req; t++) await page.waitForTimeout(100);
-      check(typeof req?.text === "string" && req.text.includes(MISCONCEPTION) && /Focus:/.test(req.text), `${tag} ${label}: the misconception rides as text "Focus: …" (${JSON.stringify(req?.text)})`);
+      check(typeof req?.text === "string" && req.text.includes(MISCONCEPTION), `${tag} ${label}: the misconception rides as the request text (${JSON.stringify(req?.text)})`);
       if (withTheme) {
         check(req?.theme === "pirate voyage", `${tag} ${label}: the theme is its own field (${req?.theme})`);
         check(!req.text.includes("pirate voyage"), `${tag} ${label}: the theme is NOT mixed into the focus text`);

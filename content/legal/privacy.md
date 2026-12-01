@@ -234,7 +234,7 @@ Submitted work is sent to OpenAI's API for analysis. Specifically:
   list) — never a student's name or anything a student wrote. A next-step lesson planned
   from a class super grid box (reteach, targeted practice, reinforcement or extension)
   sends the same kind of thing for a standard cluster: the cluster, the depth-of-knowledge
-  level, up to three standard codes and the class's error type counts. When you plan your
+  level, the standard code you choose in that cluster and the class's error type counts. When you plan your
   next unit, the request carries the new standard code(s) and the class's count of each
   common error type across the units you've already tested — never student names, answers
   or individual scores.

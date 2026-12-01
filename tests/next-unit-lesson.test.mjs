@@ -104,14 +104,15 @@ test("SF9: the prompt scopes the common mistakes correctly per path", () => {
   assert.match(st, /mistakes on this standard/);
 });
 
-test("SF7/Blocker1: the theme rides its own field, labelled a theme/backdrop; the focus is separate", () => {
-  const withBoth = lesson({ intent: "reteach", text: "Focus: Regrouping accuracy.", theme: "space adventure" });
+test("SF7/Blocker1/item6: the theme rides its own field, labelled a theme/backdrop and ending in a period; the focus is separate and not double-labelled", () => {
+  const withBoth = lesson({ intent: "reteach", text: "Regrouping accuracy", theme: "space adventure" });
   assert.match(withBoth, /theme or backdrop/i, "the theme is introduced as a theme/backdrop");
-  assert.match(withBoth, /space adventure/, "the theme text is present");
+  assert.match(withBoth, /space adventure\./, "the theme text is present and the sentence ends with a period");
   assert.match(withBoth, /Regrouping accuracy/, "the focus text is present");
   assert.doesNotMatch(withBoth, /teacher notes are data/, "the old 'teacher notes' wording is gone");
+  assert.doesNotMatch(withBoth, /Focus on this specific gap[^.]*Focus:/i, "the focus is not double-labelled 'Focus … Focus:'");
   // No theme -> no theme sentence; the focus still rides as text.
-  const focusOnly = lesson({ intent: "reteach", text: "Focus: Regrouping accuracy." });
+  const focusOnly = lesson({ intent: "reteach", text: "Regrouping accuracy" });
   assert.match(focusOnly, /Regrouping accuracy/);
   assert.doesNotMatch(focusOnly, /theme or backdrop/i);
 });
@@ -121,17 +122,39 @@ test("SF7: the server caps the theme at 200 characters", () => {
   assert.throws(() => analyzeInput.parse({ mode: "lesson", standard: "7.G.1", theme: "x".repeat(201) }), /theme|200|too big|at most/i);
 });
 
-test("Blocker1: lessonRequestBase builds the observed-misconception focus and a separate theme", () => {
+test("Blocker1/SF2: the Focus line is prefilled and editable, sent as text; the theme is its own capped field", () => {
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
-  // observedFocus reads the student('s group)'s verified wrong-answer
-  // misconceptions on this standard, de-duped.
-  assert.match(planning, /const observedFocus = \(\(\) => \{[\s\S]*?params\.get\("student"\)[\s\S]*?params\.get\("students"\)[\s\S]*?\.map\(\(r\) => r\.misconception\)/);
-  // lessonRequestBase sends the focus as `text` and the theme in its own field.
+  // A reusable helper reads the student('s group)'s verified wrong-answer
+  // misconceptions on this standard, de-duped -- used to prefill the Focus line.
+  assert.match(planning, /const misconceptionFor = \([\s\S]*?\.map\(\(r\) => r\.misconception\)/);
+  // The Focus line is editable state, prefilled in the params effect and shown
+  // on the focus-carrying paths.
+  assert.match(planning, /\[focusText, setFocusText\] = useState\(""\)/);
+  assert.match(planning, /const showFocus = !!\(params\.get\("student"\) \|\| params\.get\("students"\) \|\| savedId \|\| traitBanner\)/);
+  assert.match(planning, /setFocusText\(tr \? traitNoteFor\(tr\) : misconceptionFor\(sourceAssessment, st, student, groupIds\)\)/);
+  // lessonRequestBase sends the Focus line as `text` and the theme as its own
+  // field, cut to 200 chars server-side-mirroring here too.
   const base = planning.slice(planning.indexOf("function lessonRequestBase()"), planning.indexOf("async function generateAI("));
-  assert.match(base, /const theme = notes\.trim\(\);/);
-  assert.match(base, /"Focus: " \+ observedFocus \+ "\."/);
-  assert.match(base, /text: focusContent,/);
+  assert.match(base, /const text = focusText\.trim\(\);/);
+  assert.match(base, /const theme = notes\.trim\(\)\.slice\(0, 200\);/);
+  assert.match(base, /\n\s*text,\n/);
   assert.match(base, /\.\.\.\(theme \? \{ theme \} : \{\}\)/);
+});
+
+test("Blocker1: a reopened plan loads its saved notes as the FOCUS (text), rebuildable from students; the saved field stores the focus", () => {
+  const planning = readFileSync("components/teacher-planning.tsx", "utf8");
+  // On ?lesson=, the saved notes load into the Focus line (not the theme), with
+  // a rebuild from studentIds + assessmentId when empty, and the theme starts empty.
+  assert.match(planning, /setFocusText\(\s*p\.notes\?\.trim\(\)\s*\?\s*p\.notes\s*:\s*misconceptionFor\(w\.assessments\.find\(\(a\) => a\.id === p\.assessmentId\), p\.standard, null, p\.studentIds\),?\s*\)/);
+  // saveLesson persists the focus in the single notes field (no new field).
+  assert.match(planning, /notes: focusText\.trim\(\),/);
+});
+
+test("item5: Plan your Next Unit distinguishes 'no standards yet' from 'all tested'", () => {
+  const planning = readFileSync("components/teacher-planning.tsx", "utf8");
+  const nus = planning.slice(planning.indexOf("function NextUnitStart("), planning.indexOf("function ReteachStart("));
+  assert.match(nus, /catalog\.length === 0 \? \([\s\S]*?This class has no standards yet/);
+  assert.match(nus, /Every standard in this grade and framework has already been tested/);
 });
 
 test("SF6: the Next Unit picker caps the selection at four standards", () => {

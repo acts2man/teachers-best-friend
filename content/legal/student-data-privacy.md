@@ -211,8 +211,9 @@ standards. Class rosters and student lists are never sent. A lesson plan built f
 test's depth-of-knowledge grid also sends the depth-of-knowledge level and the class's
 count of each common error type, from a fixed list — never a student's name or answer. A
 next-step lesson planned from a class super grid box (reteach, targeted practice,
-reinforcement or extension) sends the standard cluster, the depth-of-knowledge level, up
-to three standard codes and the class's error-type counts, under the same rule. When you
+reinforcement or extension) sends the standard code you choose in that cluster, the
+cluster, the depth-of-knowledge level and the class's error-type counts, under the same
+rule. When you
 plan your next unit, the request carries the new standard code(s) and the class's count of
 each common error type across the units you've already tested — never student names,
 answers or individual scores. When analyzing a single

@@ -70,10 +70,10 @@ no pipeline that would collect student work for that purpose.
   student's name or anything a student wrote. A label you type yourself under "Other" is
   sent only as "Other", never in your words.
 - When you tap a box in your class super grid to plan its next step (reteach, targeted
-  practice, reinforcement or extension): the standard cluster (for example "7.RP"), the
-  depth-of-knowledge level, up to three of the cluster's weakest standard codes, and how
-  many answers across your class's tests showed each common error type. Again only codes
-  and counts — never a student's name or anything a student wrote.
+  practice, reinforcement or extension): the standard code you choose in that cluster, the
+  cluster (for example "7.RP"), the depth-of-knowledge level, and how many answers across
+  your class's tests showed each common error type. Again only codes and counts — never a
+  student's name or anything a student wrote.
 - When you plan your next unit, the request carries the new standard code(s) and the
   class's count of each common error type across the units you've already tested — never
   student names, answers or individual scores.

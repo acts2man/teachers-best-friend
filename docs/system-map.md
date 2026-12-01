@@ -802,11 +802,20 @@ Where a small change has the widest effect, roughly in order.
   section (every Generate writes all three), not a standalone control; the separate "Teaching
   approach" tab is gone and its approach-specific framing moved under the switch (review of #219).
   The pre-generation panel says "We'll generate three approaches" with no up-front menu.
-- **The free-text field is an optional theme or backdrop**, capped at 200 characters in the browser
-  AND the server, sent in its **own `theme` field** (not `text`), never pre-filled. The error
-  signal is sent separately as `text`: the one-student "Plan a reteach lesson" and the
-  mastery-level group lesson carry `"Focus: <observed misconception>"`, and the writing-trait
-  reteach carries its rubric note there (review of #219, section 4).
+- **Two free-text inputs, kept apart (review of #219 round 2).** The **theme or backdrop** is an
+  optional flavour field, capped at 200 chars in the browser AND the server (`analyzeInput.theme`,
+  and `lessonRequestBase` cuts it too), in its **own `theme` field** (not `text`), never pre-filled.
+  The editable **Focus line** (`focusText`, shown when `showFocus`) is the gap to target; it is
+  prefilled from the observed misconception (`?student=`/`?students=`), a writing trait's rubric
+  wording (`?trait=`), or a reopened plan's saved focus (`?lesson=`), and rides as **`text`** — the
+  teacher can edit it, as on main. A saved plan's single `notes` field **stores the focus** (no new
+  Lesson field); reopening loads it into the Focus line and leaves the theme empty, so a plan with
+  long notes regenerates without overflowing the 200-char theme cap (the BLOCKER). See section 4.
+- **Mastery-level colours (Ricky, 1 Dec 2026): Beginning red, Approaching yellow, Proficient BLUE,
+  Exceeding GREEN**, set once in `lib/mastery-levels.ts` (`tone`) and painted through `levelClass`/
+  `.tone` + the `level-*` CSS everywhere (grids, legends, meters, student card bands, the print
+  report's `lv-*`, the next-step buttons). `tests/invariants/level-colours.test.mjs` fails if any
+  mapping ever puts Proficient on green or Exceeding on blue.
 - **The classroom switcher is locked while a lesson is being written.** The planner dispatches
   `LESSON_GENERATING_EVENT` on every `aiBusy` change; the app shell disables the switcher and shows
   "Your lesson is still being written" — switching classes mid-generate spent the credit and
