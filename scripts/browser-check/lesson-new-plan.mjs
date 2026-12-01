@@ -5,7 +5,7 @@
 //   after a Generate finished; after a Generate where one version failed;
 //   from a super-grid box; and the menu link while already on /lessons?… .
 // Every non-empty state must show a visible "New lesson plan" action that
-// returns to the "Start a lesson" panel (clearing params), asking first when
+// returns to the Data-Driven Lesson Planning panel (clearing params), asking first when
 // there is unsaved work. Demo data; /api/* mocked (no AI spend).
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
@@ -36,7 +36,7 @@ const savedLesson = (id, over = {}) => ({
 });
 
 const STD = "4.NBT.B.5";
-const startPanel = (page) => page.getByRole("heading", { name: "Start a lesson" });
+const startPanel = (page) => page.getByRole("heading", { name: "Data-Driven Lesson Planning" });
 const newPlanBtn = (page) => page.getByRole("button", { name: "New lesson plan" });
 
 // Non-empty states a teacher lands in; each must offer "New lesson plan".

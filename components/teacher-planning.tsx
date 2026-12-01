@@ -76,8 +76,9 @@ import {
   printContent,
   printHtml,
 } from "./teacher-shared";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ClassSuperGrid } from "./class-super-grid";
-import { classSuperGrid, preteachFocus, weakestStandard } from "@/lib/super-grid";
+import { classSuperGrid, classCommonErrors, preteachFocus, superGridCellErrors, weakestStandard } from "@/lib/super-grid";
 import { score4Text } from "@/lib/grading-mode";
 import { schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { catalogFor } from "@/lib/teacher-catalog";
@@ -255,6 +256,21 @@ export const LESSONS_FRESH_KEY = "tbf:lessons-fresh";
 // fires this window event instead, and the mounted lessons view returns to the
 // Start panel in place -- through the same unsaved-work confirm as the button.
 export const LESSONS_MENU_TAP = "tbf:lessons-menu-tap";
+// A lesson generate is running (aiBusy). The planner dispatches this window
+// event (detail: boolean) whenever that changes; the app shell listens so it
+// can disable the classroom switcher while a lesson is being written --
+// switching classes mid-generate spent the credit and dropped the lesson
+// (Ricky, 7 Nov 2026). Scoped to this tab, like LESSONS_MENU_TAP.
+export const LESSON_GENERATING_EVENT = "tbf:lesson-generating";
+// A standard to open on the lessons view, handed over through sessionStorage
+// instead of the URL. The force-static router can keep a stale ?lesson= on
+// /lessons (gap 9), so a cross-page `go("/lessons?standard=X")` from another
+// screen is not reliable -- the stale lesson wins (Classes → Class insights →
+// "Plan the next lesson", Ricky). The caller stores the code here and goes to
+// the bare /lessons (which starts fresh); the view strips the stale query to
+// bare, then pushes ?standard= as a SAME-PAGE history push, which the router
+// does keep in step with useSearchParams.
+export const LESSONS_OPEN_STANDARD = "tbf:lessons-open-standard";
 
 export function ReteachView() {
   const { w, classroom, students, save, busy, aiReady, go, quota } = useTeacher();
@@ -301,6 +317,10 @@ export function ReteachView() {
     [notes, setNotes] = useState(""),
     [date, setDate] = useState(tomorrow()),
     [custom, setCustom] = useState<Lesson["custom"]>(),
+    // "Plan your Next Unit" (Ricky, 13 Nov 2026): the other NEXT-unit standards
+    // the lesson also covers, beyond the one in `standard`. Chosen in
+    // NextUnitStart; sent as alsoStandards.
+    [nextUnitAlso, setNextUnitAlso] = useState<string[]>([]),
     [aiBusy, setAiBusy] = useState(false),
     // How long the last generate took, end to end (shown under the plan).
     [generateMs, setGenerateMs] = useState<number | null>(null),
@@ -359,19 +379,42 @@ export function ReteachView() {
   // and the two ways to start (Ricky's menu, 23 Oct 2026). A fresh menu entry
   // that is still shedding a stale param counts as choosing too.
   const choosing = suppressStale || !hasOpenParam;
-  const weakest = weakestStandard(classSuperGrid(w, classroom));
+  const grid = classSuperGrid(w, classroom);
+  const weakest = weakestStandard(grid);
+  // Standards the class has already been tested on (anywhere on the super
+  // grid): "Plan your Next Unit" offers the catalog standards NOT in here.
+  const testedStandardCodes = new Set(grid.rows.flatMap((r) => r.cells.flatMap((c) => c.standards.map((st) => st.code))));
   // A pre-teach lesson from the class super grid (?intent=preteach&cluster=
   // &dok=): worked out again here from the class's own grid -- the cluster,
   // the DOK, the cell's weakest standard codes and its error-type names with
   // counts. Nothing else is sent (docs/student-data-flow.md section 4).
   const preteachAt =
     params.get("intent") === "preteach" && params.get("cluster") && dokLevels.length === 1
-      ? preteachFocus(classSuperGrid(w, classroom), params.get("cluster")!, dokLevels[0])
+      ? preteachFocus(grid, params.get("cluster")!, dokLevels[0])
       : null;
   // Only while the Focus skill is still the cell's weakest standard (review
   // of #197): pick another and the extra codes, error counts and banner go --
   // it is then an ordinary lesson for the skill chosen.
   const preteach = preteachAt && standard === preteachAt.standard.code ? preteachAt : null;
+  // A DOK next-step lesson from a class super-grid box (?intent=reteach|practice|
+  // reinforcement|extension & cluster= & dok=; Ricky, 13 Nov 2026): the chosen
+  // standard comes from the URL, and the cluster cell's common error types
+  // (fixed-list names + counts) aim the lesson -- the same class-level counts a
+  // pre-teach sends. Cleared once the teacher picks a different focus skill, so
+  // it is then an ordinary lesson for that skill (like the pre-teach banner).
+  const gridFocusAt =
+    params.get("cluster") && params.get("intent") !== "preteach" && dokLevels.length === 1 && !sourceAssessment
+      ? superGridCellErrors(grid, params.get("cluster")!, dokLevels[0])
+      : null;
+  const gridFocus = gridFocusAt && standard === params.get("standard") ? gridFocusAt : null;
+  // "Plan your Next Unit" (Ricky, 13 Nov 2026): a lesson for a NOT-YET-tested
+  // standard the teacher picks, aimed at heading off the class's common errors
+  // on the standards it HAS been tested on. The error counts are the class-wide
+  // super-grid aggregate (fixed-list names + counts) -- no student, answer or
+  // per-student score (docs/student-data-flow.md section 4). classCommonErrors
+  // is empty when nothing is tagged yet; the lesson still generates.
+  const nextUnit = params.get("start") === "nextunit";
+  const classErrors = classCommonErrors(grid);
   const focus =
     dokLevels.length && sourceAssessment && standard
       ? lessonFocus(sourceAssessment, standard, dokLevels, errorsFrom)
@@ -452,21 +495,12 @@ export function ReteachView() {
             descriptor: tr.descriptor,
           }),
         );
-      } else {
-        const observed = sourceAssessment?.responses
-          .filter(
-            (r) =>
-              (r.studentId === student || groupIds.includes(r.studentId)) &&
-              r.verified &&
-              !r.correct &&
-              sourceAssessment.questions.some(
-                (q) => q.id === r.questionId && q.standard === st,
-              ),
-          )
-          .map((r) => r.misconception)
-          .filter(Boolean);
-        if (observed?.length) setNotes([...new Set(observed)].join("\n"));
       }
+      // The free-text field is now a "theme or backdrop" (Ricky, 13 Nov 2026),
+      // not an observation prompt, so it is NOT pre-filled from the student
+      // work's noted misconceptions any more -- it starts empty for the teacher
+      // to add a theme if they want. The error-type focus the lesson aims at
+      // still comes from the DOK/super-grid counts, not this field.
     } else {
       setStandard("");
       setAudience("");
@@ -476,6 +510,7 @@ export function ReteachView() {
       setEdited(false);
       setEditing(false);
     }
+    setNextUnitAlso([]);
     setTab(params.get("tab") === "plan" ? "plan" : "build");
   }, [params, savedPlan?.id, sourceAssessment?.id, suppressStale]);
   // On a fresh menu entry, shed any stale ?lesson=/?standard= the force-static
@@ -488,6 +523,30 @@ export function ReteachView() {
     if (hasOpenParam) go("/lessons");
     else setStripping(false);
   }, [hasOpenParam, stripping]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A standard handed over through sessionStorage (item 8): once the stale
+  // query has been stripped to bare /lessons, open it with a SAME-PAGE push,
+  // which the force-static router keeps in step with useSearchParams. Consumed
+  // once (removed on read).
+  useEffect(() => {
+    if (stripping) return;
+    let code: string | null = null;
+    try {
+      code = sessionStorage.getItem(LESSONS_OPEN_STANDARD);
+      if (code) sessionStorage.removeItem(LESSONS_OPEN_STANDARD);
+    } catch {
+      // No sessionStorage (private mode): the open simply does not happen.
+    }
+    if (code) go("/lessons?standard=" + encodeURIComponent(code));
+  }, [stripping]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Tell the app shell when a lesson is being written, so it can lock the
+  // classroom switcher (item 9). Fires on every change, and clears on unmount
+  // so a switcher is never left disabled if the planner goes away mid-generate.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(LESSON_GENERATING_EVENT, { detail: aiBusy }));
+    return () => {
+      if (aiBusy) window.dispatchEvent(new CustomEvent(LESSON_GENERATING_EVENT, { detail: false }));
+    };
+  }, [aiBusy]);
   const modalityLabel = modality === "Kinesthetic" ? "Hands-on" : modality;
   const content = s
       ? custom || (hasCuratedLesson(s) ? lessonContent(s) : null)
@@ -568,7 +627,16 @@ export function ReteachView() {
       text: notes,
       framework: contextFramework,
       grade: contextGrade,
-      ...(preteach
+      ...(nextUnit
+        ? {
+            // The next unit's standard(s) the teacher chose, aimed at the
+            // class's common error types so far. Only codes + counts (no
+            // student data) reach the AI.
+            intent: "nextunit" as const,
+            alsoStandards: nextUnitAlso,
+            errorTypes: classErrors,
+          }
+        : preteach
           ? {
               intent: "preteach" as const,
               cluster: preteach.cluster,
@@ -578,7 +646,11 @@ export function ReteachView() {
             }
           : {
               intent: lessonIntent,
-              ...(focus ? { dok: focus.dok, errorTypes: focus.errorTypes } : {}),
+              ...(gridFocus
+                ? { cluster: gridFocus.cluster, dok: [gridFocus.dok], errorTypes: gridFocus.errorTypes }
+                : focus
+                  ? { dok: focus.dok, errorTypes: focus.errorTypes }
+                  : {}),
             }),
     };
   }
@@ -848,9 +920,9 @@ export function ReteachView() {
   return (
     <>
       <PageTitle
-        eyebrow="FROM “NOW WHAT?” TO “I’VE GOT THIS.”"
+        eyebrow="LET YOUR CLASS DATA SHAPE WHAT YOU TEACH NEXT"
         title="Lesson Planning"
-        description="Start from your class's super grid or from scratch, generate the plan, and keep it here."
+        description="Your class's data in one picture, and two ways to act on it: reteach a standard the class struggled with, or plan the next unit around the gaps they've shown. Generate the plan and keep it here."
       >
         {/* A teacher can start a NEW plan from any state, not only the empty
             /lessons screen. Without this, opening a saved plan or the Saved
@@ -903,6 +975,26 @@ export function ReteachView() {
           </div>
         </div>
       )}
+      {gridFocus && !preteach && (
+        <div className="reteach-context preteach-context">
+          <BookOpen size={21} />
+          <div>
+            <strong>
+              {intentStep.label} · {gridFocus.label} · DOK {gridFocus.dok}
+            </strong>
+            <p>From the class super grid.</p>
+            {gridFocus.errorTypes.length > 0 && (
+              <p className="lesson-focus-errors">
+                Aimed at: {gridFocus.errorTypes.map((e) => e.name + " (" + e.count + ")").join(", ")}
+              </p>
+            )}
+            <p className="cell-meta">
+              Only this standard code, the DOK level and the error-type counts are sent to the AI — never a
+              student&rsquo;s name or answer.
+            </p>
+          </div>
+        </div>
+      )}
       {(sourceAssessment || group.length > 1) && (
         <div className="reteach-context">
           <BookOpen size={21} />
@@ -950,10 +1042,14 @@ export function ReteachView() {
           start: from the class's data, or from scratch. */}
       <ClassSuperGrid w={w} classroom={classroom} />
       {choosing ? (
-        <section className="panel lesson-start" aria-label="Start a lesson">
-          <h2>Start a lesson</h2>
-          <div className="lesson-start-actions">
-            <Action
+        <section className="panel lesson-start data-driven-planning" aria-label="Data-Driven Lesson Planning">
+          <h2 className="data-driven-heading">Data-Driven Lesson Planning</h2>
+          <p className="data-driven-intro">
+            Use your class performance data and identified learning gaps to plan targeted lessons.
+          </p>
+          <div className="data-driven-options">
+            <button
+              className="data-driven-option"
               disabled={!weakest}
               onClick={() =>
                 weakest &&
@@ -967,26 +1063,34 @@ export function ReteachView() {
                 )
               }
             >
-              <ChartColumn size={16} />
-              Data-driven lesson
-            </Action>
-            <Action variant="secondary" onClick={() => go("/lessons?start=scratch")}>
-              <Plus size={16} />
-              Start from scratch
-            </Action>
+              <ChartColumn size={20} />
+              <strong>Reteach a Standard</strong>
+              <span>Uses recent assessment data</span>
+            </button>
+            <button className="data-driven-option" onClick={() => go("/lessons?start=nextunit")}>
+              <Sparkles size={20} />
+              <strong>Plan your Next Unit</strong>
+              <span>Powered by learning gaps found within your class</span>
+            </button>
+            <button className="data-driven-option" onClick={() => go("/lessons?tab=plan")}>
+              <CalendarDays size={20} />
+              <strong>Saved lesson plans</strong>
+              <span>
+                {plans.length} saved plan{plans.length === 1 ? "" : "s"}
+              </span>
+            </button>
           </div>
           <p className="cell-meta">
             {weakest
-              ? "Data-driven starts on " +
+              ? "Reteach a Standard starts on " +
                 weakest.code +
                 (weakest.title ? " (" + weakest.title + ")" : "") +
-                ", the class\u2019s weakest standard on the grid: " +
-                (weakest.score.score4 !== null ? score4Text(weakest.score.score4) + " out of 4" : weakest.score.percent + "%") +
-                " at DOK " +
-                weakest.dok +
-                ". Or tap any box in the grid for a pre-teach lesson."
-              : "Grade a test with standards and DOK levels and a data-driven lesson can start from the grid."}{" "}
-            From scratch: any skill, for anyone, with no student work.
+                ", the class\u2019s weakest standard on the grid \u2014 change it once you\u2019re in. Or tap any box in the grid above for its next step."
+              : "Grade a test with standards and DOK levels and Reteach a Standard can start from the grid."}{" "}
+            <button className="text-link" onClick={() => go("/lessons?start=scratch")}>
+              Or start from scratch
+            </button>{" "}
+            \u2014 any skill, for anyone, with no student data.
           </p>
         </section>
       ) : (
@@ -1007,14 +1111,31 @@ export function ReteachView() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="page-tabs">
           <TabsTrigger value="build">
-            {preteach ? "Build a pre-teach lesson" : lessonIntent === "reteach" ? "Build a reteach lesson" : intentStep.label}
+            {nextUnit ? "Plan your Next Unit" : preteach ? "Build a pre-teach lesson" : lessonIntent === "reteach" ? "Build a reteach lesson" : intentStep.label}
           </TabsTrigger>
           <TabsTrigger value="plan">
             Saved lesson plans <span>{plans.length}</span>
           </TabsTrigger>
         </TabsList>
         <TabsContent value="build">
-          {s && content ? (
+          {nextUnit && !custom ? (
+            <NextUnitStart
+              catalog={catalog}
+              tested={testedStandardCodes}
+              commonErrors={classErrors}
+              selected={[standard, ...nextUnitAlso].filter(Boolean)}
+              onSelect={(codes) => {
+                setStandard(codes[0] || "");
+                setNextUnitAlso(codes.slice(1));
+              }}
+              duration={duration}
+              onDuration={setDuration}
+              notes={notes}
+              onNotes={setNotes}
+              onGenerate={generateAI}
+              creating={aiBusy}
+            />
+          ) : s && content ? (
             <div className="studio-layout">
               <aside className="studio-controls panel">
                 <span className="studio-icon">
@@ -1082,23 +1203,10 @@ export function ReteachView() {
                       }))}
                     />
                   </label>
-                  <label>Teaching approach</label>
-                  <Tabs value={modality} onValueChange={setModality}>
-                    <TabsList className="modality-tabs">
-                      <TabsTrigger value="Visual">
-                        <Eye size={18} />
-                        Visual
-                      </TabsTrigger>
-                      <TabsTrigger value="Kinesthetic">
-                        <Hand size={18} />
-                        Hands-on
-                      </TabsTrigger>
-                      <TabsTrigger value="Auditory">
-                        <Headphones size={18} />
-                        Auditory
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
+                  {/* The teaching-approach switch lives in the Lesson Flow
+                      section now (Ricky, 13 Nov 2026), not here as a standalone
+                      control -- the generated flow is where the approach
+                      actually changes. */}
                   <label>
                     Teaching date
                     <input
@@ -1119,11 +1227,12 @@ export function ReteachView() {
                     </span>
                   </div>
                   <label>
-                    Your teaching notes
+                    Would you like to add a theme or backdrop to your lesson plan?
                     <textarea
                       value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="A helpful example, a student observation, or a reminder…"
+                      onChange={(e) => setNotes(e.target.value.slice(0, 200))}
+                      maxLength={200}
+                      placeholder="Optional — e.g. “space adventure”."
                     />
                   </label>
                   <Action
@@ -1231,6 +1340,28 @@ export function ReteachView() {
                     {content.performanceTask && <TabsTrigger value="task">Performance Task</TabsTrigger>}
                   </TabsList>
                   <TabsContent value="lesson">
+                    {/* The teaching-approach switch (Ricky, 13 Nov 2026): it
+                        lives here, inside Lesson Flow, so switching Visual /
+                        Hands-on / Auditory changes the flow in place. */}
+                    <div className="lesson-flow-approach">
+                      <label className="eyebrow">Teaching Approach</label>
+                      <Tabs value={modality} onValueChange={setModality}>
+                        <TabsList className="modality-tabs">
+                          <TabsTrigger value="Visual">
+                            <Eye size={18} />
+                            Visual
+                          </TabsTrigger>
+                          <TabsTrigger value="Kinesthetic">
+                            <Hand size={18} />
+                            Hands-on
+                          </TabsTrigger>
+                          <TabsTrigger value="Auditory">
+                            <Headphones size={18} />
+                            Auditory
+                          </TabsTrigger>
+                        </TabsList>
+                      </Tabs>
+                    </div>
                     {content.flows && (
                       <p className="cell-meta lesson-version-note">
                         {hasFlow(content, modality)
@@ -1589,8 +1720,6 @@ export function ReteachView() {
               creating={aiBusy}
               notes={notes}
               onNotes={setNotes}
-              modality={modality}
-              onModality={setModality}
               duration={duration}
               onDuration={setDuration}
             />
@@ -1781,6 +1910,142 @@ export function ReteachView() {
   );
 }
 
+/**
+ * "Plan your Next Unit" (Ricky, 13 Nov 2026): the teacher picks one or more of
+ * the NEXT unit's standards -- catalog standards the class has NOT been tested
+ * on yet -- and we build a lesson for them that heads off the class's most
+ * common errors on the standards it HAS been tested on. The error counts shown
+ * (and sent) are the class-level super-grid aggregate: fixed-list error-type
+ * names and counts, never a student name, id, answer or per-student score. If
+ * the class has no tagged errors yet, we say so and still let them generate.
+ */
+function NextUnitStart({
+  catalog,
+  tested,
+  commonErrors,
+  selected,
+  onSelect,
+  duration,
+  onDuration,
+  notes,
+  onNotes,
+  onGenerate,
+  creating,
+}: {
+  catalog: Standard[];
+  tested: Set<string>;
+  commonErrors: { name: string; count: number }[];
+  selected: string[];
+  onSelect: (codes: string[]) => void;
+  duration: string;
+  onDuration: (value: string) => void;
+  notes: string;
+  onNotes: (value: string) => void;
+  onGenerate: () => void;
+  creating: boolean;
+}) {
+  const { aiReady } = useTeacher();
+  // The next unit's standards: catalog standards not yet on the super grid.
+  const untested = catalog.filter((s) => !tested.has(s.code));
+  const chosen = new Set(selected);
+  const toggle = (code: string) =>
+    onSelect(chosen.has(code) ? selected.filter((c) => c !== code) : [...selected, code]);
+  return (
+    <div className="reteach-start next-unit-start">
+      <section className="panel">
+        <h2>Plan your Next Unit</h2>
+        <p>
+          Pick the standard (or standards) you’re teaching next. We’ll build a lesson for{" "}
+          {selected.length > 1 ? "them" : "it"} that heads off the mistakes your class has made most
+          often so far — so the new unit lands the first time.
+        </p>
+        <section className="next-unit-errors">
+          <h3>What it will head off</h3>
+          {commonErrors.length ? (
+            <>
+              <ul className="dok-cell-errors">
+                {commonErrors.map((e) => (
+                  <li key={e.name}>
+                    <strong>{e.name}</strong>
+                    <span>
+                      {e.count} answer{e.count === 1 ? "" : "s"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="cell-meta">
+                These are the class’s most common error types across the standards it has been
+                tested on. Only these error-type names and counts are sent to the AI — never a
+                student’s name, answer or score.
+              </p>
+            </>
+          ) : (
+            <p className="cell-meta">
+              No common error types are tagged for this class yet, so this lesson teaches the new
+              standard{selected.length > 1 ? "s" : ""} without that extra aim. Tag error types as you
+              grade, and future next-unit lessons will use them.
+            </p>
+          )}
+        </section>
+        {untested.length ? (
+          <fieldset className="next-unit-standards">
+            <legend>Next unit’s standard{untested.length === 1 ? "" : "s"}</legend>
+            <div className="next-unit-standard-list">
+              {untested.map((s) => (
+                <label key={s.code} className={chosen.has(s.code) ? "is-selected" : ""}>
+                  <Checkbox
+                    checked={chosen.has(s.code)}
+                    onCheckedChange={() => toggle(s.code)}
+                    aria-label={s.code + " " + s.title}
+                  />
+                  <span>
+                    <strong>{s.code}</strong>
+                    {s.title}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          <p className="cell-meta">
+            Every standard in this grade and framework has already been tested with this class, so
+            there’s no untested “next unit” to plan from here. Use Reteach a Standard instead.
+          </p>
+        )}
+        <label className="block-label">
+          Would you like to add a theme or backdrop to your lesson plan?
+          <textarea
+            value={notes}
+            onChange={(e) => onNotes(e.target.value.slice(0, 200))}
+            maxLength={200}
+            placeholder="Optional — e.g. “space adventure”."
+          />
+        </label>
+        <div className="form-grid">
+          <label>
+            Time together
+            <Pick
+              label="Lesson duration"
+              value={duration}
+              onChange={onDuration}
+              options={["10", "15", "20"].map((v) => ({ value: v, label: v + " minutes" }))}
+            />
+          </label>
+        </div>
+        <Action onClick={onGenerate} disabled={!aiReady || creating || !selected.length}>
+          {creating ? <LoaderCircle size={17} className="spin" /> : <Sparkles size={17} />}
+          {creating ? "Building your plan…" : "Generate an AI lesson plan"}
+        </Action>
+        {creating && (
+          <p className="field-help" role="status">
+            Your lesson is still being written.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function ReteachStart({
   standard,
   catalog,
@@ -1789,8 +2054,6 @@ function ReteachStart({
   creating,
   notes,
   onNotes,
-  modality,
-  onModality,
   duration,
   onDuration,
 }: {
@@ -1801,8 +2064,6 @@ function ReteachStart({
   creating: boolean;
   notes: string;
   onNotes: (value: string) => void;
-  modality: string;
-  onModality: (value: string) => void;
   duration: string;
   onDuration: (value: string) => void;
 }) {
@@ -1882,7 +2143,7 @@ function ReteachStart({
         </h2>
         <p>
           {standard
-            ? "Choose an approach for this standard, then generate a complete lesson plan from the standard and your observation."
+            ? "We’ll generate three approaches for your lesson plan — Visual, Hands-on and Auditory — and you can switch between them in the Lesson Flow."
             : "Open a student’s confirmed results to keep the reteaching connected to their work."}
         </p>
         {!standard && assessmentsWithNeeds.length > 0 && (
@@ -1983,20 +2244,10 @@ function ReteachStart({
                 );
               })}
             </div>
+            {/* No up-front teaching-approach menu (Ricky, 13 Nov 2026): every
+                Generate writes all three approaches, so the teacher picks the
+                one they want in the Lesson Flow afterwards, not before. */}
             <div className="form-grid">
-              <label>
-                Teaching approach
-                <Pick
-                  label="Teaching approach"
-                  value={modality}
-                  onChange={onModality}
-                  options={[
-                    { value: "Visual", label: "Visual" },
-                    { value: "Kinesthetic", label: "Hands-on" },
-                    { value: "Auditory", label: "Auditory" },
-                  ]}
-                />
-              </label>
               <label>
                 Time together
                 <Pick
@@ -2011,11 +2262,12 @@ function ReteachStart({
               </label>
             </div>
             <label className="block-label">
-              What did you notice in the student’s work?
+              Would you like to add a theme or backdrop to your lesson plan?
               <textarea
                 value={notes}
-                onChange={(e) => onNotes(e.target.value)}
-                placeholder="Describe the step or misunderstanding to focus on."
+                onChange={(e) => onNotes(e.target.value.slice(0, 200))}
+                maxLength={200}
+                placeholder="Optional — e.g. “space adventure”."
               />
             </label>
             <Action onClick={onGenerate} disabled={!aiReady || creating}>

@@ -80,15 +80,34 @@ test("the prompt: a pre-teach lesson for the cluster, its other weak standards b
   assert.match(forged, /on this standard and on 7\.RP\.2\.a \(/, "a real code still does");
 });
 
-test("the button sends only the focus: the lessons screen recomputes it from the class's own grid", () => {
+// Review of PR #218 follow-ups (Ricky, 13 Nov 2026): a super-grid box's panel
+// now offers the DOK NEXT STEP (Reteach / targeted practice / optional
+// reinforcement / extension), targeting a standard the teacher picks from the
+// cluster -- not "Plan a pre-teach lesson". The link carries only the standard,
+// its grade/framework, the next-step intent, the cluster key and the DOK; the
+// lessons screen recomputes the cluster's error-type counts from the class's
+// own grid (superGridCellErrors). This replaces the preteach-button assertions
+// and fails on main (where the box only offered "Plan a pre-teach lesson").
+test("the super-grid box plans its DOK next step for a chosen standard, no student data in the link", () => {
   const panel = readFileSync("components/class-super-grid.tsx", "utf8");
-  assert.match(panel, /Plan a pre-teach lesson/);
-  assert.match(panel, /"&intent=preteach&cluster=" \+\s*encodeURIComponent\(f\.cluster\) \+\s*"&dok=" \+\s*f\.dok,/, "the link carries no errors or students");
+  assert.doesNotMatch(panel, /Plan a pre-teach lesson/, "the pre-teach wording is gone");
+  // The next-step label + colour come from the cell's mastery level.
+  assert.match(panel, /\{cell\.level\.nextStep\.label\}/);
+  assert.match(panel, /className=\{"level-" \+ cell\.level\.tone\}/);
+  assert.match(panel, /onPlan\(\{ code: chosen\.code, grade: chosen\.grade, framework: chosen\.framework \}, cell\.level!\.nextStep\.intent\)/);
+  // The link the grid builds: standard + grade + framework + intent + cluster +
+  // dok, and nothing about a student.
+  const link = panel.slice(panel.indexOf("onPlan"), panel.indexOf("onClose={() => setOpened(null)}"));
+  assert.match(link, /"\/lessons\?standard="/);
+  assert.match(link, /"&intent=" \+\s*intent/);
+  assert.match(link, /"&cluster=" \+\s*encodeURIComponent\(opened\.row\.cluster\.key\)/);
+  assert.match(link, /"&dok=" \+\s*opened\.cell\.dok/);
+  assert.doesNotMatch(link, /student|answer|name/i);
+  // The lessons screen recomputes the cluster cell's error counts from its own
+  // grid and sends them (cluster + dok + errorTypes) -- no free text.
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
-  assert.match(planning, /preteachFocus\(classSuperGrid\(w, classroom\), params\.get\("cluster"\)!, dokLevels\[0\]\)/);
-  const req = planning.slice(planning.indexOf("...(preteach\n"), planning.indexOf("async function generateAI("));
-  assert.match(req, /intent: "preteach" as const,\s*cluster: preteach\.cluster,\s*alsoStandards: preteach\.also,\s*dok: \[preteach\.dok\],\s*errorTypes: preteach\.errorTypes,/);
-  assert.doesNotMatch(req, /students|studentIds|answer|name:/);
+  assert.match(planning, /superGridCellErrors\(grid, params\.get\("cluster"\)!, dokLevels\[0\]\)/);
+  assert.match(planning, /gridFocus\s*\n?\s*\?\s*\{ cluster: gridFocus\.cluster, dok: \[gridFocus\.dok\], errorTypes: gridFocus\.errorTypes \}/);
 });
 
 test("the data-flow doc and the three published pages say what a pre-teach lesson sends", () => {

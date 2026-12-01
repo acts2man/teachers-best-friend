@@ -4,7 +4,7 @@ Internal record. Not a published policy page, but the published pages must stay
 consistent with it. Update this file whenever a hop, a vendor, or a retention window
 changes.
 
-Last verified against the running system: 2026-10-12 (sections 4, 7 and 8 against the code on the PR 1 and PR 2 branches, since merged as #124 and #125). Section 7 re-checked 2026-10-13 against the code on the #128 branch; what #128 changes there is marked "built, not yet live". Section 4 re-checked 2026-10-21 for lesson plans and the DOK grid's cell panel (D2), against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-27 for the new Math error list and its typed "Other" label, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-28 for pre-teach lessons from the class super grid, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-03 for three lesson versions per generate and "Add question", against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-04 for the class-set grading response's `nameSeen` and 3-page grading requests, against the code on its branch -- built, not yet live. Section 4 corrected 2026-11-10 for AI-provider retention: background requests are sent store:false (provider deletes the response ~10 min after finishing), abuse logs up to 30 days, no zero data retention -- built, not yet live. Section 8 re-checked 2026-11-11 for the review follow-ups: the auto-delete is described as "within about 10 minutes" (OpenAI does not state from when), a gone poll (404/410) fails the scan only if it is still analyzing, and the backfill skips in-flight jobs and gives up on a row after 5 failed deletes -- built, not yet live. Section 8 corrected 2026-11-17 for the second review round: every request goes background under ANALYZE_ASYNC=1 ("Requests are sent as background jobs", not "Longer requests"); a note added that requests sent before store:false went live (PR #215, November 2026) were stored at least 30 days; the backfill now cleans up 'analyzing' orphans older than an hour (skipping only recent in-flight jobs) -- built, not yet live. Section 4 re-checked 2026-11-26 for scanning a WRITING test as a class set (PR #218): the `name_strip` pass now runs on writing pages too (to match pages to students, exactly as for a math/reading class set), and each student's essay is scored by the same per-student `writing` request as the one-student path -- no new field reaches the provider; the single-student writing path still reads no name -- built, not yet live. Section 4 re-checked 2026-11-30 for "Reteach this trait" from the writing trait grid (PR #217): the lesson request's note carries only the trait name, the tapped level (and its meaning) and the rubric's description of the trait -- no per-level score counts, no student data -- so content/legal needs no change -- live 2026-11-30 (#217 merged as 1ad6611). Section 4 corrected 2026-11-30 (review round of #217): the sentence that said the published pages list "teacher-authored lesson context" was wrong (they list only the DOK-grid, pre-teach and add-question lesson inputs); the accurate claim is that what is sent is rubric text and a teacher-chosen level, neither student data nor a mastery record; the trait description is now capped at 400 characters (URL and request) against a stray name -- live 2026-11-30.
+Last verified against the running system: 2026-10-12 (sections 4, 7 and 8 against the code on the PR 1 and PR 2 branches, since merged as #124 and #125). Section 7 re-checked 2026-10-13 against the code on the #128 branch; what #128 changes there is marked "built, not yet live". Section 4 re-checked 2026-10-21 for lesson plans and the DOK grid's cell panel (D2), against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-27 for the new Math error list and its typed "Other" label, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-10-28 for pre-teach lessons from the class super grid, against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-03 for three lesson versions per generate and "Add question", against the code on its branch -- built, not yet live. Section 4 re-checked 2026-11-04 for the class-set grading response's `nameSeen` and 3-page grading requests, against the code on its branch -- built, not yet live. Section 4 corrected 2026-11-10 for AI-provider retention: background requests are sent store:false (provider deletes the response ~10 min after finishing), abuse logs up to 30 days, no zero data retention -- built, not yet live. Section 8 re-checked 2026-11-11 for the review follow-ups: the auto-delete is described as "within about 10 minutes" (OpenAI does not state from when), a gone poll (404/410) fails the scan only if it is still analyzing, and the backfill skips in-flight jobs and gives up on a row after 5 failed deletes -- built, not yet live. Section 8 corrected 2026-11-17 for the second review round: every request goes background under ANALYZE_ASYNC=1 ("Requests are sent as background jobs", not "Longer requests"); a note added that requests sent before store:false went live (PR #215, November 2026) were stored at least 30 days; the backfill now cleans up 'analyzing' orphans older than an hour (skipping only recent in-flight jobs) -- built, not yet live. Section 4 re-checked 2026-11-26 for scanning a WRITING test as a class set (PR #218): the `name_strip` pass now runs on writing pages too (to match pages to students, exactly as for a math/reading class set), and each student's essay is scored by the same per-student `writing` request as the one-student path -- no new field reaches the provider; the single-student writing path still reads no name -- built, not yet live. Section 4 re-checked 2026-11-30 for "Reteach this trait" from the writing trait grid (PR #217): the lesson request's note carries only the trait name, the tapped level (and its meaning) and the rubric's description of the trait -- no per-level score counts, no student data -- so content/legal needs no change -- live 2026-11-30 (#217 merged as 1ad6611). Section 4 corrected 2026-11-30 (review round of #217): the sentence that said the published pages list "teacher-authored lesson context" was wrong (they list only the DOK-grid, pre-teach and add-question lesson inputs); the accurate claim is that what is sent is rubric text and a teacher-chosen level, neither student data nor a mastery record; the trait description is now capped at 400 characters (URL and request) against a stray name -- live 2026-11-30. Section 4 re-checked 2026-12-01 for the lesson-planning follow-ups (Ricky, 7 and 13 Nov 2026): (a) "Plan your Next Unit" adds `intent: "nextunit"` and sends only the chosen next-unit standard code(s), grade, framework, modality, duration and the class's common error-type COUNTS (`classCommonErrors`) -- no student name, id, answer or per-student score, so content/legal needs no change (counts of common error types are already covered); and (b) the lesson free-text field becomes an optional "theme or backdrop" capped at 200 characters, no longer pre-filled from a student's misconceptions, still sent as the same `text` field so nothing new reaches the provider -- built, not yet live.
 
 ---
 
@@ -403,10 +403,18 @@ can be confirmed. Free to the teacher (`FREE_MODES` in `lib/page-ledger.ts`).
 
 A lesson request carries no student work. It sends the standard (its catalog
 entry), the grade, framework, duration, modality, the next step it is for
-(`intent`), and the teacher's notes as data. Those notes are pre-filled, when a
-lesson is opened for named students, with the text of any misconception noted on
-their verified wrong answers -- whatever the teacher typed there, which could
-include a name. That is unchanged by this entry and is the one free-text path.
+(`intent`), and the free-text `text` field as data.
+
+*13 Nov 2026 (Ricky, review of #218 follow-ups; built, not yet live):* that
+free-text field is now an optional **theme or backdrop** for the lesson (the
+question "Would you like to add a theme or backdrop to your lesson plan?", e.g.
+"space adventure"), capped at **200 characters**, and it is **no longer
+pre-filled** from the misconceptions noted on a student's wrong answers. It is
+still the one free-text path and still sent as `text`; nothing new reaches the
+AI (the field only changed what it is for). A teacher could still type a name
+into it, as into any free-text box, so it stays the one place a name could ride
+along -- now bounded to 200 characters. (The writing-trait reteach note from
+#217 still fills this same `text` field on that one flow; see its entry below.)
 
 *5 Nov 2026 (review of #199):* each of a Generate's three requests also carries
 `lessonRun`, a random id that ties them together for billing (one credit per
@@ -469,6 +477,34 @@ It never carries a student name, id, answer, wrong-answer text, score or
 roster: the counts are a class-level aggregate over one cluster at one DOK.
 The published pages say so (how-we-use-ai "What is sent", privacy §8,
 student-data-privacy "What is sent").
+
+**Plan your Next Unit (Ricky, 13 Nov 2026, built, not yet live):** "Plan your
+Next Unit" on Lesson Planning builds a lesson for one or more standards the
+class has **not been tested on yet** (chosen from the catalog), aimed at
+heading off the mistakes it has made most often on the standards it HAS been
+tested on. The request is an ordinary `lesson` request with `intent:
+"nextunit"` and carries, besides what every lesson request carries (the
+standard's catalog entry, grade, framework, duration, modality, the `text`
+theme field):
+
+- `alsoStandards`: the other next-unit standard codes the teacher picked -- two
+  at most (three in all with the lesson's own standard, the schema's cap), each
+  dropped unless the catalog has it for that grade and framework (the prompt
+  gets the catalog's code and title); and
+- `errorTypes`: the class's most common error types across EVERY standard on
+  its super grid, as fixed-list names and counts (`classCommonErrors` in
+  `lib/super-grid.ts`) -- a typed "Other: x" only as "Other". `buildPrompt`
+  drops any name not on a list, so no free text rides along.
+
+It never carries a student name, id, answer, wrong-answer text, score or
+roster: the counts are a class-level aggregate, the same kind the DOK-grid and
+pre-teach lessons already send. When the class has no tagged error types yet,
+`errorTypes` is empty and the lesson is generated without that aim (the UI says
+so). It is the same credit as any lesson (full + flow versions, one `lessonRun`,
+the billing path of every Generate). `content/legal/` needs **no change**:
+counts of common error types are already covered by how-we-use-ai "What is
+sent" (which allows "counts of common error types"), privacy §8 and
+student-data-privacy "What is sent".
 
 **Reteach a writing trait, from the writing trait grid (Michael, 11 Nov 2026;
 review of #217, built, not yet live):** "Reteach this trait" in a writing

@@ -1,18 +1,19 @@
 // Small fixes (2 Nov 2026), in a browser at 390x844 and 1366x768:
 //   (d) a lesson plan saves with no student selected, and the saved plan
 //       says "Whole class";
-//   (b) on a pre-teach lesson, picking another Focus skill drops the
-//       pre-teach banner, and the lesson request is an ordinary one.
+//   (b) on a grid next-step lesson (item 3), picking another Focus skill drops
+//       the focus banner, and the lesson request is an ordinary one.
 // Demo data; /api/* mocked (no AI spend).
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { chromiumPath } from "./chromium.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];
@@ -59,21 +60,24 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     const planText = await page.locator("main").innerText();
     check(/Whole class/.test(planText), `${tag}: (d) the saved plan says "Whole class"`);
 
-    // (b) A pre-teach lesson, then another Focus skill.
+    // (b) A grid next-step lesson (item 3), then another Focus skill. Tapping a
+    // super-grid cell opens its next step, aimed at the cluster -- the request
+    // carries { cluster, dok, errorTypes } and a focus banner. Changing the
+    // Focus skill moves off the cluster, so the banner drops and the request is
+    // an ordinary lesson again.
     await page.goto(`${BASE}/lessons`, { waitUntil: "networkidle" });
-    await page.locator(".class-super-grid .dok-grid-row", { hasText: "4.OA" }).locator(".dok-cell").nth(1).click();
-    await page.locator(".super-grid-panel").getByRole("button", { name: "Plan a pre-teach lesson" }).click();
+    await page.locator(".class-super-grid .dok-grid-row", { hasText: "4.OA" }).locator(".dok-cell:not(.level-none)").first().click();
+    await page.locator(".super-grid-panel button[class*='level-']").first().click();
     await page.locator(".preteach-context").waitFor({ timeout: 10000 });
     await page.getByRole("combobox", { name: "Reteach standard" }).click();
     const other = page.getByRole("option").filter({ hasNotText: /^$/ }).nth(1);
     await other.click();
     await page.waitForTimeout(500);
-    check((await page.locator(".preteach-context").count()) === 0, `${tag}: (b) another Focus skill drops the pre-teach banner`);
-    check(!/Build a pre-teach lesson/.test(await page.locator(".page-tabs").innerText()), `${tag}: (b) and the tab is an ordinary lesson again`);
+    check((await page.locator(".preteach-context").count()) === 0, `${tag}: (b) another Focus skill drops the focus banner`);
     await page.getByRole("button", { name: "Generate an AI lesson plan" }).click();
     for (let t = 0; t < 100 && !lessonRequest; t++) await page.waitForTimeout(100);
-    check(lessonRequest && lessonRequest.intent !== "preteach" && !lessonRequest.cluster && !lessonRequest.alsoStandards && !lessonRequest.errorTypes,
-      `${tag}: (b) the request carries no pre-teach focus (${JSON.stringify({ intent: lessonRequest?.intent, cluster: lessonRequest?.cluster, errorTypes: lessonRequest?.errorTypes })})`);
+    check(lessonRequest && !lessonRequest.cluster && !lessonRequest.alsoStandards && !lessonRequest.errorTypes && !lessonRequest.dok,
+      `${tag}: (b) the request carries no cluster focus (${JSON.stringify({ intent: lessonRequest?.intent, cluster: lessonRequest?.cluster, dok: lessonRequest?.dok, errorTypes: lessonRequest?.errorTypes })})`);
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
   } catch (e) {
     fail.push(`${tag}: stopped -- ${String(e.message || e).split("\n")[0]}`);

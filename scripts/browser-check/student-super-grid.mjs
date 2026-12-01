@@ -57,7 +57,11 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     const text = await panel.innerText();
     check(/Questions answered this school year/.test(text) && /Last 30 days/.test(text) && /More than 30 days ago/.test(text), `${tag}: the panel counts the questions they answered, last 30 days and before`);
     check(/Weakest standards/.test(text) && /Common errors/.test(text), `${tag}: their weakest standards and common errors`);
+    // The single-student panel plans no lesson: no pre-teach button (gone
+    // everywhere now) and no class next-step action either (that lives only on
+    // the class grid, item 3 -- a student view passes onPlan={null}).
     check(!/Plan a pre-teach lesson/.test(text), `${tag}: no pre-teach button for one student`);
+    check(!(await panel.getByRole("button", { name: /^(Reteach|Offer targeted practice|Offer optional reinforcement|Offer extension activity)$/ }).count()), `${tag}: and no class next-step action for one student`);
     await page.screenshot({ path: join(OUT, `student-super-grid-panel-${W}.png`) });
     check(ai.length === 0, `${tag}: no AI request`);
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
