@@ -676,6 +676,26 @@ export function writingScored(a: Assessment, studentId: string): boolean {
   return rows.length > 0 && rows.every((r) => r.response?.rubricScore !== undefined);
 }
 
+/**
+ * True once this student's writing for THESE pages has been scored and saved:
+ * every rubric trait has a suggested score AND every page in `pageUploadIds`
+ * is already stored to the student. Writing rows carry no `responses` on the
+ * scan group, so the scan session cannot tell a graded essay from an ungraded
+ * one by the group alone -- this reads the saved assessment instead. A student
+ * who was scored earlier but has a NEW page in this row is not "saved": the
+ * new page still needs scoring, so it is not skipped on resume and its pages
+ * are not treated as already graded (review G5/B2).
+ */
+export function writingRowSaved(
+  a: Assessment,
+  studentId: string,
+  pageUploadIds: string[],
+): boolean {
+  if (!writingScored(a, studentId)) return false;
+  const saved = new Set(a.studentUploadIds?.[studentId] ?? []);
+  return pageUploadIds.every((id) => saved.has(id));
+}
+
 /** True once the teacher has confirmed every rubric dimension for this student. */
 export function writingConfirmed(a: Assessment, studentId: string): boolean {
   const rows = writingRows(a, studentId);
@@ -704,6 +724,74 @@ export function replaceWritingResponses(
       ...incoming.filter((r) => !keptIds.has(r.questionId)),
     ],
   };
+}
+
+/**
+ * Fold one student's scanned pages (and, when it scored, its suggested trait
+ * scores) into a workspace, for the writing class-set save loop.
+ *
+ * The workspace passed in is always the LATEST the server has acknowledged, so
+ * this must preserve everything already there and only ADD:
+ *   - the student's pages and rubric responses on the assessment.
+ * (Students this run created are added once, up front, by
+ * withCreatedWritingStudents -- never re-added here, so a deletion sticks.)
+ * It builds the saved student list from `ws.students` -- never from a roster
+ * captured when the loop started -- so a rename, a note, confirmed-grade
+ * evidence, or a deletion made elsewhere mid-run is kept, not reverted (the
+ * round-4 review bug). It does not touch the rubric, so a rubric edited
+ * mid-run survives too. reconcileEvidence runs on the folded assessment,
+ * exactly as the one-student writing path does.
+ *
+ * Exported so the component and its test exercise the SAME code, not a copy.
+ */
+export function foldWritingStudent(
+  ws: Workspace,
+  assessmentId: string,
+  row: { studentId: string; pageUploadIds: string[] },
+  responses: StudentResponse[],
+  created: Student[],
+  reconcile: (students: Student[], a: Assessment) => Student[],
+  replaceConfirmed = false,
+): Workspace {
+  const current = ws.assessments.find((x) => x.id === assessmentId);
+  if (!current) return ws;
+  let folded: Assessment = {
+    ...current,
+    uploadIds: [...new Set([...current.uploadIds, ...row.pageUploadIds])],
+    studentUploadIds: {
+      ...current.studentUploadIds,
+      [row.studentId]: [...new Set([...(current.studentUploadIds?.[row.studentId] || []), ...row.pageUploadIds])],
+    },
+  };
+  if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses, replaceConfirmed);
+  // The roster is taken from `ws.students` ONLY. This run's created students
+  // were already saved by withCreatedWritingStudents before any scoring call
+  // (the loop stops if that save fails), so they are in `ws.students` unless
+  // someone deleted them since -- and a deletion must stick, so they are NOT
+  // added back here (review of #218, round 5: a created student deleted
+  // mid-run came back). `created` is kept in the signature for callers.
+  void created;
+  const students = ws.students;
+  return {
+    ...ws,
+    students: reconcile(students, folded),
+    assessments: ws.assessments.map((x) => (x.id === assessmentId ? folded : x)),
+  };
+}
+
+/** Add this run's newly created students to a workspace (used before scoring,
+ * so a new student exists in the SAVED workspace before its scoring call),
+ * keeping every student already there. */
+export function withCreatedWritingStudents(
+  ws: Workspace,
+  assessmentId: string,
+  created: Student[],
+  reconcile: (students: Student[], a: Assessment) => Student[],
+): Workspace {
+  const have = new Set(ws.students.map((s) => s.id));
+  const students = [...ws.students, ...created.filter((s) => !have.has(s.id))];
+  const a = ws.assessments.find((x) => x.id === assessmentId);
+  return { ...ws, students: a ? reconcile(students, a) : students };
 }
 
 /** The "Replace writing" question's wording (G18): how many confirmed trait

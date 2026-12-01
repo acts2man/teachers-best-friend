@@ -126,7 +126,10 @@ check the answers were not credited to the wrong paper. That reading is not stor
 which of the teacher's students it could be is kept, until the class set is saved (an unsaved scan is deleted after 7 days). We do
 not claim the graded image carries no name. (An
 earlier version cut a band off the top of each page before grading; it also cut off
-questions near the top of a photographed page.) A district that requires zero name
+questions near the top of a photographed page.) For a **writing** class set the name is read
+only in the page-matching request; the rubric scoring request that follows is sent no name as
+text and no class list, but, like the math grader, it reads the whole page image, which can show
+a name the student wrote. A district that requires zero name
 transmission can direct teachers to the single-student upload path, which sends no name
 as text and reads no name from the page.
 

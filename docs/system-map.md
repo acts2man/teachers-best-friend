@@ -498,6 +498,55 @@ unassigned is always allowed.
   the count (`writingReplaceWarning`, through `ConfirmRescan`) -- before anything is uploaded
   or scored. `replaceWritingResponses` keeps verified trait scores unless told
   `replaceConfirmed`. Guarded by `tests/invariants/writing-replace-keeps-confirmed.test.mjs`.
+- **Writing class set** (Michael Zotzman, grade 4 ELA, Android — 5 and 16 Nov 2026; rebuilt
+  per the review of PR #218): a writing test's "Add student work" opens the **class-set camera**
+  by default, like a math or reading test, with the one-student panel (`WritingReview`) kept as
+  the secondary option ("One student at a time" / "Scan the whole class instead"). It is the
+  **same component** as the math/reading class set — `ClassScanPanel`
+  (`components/teacher-class-scan.tsx`), rendered for a writing assessment with an `onUseSingle`
+  prop — so it reuses that machinery unchanged: the `ScanCamera mode="class"` camera with
+  `onStudent`/`onFinish` (a photo of each page never leaves the camera's saved copy until it has
+  uploaded), the scan session (`/api/scans/session`) and `resumeScan`, the up-front page
+  reservation (`/api/scans/reserve`, the "doesn't fit your credits" 402 check), the matching-screen
+  edits (reassign a pile to a student `chooseStudent`, rename `updateGroup`, discard a pile
+  `toggleDiscard`, split a row `splitGroup`, and undo the last page), and the "no two piles to one
+  student without resolving" rule — for writing made a
+  **hard block** (a rubric score would overwrite the other pile's), where math only warns.
+  (Single-page **Move/Swap/Undo across students** — `MixupPanel`, `lib/answer-mixups.ts` — is NOT
+  part of any class-set flow, math or writing; it lives only in the one-student
+  `StudentResponseReview` on the question-grading screen. The class set reassigns and discards
+  whole piles, it does not move a single page between students.)
+  Only the **grading step branches** (`writing = isWritingAssessment(a)`): a writing scan does the
+  name pass + matching but grades nothing up front (an essay match is made from the name and the
+  page, not from answers); the teacher checks the matches, then each student's pages go to the
+  existing per-student `mode: "writing"` rubric call — **one call per student, all of that
+  student's pages together** (one essay; cost is one credit per page, and the pages were already
+  reserved so the call charges nothing again). Scores persist through `replaceWritingResponses`
+  (keyed by the trait id, their own table — never `student_responses`), each student **saved as it
+  finishes** so a reload or a locked phone loses no completed student, and a student already scored
+  (judged from the workspace the loop itself just saved, not the render's assessment) is skipped on
+  a resume (no double score, no double charge). **How the loop's saves chain (review of PR #218,
+  round 3):** `save()` is unchanged from `main` — it sends the render-closure revision, so any
+  ordinary save and a second tab still 409 on a stale write (R7). The class-set loop instead calls
+  `saveWriting(next, sendRevision)` (teacher-app.tsx), which sends the revision the PREVIOUS loop
+  save returned and hands back the new revision and workspace. Before each per-student save the
+  loop re-reads `latestSaved()` (the module-level snapshot every save/reload keeps current) and
+  **folds that student's pages and scores onto the latest workspace** (`foldWritingStudent` in
+  `lib/teacher-workflow.ts`, shared with the test) — so a rubric the teacher edits mid-run is
+  carried, not overwritten. The fold builds the saved student list from the LATEST `ws.students`,
+  adding only the students this run created; it never copies a name, note, evidence or any field
+  from the roster captured when the loop started, so a student renamed, noted or deleted elsewhere
+  mid-run keeps that change (round-4 review). A held lock (a teacher save in flight) makes
+  `saveWriting` return `locked`; the loop waits and retries. A genuine `conflict` (another tab
+  moved the server) makes it `reload()` and re-fold onto the fresh copy. There is **no app-wide
+  revision ref**; the chaining lives only in the loop. A dropped scoring call is retried
+  once (`withRetry`); a 402 shows one out-of-credits message that names the real next button, and
+  already-scored students' pages are not kept as ungraded. Per-student page cap is **12** (the
+  one-student panel's; the server caps a request at 24). No new workspace field. No AI prompt or
+  request-body change — the `name_strip` and `writing` requests are the ones already documented in
+  `docs/student-data-flow.md` section 4 (the `name_strip` pass now runs on writing pages too, to
+  match them to students; the `writing` request adds no name or roster). Guarded by
+  `tests/writing-class-set.test.mjs` and `scripts/browser-check/writing-class-set.mjs`. (The writing trait grid bullet below, PR #217, is independent.)
 - **Writing trait grid** (Michael, 11 Nov 2026, "option A"; review of #217): a writing
   test's Class analysis tab shows rubric traits down the side, score levels **0..max**
   across (a confirmed 0 has its own box, so the box counts always sum to "N scored"), each

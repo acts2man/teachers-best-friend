@@ -527,7 +527,7 @@ export function sessionFingerprint(s: ScanSession): string {
  *
  * A row is saved only when it has answers and a name (saveAll /
  * applyScannedGroups skip the rest). Pages without such a row are a run that
- * stopped part-way ("confirm those, then press Done for the rest"), pages the
+ * stopped part-way ("confirm those, then tap the Grade button for the rest"), pages the
  * other device added while this one was grading, or rows that came back with
  * no answers or had their name cleared (G1). Saving the class used to clear
  * every pile, so those pages -- uploaded, never saved -- vanished with no
@@ -536,13 +536,24 @@ export function sessionFingerprint(s: ScanSession): string {
  */
 export function pagesWithoutRow(
   piles: ScanPage[][],
-  groups: Pick<ResolvedGroup, "key" | "pageUploadIds" | "responses" | "name">[] | null,
+  groups: Pick<ResolvedGroup, "key" | "pageUploadIds" | "responses" | "name" | "studentId">[] | null,
   discarded: Set<string> = new Set(),
+  /**
+   * When a row's pages count as saved. The default is the math shape -- a row
+   * with answers and a name. Writing rows carry no `responses` (their scores
+   * live on the assessment, keyed to rubric traits, not on the group), so the
+   * writing screen passes its own test here; without it every scored essay
+   * would read as ungraded and its pages be kept for the next grading (B2).
+   */
+  isRowSaved?: (
+    g: Pick<ResolvedGroup, "key" | "pageUploadIds" | "responses" | "name" | "studentId">,
+  ) => boolean,
 ): ScanPage[][] {
   if (!groups) return [];
+  const saved = isRowSaved ?? ((g) => g.responses.length > 0 && g.name.trim() !== "");
   const covered = new Set(
     groups
-      .filter((g) => discarded.has(g.key) || (g.responses.length > 0 && g.name.trim() !== ""))
+      .filter((g) => discarded.has(g.key) || saved(g))
       .flatMap((g) => g.pageUploadIds),
   );
   return piles.map((pile) => pile.filter((p) => !covered.has(p.bodyId))).filter((pile) => pile.length);

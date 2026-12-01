@@ -345,7 +345,17 @@ export default function TeacherApp({ view }: { view: string }) {
       );
       return false;
     }
-    if (lock.current) return false;
+    if (lock.current) {
+      // A class-set scoring run holds the lock during each per-student PUT (it
+      // is free during the long scoring calls in between). Wait a moment and
+      // retry rather than dropping the teacher's own save silently (SF4).
+      for (let i = 0; i < 8 && lock.current; i++)
+        await new Promise((r) => setTimeout(r, 250));
+      if (lock.current) {
+        toast.error("Still saving — try again in a moment.");
+        return false;
+      }
+    }
     // Where the teacher is goes with the save: Overview's "Pick up where you
     // left off" (lib/last-worked-on.ts). No save of its own.
     next = withLastWorkedOn(next, view, window.location.search);
@@ -376,6 +386,90 @@ export default function TeacherApp({ view }: { view: string }) {
         describeFailure(e, "Changes couldn’t be saved."),
       );
       return false;
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+
+  /**
+   * The latest workspace and revision the server has acknowledged, read from
+   * the module-level snapshot that every save() and reload() keeps current.
+   * The writing class-set loop reads this before each per-student save so it
+   * rebases onto whatever the teacher saved in between (a rubric edit) instead
+   * of a stale starting copy.
+   */
+  function latestSaved(): { workspace: Workspace; revision: number } {
+    return {
+      workspace: workspaceSnapshot?.workspace ?? w!,
+      revision: workspaceSnapshot?.revision ?? revision,
+    };
+  }
+
+  /**
+   * A save used ONLY by the writing class-set loop. It differs from save() in
+   * two ways the loop needs and nothing else should want:
+   *   - it sends the revision the caller passes (the one the PREVIOUS loop save
+   *     returned), so the loop's rapid sequential saves chain instead of
+   *     409-ing on the render-closure revision; and
+   *   - it returns the new revision and the saved workspace, so the loop can
+   *     rebase its next student onto the latest state.
+   * save() itself is untouched: every other call site still sends the closure
+   * revision and a second tab still 409s. A genuinely stale loop save (another
+   * tab moved the server on) still comes back `conflict`, and the loop reloads
+   * and re-folds onto the latest rather than overwriting it.
+   */
+  async function saveWriting(
+    next: Workspace,
+    sendRevision: number,
+    message?: string,
+  ): Promise<
+    | { ok: true; revision: number; workspace: Workspace }
+    | { ok: false; reason: "locked" | "conflict" | "error" }
+  > {
+    // Tell the teacher why, rather than stopping the run silently (SF5).
+    if (!loaded) {
+      toast.error("Wait for your classroom to load before saving.");
+      return { ok: false, reason: "error" };
+    }
+    if (impersonating) {
+      toast.error(
+        "You’re viewing " +
+          impersonating.teacherEmail +
+          "’s account, so changes are turned off. Stop viewing to make changes of your own.",
+      );
+      return { ok: false, reason: "error" };
+    }
+    // A teacher save already in flight holds the lock; the loop waits and
+    // retries rather than clobbering it (and rather than failing silently).
+    if (lock.current) return { ok: false, reason: "locked" };
+    next = withLastWorkedOn(next, view, window.location.search);
+    lock.current = true;
+    setBusy(true);
+    try {
+      const r = await fetch("/api/workspace", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspace: next, revision: sendRevision }),
+      });
+      const d = await readJson(r);
+      if (r.status === 409) return { ok: false, reason: "conflict" };
+      if (!r.ok) throw new Error(d.error);
+      workspaceSnapshot = {
+        workspace: next,
+        revision: d.revision,
+        aiReady,
+        authProvider,
+        fetchedAt: Date.now(),
+        impersonating,
+      };
+      setW(next);
+      setRevision(d.revision);
+      if (message) toast.success(message);
+      return { ok: true, revision: d.revision, workspace: next };
+    } catch (e) {
+      toast.error(describeFailure(e, "Changes couldn’t be saved."));
+      return { ok: false, reason: "error" };
     } finally {
       setBusy(false);
       lock.current = false;
@@ -434,6 +528,8 @@ export default function TeacherApp({ view }: { view: string }) {
     refreshQuota: () =>
       window.dispatchEvent(new Event(SCAN_COMPLETE_EVENT)),
     save,
+    saveWriting,
+    latestSaved,
     reload,
     go: (url: string) => {
       // A move to the bare /lessons from another screen is a non-deliberate
