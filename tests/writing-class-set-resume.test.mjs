@@ -194,7 +194,7 @@ test("B1/B2: the resume-skip judges from the workspace the loop just saved, not 
 test("B1: the loop folds via the shared foldWritingStudent/withCreatedWritingStudents, not an inline copy", () => {
   // The component must call the SAME fold the tests above exercise, so it builds
   // the saved students from the latest ws and keeps edits made elsewhere.
-  assert.match(GRADE, /foldWritingStudent\(ws, a\.id, row, responses, created, reconcileEvidence/);
+  assert.match(GRADE, /foldWritingStudent\(ws, a\.id, row, responses, reconcileEvidence/);
   assert.match(GRADE, /withCreatedWritingStudents\(ws, a\.id, created, reconcileEvidence\)/);
   // The stale pattern that copied name/note/evidence from the loop's starting
   // roster is gone.
@@ -289,7 +289,7 @@ test("real fold: saves chain, a new student is added, a mid-run rubric edit surv
   for (let i = 0; i < rows.length; i++) {
     // Before student 2, the teacher saves a rubric edit on another path.
     if (i === 1) api.externalSave((ws) => ({ ...ws, assessments: ws.assessments.map((x) => (x.id === "a" ? { ...x, rubric: x.rubric.map((d, di) => (di === 0 ? { ...d, descriptor: "TEACHER EDIT" } : d)) } : x)) }));
-    assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", rows[i], scored(rows[i].studentId), created, reconcileEvidence)), `student ${rows[i].studentId} saved`);
+    assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", rows[i], scored(rows[i].studentId), reconcileEvidence)), `student ${rows[i].studentId} saved`);
   }
   const finalWs = api.server.workspace;
   const finalA = finalWs.assessments.find((x) => x.id === "a");
@@ -308,14 +308,13 @@ test("BLOCKER 1: a student renamed + noted elsewhere mid-run keeps the new name 
   // then folds C's scores on -- and must keep the new name/note/evidence.
   const ws0 = { ...miniWorkspace(), students: [stu("s1", "Ana"), stu("s2", "Ben"), stu("c", "Cara")] };
   const { api, saveChained } = makeServer(ws0);
-  const created = [];
   // Score s1 first.
-  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), reconcileEvidence)));
   // The edit lands on the server (same revision chain, no conflict): C renamed,
   // a note and a piece of evidence added.
   api.externalSave((ws) => ({ ...ws, students: ws.students.map((s) => (s.id === "c" ? { ...s, name: "Cara Nguyen", notes: "Needs a conference", evidence: [{ id: "e1", standard: "W.4.1", level: "On grade", source: "confirmed" }] } : s)) }));
   // Now the loop scores C.
-  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "c", pageUploadIds: ["pc"] }, scored("c"), created, reconcileEvidence)));
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "c", pageUploadIds: ["pc"] }, scored("c"), reconcileEvidence)));
   const c = api.server.workspace.students.find((s) => s.id === "c");
   assert.equal(c.name, "Cara Nguyen", "the rename survived");
   assert.equal(c.notes, "Needs a conference", "the note survived");
@@ -326,14 +325,13 @@ test("BLOCKER 1: a student renamed + noted elsewhere mid-run keeps the new name 
 test("BLOCKER 1: a rename + note made in another tab survives the 409 -> reload -> re-fold path", async () => {
   const ws0 = { ...miniWorkspace(), students: [stu("s1", "Ana"), stu("c", "Cara")] };
   const { api, saveChained } = makeServer(ws0);
-  const created = [];
-  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), reconcileEvidence)));
   // The loop's reader lags (it still holds the post-s1 snapshot); meanwhile
   // ANOTHER tab renames C and adds a note, moving the server on. The loop's
   // next save sends the stale revision -> 409 -> reload -> re-fold.
   api.lagReader();
   api.externalSave((ws) => ({ ...ws, students: ws.students.map((s) => (s.id === "c" ? { ...s, name: "Cara Nguyen", notes: "Reader this week" } : s)) }));
-  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "c", pageUploadIds: ["pc"] }, scored("c"), created, reconcileEvidence)), "recovered after the 409");
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "c", pageUploadIds: ["pc"] }, scored("c"), reconcileEvidence)), "recovered after the 409");
   const c = api.server.workspace.students.find((s) => s.id === "c");
   assert.equal(c.name, "Cara Nguyen", "the other tab's rename survived the re-fold");
   assert.equal(c.notes, "Reader this week", "the other tab's note survived the re-fold");
@@ -343,12 +341,11 @@ test("BLOCKER 1: a rename + note made in another tab survives the 409 -> reload 
 test("BLOCKER 1: a student deleted elsewhere mid-run stays deleted (the loop does not re-add it)", async () => {
   const ws0 = { ...miniWorkspace(), students: [stu("s1", "Ana"), stu("c", "Cara")] };
   const { api, saveChained } = makeServer(ws0);
-  const created = [];
-  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), reconcileEvidence)));
   // The teacher deletes C elsewhere.
   api.externalSave((ws) => ({ ...ws, students: ws.students.filter((s) => s.id !== "c") }));
   // The loop scores s1 again (resume-style) -- C must not come back.
-  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1b"] }, scored("s1"), created, reconcileEvidence)));
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1b"] }, scored("s1"), reconcileEvidence)));
   assert.ok(!api.server.workspace.students.some((s) => s.id === "c"), "the deleted student stayed deleted");
 });
 
@@ -360,8 +357,9 @@ test("round 5: a student THIS run created, deleted elsewhere mid-run, stays dele
   assert.ok(api.server.workspace.students.some((s) => s.id === "s3"), "the new student was saved before scoring");
   // Another tab deletes the new student.
   api.externalSave((ws) => ({ ...ws, students: ws.students.filter((s) => s.id !== "s3") }));
-  // The loop scores the next student, passing `created` as the component does.
-  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  // The loop scores the next student; the fold builds from the latest
+  // ws.students (which no longer has s3), so the deleted new student stays gone.
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), reconcileEvidence)));
   assert.ok(!api.server.workspace.students.some((s) => s.id === "s3"), "the deleted new student stayed deleted");
   assert.ok(writingRowSaved(api.server.workspace.assessments.find((x) => x.id === "a"), "s1", ["p1"]), "s1 still scored and saved");
 });

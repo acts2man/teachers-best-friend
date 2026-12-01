@@ -533,10 +533,23 @@ unassigned is always allowed.
   loop re-reads `latestSaved()` (the module-level snapshot every save/reload keeps current) and
   **folds that student's pages and scores onto the latest workspace** (`foldWritingStudent` in
   `lib/teacher-workflow.ts`, shared with the test) — so a rubric the teacher edits mid-run is
-  carried, not overwritten. The fold builds the saved student list from the LATEST `ws.students`,
-  adding only the students this run created; it never copies a name, note, evidence or any field
-  from the roster captured when the loop started, so a student renamed, noted or deleted elsewhere
-  mid-run keeps that change (round-4 review). A held lock (a teacher save in flight) makes
+  carried, not overwritten. The fold builds the saved student list from the LATEST `ws.students`
+  only; it never copies a name, note, evidence or any field from the roster captured when the loop
+  started, so a student renamed, noted or deleted elsewhere mid-run keeps that change (round-4
+  review). It takes **no `created` argument** (review follow-up): this run's new students are added
+  once, up front, by `withCreatedWritingStudents`, never re-added in the fold, so a deletion sticks.
+  **New students (review follow-up):** a row the teacher marked "new" is given an id and the run
+  saves every new student with `withCreatedWritingStudents` BEFORE any scoring call (the writing
+  grade 400s a studentId the saved workspace does not know). The new ids are written back onto the
+  matching-screen rows **only after that save succeeds** — writing them first stranded the rows
+  pointing at an unsaved id when the save failed, and the next run then read them as matched, 400'd
+  and filed pages under a missing student. On a resume (a reload between that save and the scan
+  session's sync), a "new" row comes back as `studentId: null`; the loop reuses the already-saved
+  student with the same name (`savedWritingStudentId`, exactly one in the class) instead of minting
+  a duplicate. A row whose student was **deleted elsewhere mid-run** is counted as *removed*, not as
+  "(N new)" (which now counts only new students that survived to the saved workspace) and not as
+  "couldn't be scored"; one plain message says the student was removed so their pages weren't
+  scored. A held lock (a teacher save in flight) makes
   `saveWriting` return `locked`; the loop waits and retries. A genuine `conflict` (another tab
   moved the server) makes it `reload()` and re-fold onto the fresh copy. There is **no app-wide
   revision ref**; the chaining lives only in the loop. A dropped scoring call is retried
@@ -546,7 +559,8 @@ unassigned is always allowed.
   request-body change — the `name_strip` and `writing` requests are the ones already documented in
   `docs/student-data-flow.md` section 4 (the `name_strip` pass now runs on writing pages too, to
   match them to students; the `writing` request adds no name or roster). Guarded by
-  `tests/writing-class-set.test.mjs` and `scripts/browser-check/writing-class-set.mjs`. (The writing trait grid bullet below, PR #217, is independent.)
+  `tests/writing-class-set.test.mjs`, `tests/writing-class-set-resume.test.mjs`,
+  `tests/writing-class-set-followups.test.mjs` and `scripts/browser-check/writing-class-set.mjs`. (The writing trait grid bullet below, PR #217, is independent.)
 - **Writing trait grid** (Michael, 11 Nov 2026, "option A"; review of #217): a writing
   test's Class analysis tab shows rubric traits down the side, score levels **0..max**
   across (a confirmed 0 has its own box, so the box counts always sum to "N scored"), each

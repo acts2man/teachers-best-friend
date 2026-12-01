@@ -749,7 +749,6 @@ export function foldWritingStudent(
   assessmentId: string,
   row: { studentId: string; pageUploadIds: string[] },
   responses: StudentResponse[],
-  created: Student[],
   reconcile: (students: Student[], a: Assessment) => Student[],
   replaceConfirmed = false,
 ): Workspace {
@@ -769,12 +768,10 @@ export function foldWritingStudent(
   // (the loop stops if that save fails), so they are in `ws.students` unless
   // someone deleted them since -- and a deletion must stick, so they are NOT
   // added back here (review of #218, round 5: a created student deleted
-  // mid-run came back). `created` is kept in the signature for callers.
-  void created;
-  const students = ws.students;
+  // mid-run came back).
   return {
     ...ws,
-    students: reconcile(students, folded),
+    students: reconcile(ws.students, folded),
     assessments: ws.assessments.map((x) => (x.id === assessmentId ? folded : x)),
   };
 }
@@ -792,6 +789,31 @@ export function withCreatedWritingStudents(
   const students = [...ws.students, ...created.filter((s) => !have.has(s.id))];
   const a = ws.assessments.find((x) => x.id === assessmentId);
   return { ...ws, students: a ? reconcile(students, a) : students };
+}
+
+/**
+ * For a class-set row the teacher left as "new", the id of an already-saved
+ * student in the same class whose name matches exactly (normalized), or null.
+ *
+ * Why it exists: a reload that lands AFTER the up-front save of this run's new
+ * students but BEFORE the scan session synced the ids back onto the rows brings
+ * a saved "new" row back as `studentId: null`. Creating a fresh student then
+ * would save a second copy of a student this run already created (review of
+ * #218). On resume the grading loop asks this first, so the row reuses the
+ * student it made last time instead of duplicating it. Returns null unless
+ * exactly one class student has that name, so a genuine duplicate-named new
+ * student is still left for the teacher to resolve rather than silently merged.
+ */
+export function savedWritingStudentId(
+  students: Student[],
+  classId: string,
+  name: string,
+): string | null {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const want = norm(name);
+  if (!want) return null;
+  const hits = students.filter((s) => s.classId === classId && norm(s.name) === want);
+  return hits.length === 1 ? hits[0].id : null;
 }
 
 /** The "Replace writing" question's wording (G18): how many confirmed trait
