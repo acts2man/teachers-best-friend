@@ -1,6 +1,7 @@
 // The new lesson-planning UI is actually styled (review of #219, Blocker 3),
 // at 390x844 and 1366x768 on next build --webpack + next start:
-//   - the "Data-Driven Lesson Planning" heading is clearly green;
+//   - the "Data-Driven Lesson Planning" heading is a neutral ink (not the level
+//     green, which now means Proficient and sits right beside it);
 //   - the three options are distinct bordered boxes, each with its description
 //     on its own line, and they stack (don't sit side by side) at 390;
 //   - the super-grid next-step action shows the DOK level's colour -- red /
@@ -42,9 +43,12 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     const block = page.locator(".data-driven-planning");
     await block.waitFor({ timeout: 15000 });
 
-    // The heading is clearly green.
+    // The heading is a neutral ink, NOT the level green: green now means
+    // Proficient (Ricky, 1 Dec 2026), and the heading sits by the super grid, so
+    // it must not read as a level. Neutral = red/green/blue channels all close.
     const headingColor = rgb(await page.locator(".data-driven-heading").evaluate((el) => getComputedStyle(el).color));
-    check(headingColor[1] > headingColor[0] + 30 && headingColor[1] > headingColor[2] + 30, `${tag}: the Data-Driven heading is green (${headingColor})`);
+    const [hr, hg, hb] = headingColor;
+    check(Math.max(hr, hg, hb) - Math.min(hr, hg, hb) <= 30, `${tag}: the Data-Driven heading is a neutral ink, not green (${headingColor})`);
 
     // Three distinct bordered option boxes, non-overlapping, each with its
     // description on its own line (span below the strong).

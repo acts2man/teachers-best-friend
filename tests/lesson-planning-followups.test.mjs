@@ -111,9 +111,10 @@ test("SF13: the super-grid next-step panel reads cleanly and names the picker's 
 });
 
 test("Blocker 3 / Item 3: the new UI classes are styled, with per-level next-step colours", () => {
-  // The three data-driven options and the green heading.
+  // The three data-driven options and the neutral-ink heading (not level green,
+  // which now means Proficient — review of Ricky's 1 Dec colour switch).
   assert.match(css, /\.data-driven-option\{/);
-  assert.match(css, /\.data-driven-heading\{[^}]*color:#1b7f3b/, "the heading is green");
+  assert.match(css, /\.data-driven-heading\{[^}]*color:var\(--ink/, "the heading is neutral ink, not green");
   assert.match(css, /@media\(max-width:767px\)\{\.data-driven-options\{flex-direction:column\}/, "options stack at phone width");
   // The coloured next-step action, reusing the DOK level palette.
   for (const [tone, bg] of [["red", "#fdecea"], ["yellow", "#fff5cc"], ["blue", "#e6f0fb"], ["green", "#e5f4e6"]])

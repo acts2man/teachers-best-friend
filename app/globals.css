@@ -1041,7 +1041,7 @@ html[data-theme="slate"]{--th:65deg;--ts:.18}
 /* "These are 2 different students" wraps on a phone instead of running off the card. */
 .action.name-match-split{white-space:normal;max-width:100%;height:auto;min-height:36px;text-align:left}
 
-/* Mastery levels (lib/mastery-levels.ts): Beginning red, Approaching yellow, Proficient blue, Exceeding green. Text colours meet 4.5:1 on their backgrounds. */
+/* Mastery levels (lib/mastery-levels.ts): Beginning red, Approaching yellow, Proficient green, Exceeding blue (Ricky, 1 Dec 2026). Text colours meet 4.5:1 on their backgrounds. */
 .score.level-red,.pill.level-red,.heatmap-legend .level-red{color:#a3261f;background:#fdecea;border-color:#f7d4d0}
 .score.level-yellow,.pill.level-yellow,.heatmap-legend .level-yellow{color:#7a5a00;background:#fff5cc;border-color:#f3e3a1}
 .score.level-blue,.pill.level-blue,.heatmap-legend .level-blue{color:#1d4f91;background:#e6f0fb;border-color:#c9dcf3}
@@ -1142,7 +1142,10 @@ math.math-inline{font-size:1.1em;math-style:normal}
    of #219). The super-grid level colours are reused from .dok-cell above so a
    next-step button reads in the same red / yellow / blue / green. === */
 .data-driven-planning{display:flex;flex-direction:column;gap:14px}
-.data-driven-planning .data-driven-heading{margin:0;color:#1b7f3b;font-size:20px;font-weight:700}
+/* Neutral ink, not green: it sits on /lessons right by the super grid, where
+   green now means Proficient (Ricky, 1 Dec 2026) -- a green heading there could
+   be misread as a level. */
+.data-driven-planning .data-driven-heading{margin:0;color:var(--ink,#23302a);font-size:20px;font-weight:700}
 .data-driven-intro{margin:0;color:var(--text-secondary,#738078)}
 .data-driven-options{display:flex;flex-wrap:wrap;gap:12px}
 .data-driven-option{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1 1 180px;min-width:0;text-align:left;padding:14px 16px;border:1px solid var(--border,#d9e0dd);border-radius:12px;background:var(--card,#fff);cursor:pointer;transition:border-color .15s,box-shadow .15s}

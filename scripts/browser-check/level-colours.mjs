@@ -1,9 +1,9 @@
-// Ricky's colour rule (Slack 1 Dec 2026), rendered in a real browser at 390x844
-// and 1366x768: Beginning red, Approaching yellow, Proficient BLUE, Exceeding
-// GREEN. Everywhere a level is shown -- the DOK grid legend, the class and
-// student super grid legends, the writing trait grid's boxes, and the
+// Ricky's colour rule (Slack 1 Dec 2026, intentional switch), rendered in a real
+// browser at 390x844 and 1366x768: Beginning red, Approaching yellow, Proficient
+// GREEN, Exceeding BLUE. Everywhere a level is shown -- the DOK grid legend, the
+// class and student super grid legends, the writing trait grid's boxes, and the
 // lesson-planning next-step buttons -- a Proficient swatch/cell/button computes
-// to blue and an Exceeding one to green. Demo data; /api/* mocked.
+// to green and an Exceeding one to blue. Demo data; /api/* mocked.
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -32,8 +32,8 @@ function workspace() {
   w.classes = w.classes.map((c) => ({ ...c, demo: false, gradingMode: "percentage" }));
   const cls = w.classes[0];
   const roster = w.students.filter((s) => s.classId === cls.id).slice(0, 4);
-  // A writing test whose trait has students at level 3 (Proficient -> blue) and
-  // level 4 (Exceeding -> green), so the grid shows a blue box and a green box.
+  // A writing test whose trait has students at level 3 (Proficient -> green) and
+  // level 4 (Exceeding -> blue), so the grid shows a green box and a blue box.
   const writing = {
     id: "writing-demo", classId: cls.id, title: "Essay", subject: "ELA", elaArea: "writing",
     grade: cls.grade, framework: cls.framework, createdAt: "2026-11-11T00:00:00Z", status: "Ready",
@@ -67,6 +67,15 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await ctx.route("**/api/quota", (r) => r.fulfill(json({ plan_id: "starter", quota: 500, used: 0, remaining: 500, can_scan: true })));
   await ctx.route("**/api/events", (r) => r.fulfill({ status: 204, body: "" }));
   const page = await ctx.newPage();
+  // Capture the printed student report's HTML (print() would open a dialog).
+  await page.addInitScript(() => {
+    window.__printed = [];
+    const orig = HTMLIFrameElement.prototype.remove;
+    HTMLIFrameElement.prototype.remove = function () {
+      if (this.className === "student-report-print") window.__printed.push(this.contentDocument?.documentElement.outerHTML || "");
+      return orig.call(this);
+    };
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   try {
@@ -74,8 +83,8 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await page.goto(`${BASE}/lessons`, { waitUntil: "networkidle", timeout: 30000 });
     await page.locator(".class-super-grid .heatmap-legend").first().waitFor({ timeout: 15000 });
     const classLeg = await legend(page, ".class-super-grid .heatmap-legend");
-    check(isBlue(rgb(classLeg.proficient || "")), `${tag}: class super grid — Proficient swatch is blue (${classLeg.proficient})`);
-    check(isGreen(rgb(classLeg.exceeding || "")), `${tag}: class super grid — Exceeding swatch is green (${classLeg.exceeding})`);
+    check(isGreen(rgb(classLeg.proficient || "")), `${tag}: class super grid — Proficient swatch is green (${classLeg.proficient})`);
+    check(isBlue(rgb(classLeg.exceeding || "")), `${tag}: class super grid — Exceeding swatch is blue (${classLeg.exceeding})`);
 
     // The next-step buttons: tone blue -> blue, tone green -> green (the button
     // CSS straight from the stylesheet, Proficient=blue / Exceeding=green).
@@ -90,23 +99,23 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
       }
       return out;
     });
-    check(isBlue(rgb(btn.blue)), `${tag}: next-step button for Proficient (blue) is blue (${btn.blue})`);
-    check(isGreen(rgb(btn.green)), `${tag}: next-step button for Exceeding (green) is green (${btn.green})`);
+    check(isGreen(rgb(btn.green)), `${tag}: next-step button for Proficient (now green) is green (${btn.green})`);
+    check(isBlue(rgb(btn.blue)), `${tag}: next-step button for Exceeding (now blue) is blue (${btn.blue})`);
 
     // 2. DOK grid legend (a test's analysis tab).
     await page.goto(`${BASE}/assessments?id=math-demo&tab=analysis`, { waitUntil: "networkidle", timeout: 30000 });
     await page.locator(".dok-grid-legend").first().waitFor({ timeout: 15000 });
     const dokLeg = await legend(page, ".dok-grid-legend");
-    check(isBlue(rgb(dokLeg.proficient || "")), `${tag}: DOK grid — Proficient swatch is blue (${dokLeg.proficient})`);
-    check(isGreen(rgb(dokLeg.exceeding || "")), `${tag}: DOK grid — Exceeding swatch is green (${dokLeg.exceeding})`);
+    check(isGreen(rgb(dokLeg.proficient || "")), `${tag}: DOK grid — Proficient swatch is green (${dokLeg.proficient})`);
+    check(isBlue(rgb(dokLeg.exceeding || "")), `${tag}: DOK grid — Exceeding swatch is blue (${dokLeg.exceeding})`);
 
-    // 3. Writing trait grid: a level-3 box is Proficient (blue), a level-4 box is Exceeding (green).
+    // 3. Writing trait grid: a level-3 box is Proficient (green), a level-4 box is Exceeding (blue).
     await page.goto(`${BASE}/assessments?id=writing-demo&tab=analysis`, { waitUntil: "networkidle", timeout: 30000 });
     await page.locator(".writing-trait-grid").first().waitFor({ timeout: 15000 });
-    const traitBlue = await page.locator(".writing-trait-grid .dok-cell.level-blue").first();
-    const traitGreen = await page.locator(".writing-trait-grid .dok-cell.level-green").first();
-    check(isBlue(rgb(await traitBlue.evaluate((el) => getComputedStyle(el).backgroundColor))), `${tag}: writing trait grid — Proficient box is blue`);
-    check(isGreen(rgb(await traitGreen.evaluate((el) => getComputedStyle(el).backgroundColor))), `${tag}: writing trait grid — Exceeding box is green`);
+    const traitProf = await page.locator(".writing-trait-grid .dok-cell.level-green").first();
+    const traitExc = await page.locator(".writing-trait-grid .dok-cell.level-blue").first();
+    check(isGreen(rgb(await traitProf.evaluate((el) => getComputedStyle(el).backgroundColor))), `${tag}: writing trait grid — Proficient box is green`);
+    check(isBlue(rgb(await traitExc.evaluate((el) => getComputedStyle(el).backgroundColor))), `${tag}: writing trait grid — Exceeding box is blue`);
 
     // 4. Student super grid legend.
     const sid = w.students.find((s) => s.classId === w.classes[0].id)?.id;
@@ -114,10 +123,32 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     const stLeg = await page.locator(".heatmap-legend").first().isVisible().catch(() => false);
     if (stLeg) {
       const sg = await legend(page, ".heatmap-legend");
-      check(isBlue(rgb(sg.proficient || "")), `${tag}: student super grid — Proficient swatch is blue (${sg.proficient})`);
-      check(isGreen(rgb(sg.exceeding || "")), `${tag}: student super grid — Exceeding swatch is green (${sg.exceeding})`);
+      check(isGreen(rgb(sg.proficient || "")), `${tag}: student super grid — Proficient swatch is green (${sg.proficient})`);
+      check(isBlue(rgb(sg.exceeding || "")), `${tag}: student super grid — Exceeding swatch is blue (${sg.exceeding})`);
     } else {
       check(true, `${tag}: student super grid legend not shown for this student (skipped)`);
+    }
+
+    // 5. Printed student report: each level cell's lv-* class follows the new
+    // rule (Proficient -> lv-green, Exceeding -> lv-blue).
+    try {
+      await page.evaluate(() => (window.__printed = []));
+      await page.getByRole("button", { name: "Student report" }).click();
+      await page.getByRole("dialog").waitFor({ timeout: 8000 });
+      await page.frameLocator(".student-report-preview").locator("body").waitFor({ timeout: 8000 });
+      page.on("dialog", (d) => d.dismiss());
+      await page.getByRole("dialog").getByRole("button", { name: "Print or save as PDF" }).click();
+      await page.waitForFunction(() => window.__printed.length > 0, null, { timeout: 8000 });
+      const printed = (await page.evaluate(() => window.__printed[0])) || "";
+      const want = { red: "Beginning", yellow: "Approaching", green: "Proficient", blue: "Exceeding" };
+      const cells = [...printed.matchAll(/<td class="lv-(red|yellow|green|blue)">\s*<strong>[^<]*<\/strong>\s*<span>([^<]+)<\/span>/g)];
+      check(cells.length > 0, `${tag}: the printed report has graded level cells (${cells.length})`);
+      const wrong = cells.filter((m) => want[m[1]] !== m[2].trim());
+      check(wrong.length === 0, `${tag}: every printed cell's colour matches its level (bad: ${wrong.map((m) => m[2].trim() + "=lv-" + m[1]).join(", ") || "none"})`);
+      // And lv-green is defined green, lv-blue blue, in the print stylesheet.
+      check(/\.lv-green\{background:#dff3e4\}/.test(printed) && /\.lv-blue\{background:#e0ecfb\}/.test(printed), `${tag}: the print lv-green is green and lv-blue is blue`);
+    } catch (e) {
+      fail.push(`${tag}: student report print — ${String(e.message || e).split("\n")[0]}`);
     }
 
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);

@@ -2,7 +2,7 @@
 //
 // Proven when: every screen that showed mastery uses the four levels and the
 // same cut-offs -- Beginning 0–59% red, Approaching 60–79% yellow, Proficient
-// 80–89% blue, Exceeding 90–100% green -- with no "Mastered" or "Mastery is
+// 80–89% green, Exceeding 90–100% blue (Ricky, 1 Dec 2026) -- with no "Mastered" or "Mastery is
 // 70%" left; every mastery percentage on screen is coloured by the level that
 // number is in; reteach is offered for Beginning and extension for
 // Exceeding only; each level's next step has its recommendation beside it
@@ -30,8 +30,8 @@ mkdirSync(SHOTS, { recursive: true });
 const LEVELS = [
   ["Beginning", 0, "level-red"],
   ["Approaching", 60, "level-yellow"],
-  ["Proficient", 80, "level-blue"],
-  ["Exceeding", 90, "level-green"],
+  ["Proficient", 80, "level-green"],
+  ["Exceeding", 90, "level-blue"],
 ];
 const classFor = (p) => LEVELS.filter(([, min]) => p >= min).pop()[2];
 const OLD_WORDS = /\bMastered\b|Mastery is 70%|skills mastered|80%\+|Below 65%|65–79%|least 80%|High \/ Mid \/ Low/;
@@ -121,7 +121,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   if (!tried) check(false, `${tag} class analysis: a non-reteach next step to try`);
   // Each next-step button has its level's recommendation beside it, in the
   // level's colour (Ricky, 19 Oct).
-  const ADVICE = { Beginning: ["Reteach Recommended", "level-red"], Approaching: ["Monitor", "level-yellow"], Proficient: ["Ready to Move On", "level-blue"], Exceeding: ["Extension Recommended", "level-green"] };
+  const ADVICE = { Beginning: ["Reteach Recommended", "level-red"], Approaching: ["Monitor", "level-yellow"], Proficient: ["Ready to Move On", "level-green"], Exceeding: ["Extension Recommended", "level-blue"] };
   const steps = await page.$$eval(".skill-gap-groups .level-next-step", (els) =>
     els.map((e) => {
       const pill = e.querySelector(".level-advice");
@@ -152,7 +152,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await page.waitForSelector(".heatmap-legend");
   const legend = await page.$$eval(".heatmap-legend span", (els) => els.map((e) => [e.textContent.trim(), e.className]));
   check(
-    JSON.stringify(legend) === JSON.stringify([["Beginning 0–59%", "level-red"], ["Approaching 60–79%", "level-yellow"], ["Proficient 80–89%", "level-blue"], ["Exceeding 90–100%", "level-green"]]),
+    JSON.stringify(legend) === JSON.stringify([["Beginning 0–59%", "level-red"], ["Approaching 60–79%", "level-yellow"], ["Proficient 80–89%", "level-green"], ["Exceeding 90–100%", "level-blue"]]),
     `${tag} heatmap: legend is the four levels (${legend.map((l) => l[0]).join(" | ")})`,
   );
   body = await page.locator("main").innerText();

@@ -1,20 +1,18 @@
-// RULE (Ricky Munoz, Slack 1 Dec 2026): a mastery level ALWAYS maps to the same
-// colour, everywhere it is shown or decided:
-//   Beginning = red, Approaching = yellow, Proficient = BLUE, Exceeding = GREEN.
-// This test fails if any level-colour mapping -- the table, a CSS `level-*`
-// rule, or a rendered grid legend -- ever puts Proficient on green or Exceeding
-// on blue (or Beginning off red / Approaching off yellow).
-//
-// It may pass on an unchanged tree: the code already follows the rule. It exists
-// so a future edit that swaps blue and green (the thing Ricky saw) cannot land
-// unnoticed.
+// RULE (Ricky Munoz, Slack 1 Dec 2026, confirmed): a mastery level ALWAYS maps
+// to the same colour, everywhere it is shown or decided:
+//   Beginning = red, Approaching = yellow, Proficient = GREEN, Exceeding = BLUE.
+// (Ricky asked to intentionally switch blue and green: green = Proficient, blue
+// = Exceeding, across the whole app.) This test fails if any level-colour
+// mapping -- the table, a CSS `level-*` rule, or a rendered grid legend -- ever
+// puts Proficient on blue or Exceeding on green (or Beginning off red /
+// Approaching off yellow).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bundle } from "./lib/bundle.mjs";
 
 const { MASTERY_LEVELS } = bundle("lib/mastery-levels.ts");
-const TONE = { Beginning: "red", Approaching: "yellow", Proficient: "blue", Exceeding: "green" };
+const TONE = { Beginning: "red", Approaching: "yellow", Proficient: "green", Exceeding: "blue" };
 
 // Which hue a hex belongs to. Yellow = red and green both well above blue and
 // close to each other (covers pale #fff5cc and dark amber #7a5a00 alike); then

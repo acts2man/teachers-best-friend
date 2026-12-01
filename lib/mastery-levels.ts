@@ -5,8 +5,8 @@
  *
  *   Beginning    0–59%   red     Reteach Recommended    Reteach
  *   Approaching  60–79%  yellow  Monitor                Offer targeted practice
- *   Proficient   80–89%  blue    Ready to Move On       Offer optional reinforcement
- *   Exceeding    90–100% green   Extension Recommended  Offer extension activity
+ *   Proficient   80–89%  green   Ready to Move On       Offer optional reinforcement
+ *   Exceeding    90–100% blue    Extension Recommended  Offer extension activity
  *
  * Every level's next step (Ricky, 19 Oct 2026) opens the same lesson
  * generation with its intent (LessonIntent). Before that only the lowest level
@@ -61,8 +61,8 @@ export type MasteryLevelInfo = {
 export const MASTERY_LEVELS: readonly MasteryLevelInfo[] = [
   { level: "Beginning", min: 0, range: "0–59%", tone: "red", recommendation: "reteach", nextStep: { label: "Reteach", intent: "reteach" }, advice: "Reteach Recommended", description: "Reteach and support" },
   { level: "Approaching", min: 60, range: "60–79%", tone: "yellow", recommendation: null, nextStep: { label: "Offer targeted practice", intent: "practice" }, advice: "Monitor", description: "Close to the standard: targeted practice" },
-  { level: "Proficient", min: 80, range: "80–89%", tone: "blue", recommendation: null, nextStep: { label: "Offer optional reinforcement", intent: "reinforcement" }, advice: "Ready to Move On", description: "Meeting the standard: optional reinforcement" },
-  { level: "Exceeding", min: 90, range: "90–100%", tone: "green", recommendation: "extend", nextStep: { label: "Offer extension activity", intent: "extension" }, advice: "Extension Recommended", description: "Ready for advanced application and extension" },
+  { level: "Proficient", min: 80, range: "80–89%", tone: "green", recommendation: null, nextStep: { label: "Offer optional reinforcement", intent: "reinforcement" }, advice: "Ready to Move On", description: "Meeting the standard: optional reinforcement" },
+  { level: "Exceeding", min: 90, range: "90–100%", tone: "blue", recommendation: "extend", nextStep: { label: "Offer extension activity", intent: "extension" }, advice: "Extension Recommended", description: "Ready for advanced application and extension" },
 ];
 
 /** The level for a mastery percentage (0–100), on the percentage rounded to
