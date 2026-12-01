@@ -732,8 +732,9 @@ export function replaceWritingResponses(
  *
  * The workspace passed in is always the LATEST the server has acknowledged, so
  * this must preserve everything already there and only ADD:
- *   - the student's pages and rubric responses on the assessment; and
- *   - any student THIS run created that is not already in `ws.students`.
+ *   - the student's pages and rubric responses on the assessment.
+ * (Students this run created are added once, up front, by
+ * withCreatedWritingStudents -- never re-added here, so a deletion sticks.)
  * It builds the saved student list from `ws.students` -- never from a roster
  * captured when the loop started -- so a rename, a note, confirmed-grade
  * evidence, or a deletion made elsewhere mid-run is kept, not reverted (the
@@ -763,8 +764,14 @@ export function foldWritingStudent(
     },
   };
   if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses, replaceConfirmed);
-  const have = new Set(ws.students.map((s) => s.id));
-  const students = [...ws.students, ...created.filter((s) => !have.has(s.id))];
+  // The roster is taken from `ws.students` ONLY. This run's created students
+  // were already saved by withCreatedWritingStudents before any scoring call
+  // (the loop stops if that save fails), so they are in `ws.students` unless
+  // someone deleted them since -- and a deletion must stick, so they are NOT
+  // added back here (review of #218, round 5: a created student deleted
+  // mid-run came back). `created` is kept in the signature for callers.
+  void created;
+  const students = ws.students;
   return {
     ...ws,
     students: reconcile(students, folded),

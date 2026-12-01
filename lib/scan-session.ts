@@ -527,7 +527,7 @@ export function sessionFingerprint(s: ScanSession): string {
  *
  * A row is saved only when it has answers and a name (saveAll /
  * applyScannedGroups skip the rest). Pages without such a row are a run that
- * stopped part-way ("confirm those, then press Done for the rest"), pages the
+ * stopped part-way ("confirm those, then tap the Grade button for the rest"), pages the
  * other device added while this one was grading, or rows that came back with
  * no answers or had their name cleared (G1). Saving the class used to clear
  * every pile, so those pages -- uploaded, never saved -- vanished with no

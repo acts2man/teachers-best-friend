@@ -351,3 +351,17 @@ test("BLOCKER 1: a student deleted elsewhere mid-run stays deleted (the loop doe
   assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1b"] }, scored("s1"), created, reconcileEvidence)));
   assert.ok(!api.server.workspace.students.some((s) => s.id === "c"), "the deleted student stayed deleted");
 });
+
+test("round 5: a student THIS run created, deleted elsewhere mid-run, stays deleted", async () => {
+  const { api, saveChained } = makeServer(miniWorkspace());
+  const created = [stu("s3", "Pat Quinn")];
+  // The run saves its new student up front (the REAL helper).
+  assert.ok(await saveChained((ws) => withCreatedWritingStudents(ws, "a", created, reconcileEvidence)));
+  assert.ok(api.server.workspace.students.some((s) => s.id === "s3"), "the new student was saved before scoring");
+  // Another tab deletes the new student.
+  api.externalSave((ws) => ({ ...ws, students: ws.students.filter((s) => s.id !== "s3") }));
+  // The loop scores the next student, passing `created` as the component does.
+  assert.ok(await saveChained((ws) => foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), created, reconcileEvidence)));
+  assert.ok(!api.server.workspace.students.some((s) => s.id === "s3"), "the deleted new student stayed deleted");
+  assert.ok(writingRowSaved(api.server.workspace.assessments.find((x) => x.id === "a"), "s1", ["p1"]), "s1 still scored and saved");
+});

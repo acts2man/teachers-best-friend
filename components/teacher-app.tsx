@@ -352,7 +352,7 @@ export default function TeacherApp({ view }: { view: string }) {
       for (let i = 0; i < 8 && lock.current; i++)
         await new Promise((r) => setTimeout(r, 250));
       if (lock.current) {
-        toast.error("Still saving the essays — try again in a moment.");
+        toast.error("Still saving — try again in a moment.");
         return false;
       }
     }

@@ -16,7 +16,7 @@
 //      use-scan-session applied them mid-run, the run graded its own copy, so
 //      they had no row on the matching screen -- and saving the class cleared
 //      every pile, so they were lost with no message. Same for the rest of a
-//      run that stopped part-way ("confirm those, then press Done for the
+//      run that stopped part-way ("confirm those, then tap the Grade button for the
 //      rest"), and for rows saveAll skips (no answers, or a cleared name).
 //      Fixed here: pages no SAVED row covers are kept for the next grading.
 //      (A first version also held the 409 merge until the run ended; review

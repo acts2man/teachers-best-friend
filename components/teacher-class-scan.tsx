@@ -1516,7 +1516,7 @@ export function ClassScanPanel({
           ? " " +
             shown +
             (shown === 1 ? " student was" : " students were") +
-            " graded before it stopped — confirm those, then press Done for the rest."
+            " graded before it stopped — confirm those, then tap the Grade button for the rest."
           : " The pages are uploaded — you can try grading again.");
       // Out of scans is the one failure a teacher can actually do something
       // about, so it comes with somewhere to go rather than just bad news.
