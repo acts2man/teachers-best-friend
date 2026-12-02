@@ -43,8 +43,8 @@ test("the four levels, with their colours and recommendations", () => {
     [
       ["Beginning", "0–59%", "red", "reteach"],
       ["Approaching", "60–79%", "yellow", null],
-      ["Proficient", "80–89%", "blue", null],
-      ["Exceeding", "90–100%", "green", "extend"],
+      ["Proficient", "80–89%", "green", null],
+      ["Exceeding", "90–100%", "blue", "extend"],
     ],
   );
 });

@@ -21,14 +21,14 @@ function bundle(path) {
 }
 const levels = bundle("lib/mastery-levels.ts");
 
-test("the four levels: Beginning first, colours unchanged", () => {
+test("the four levels: Beginning first, with the current colours (green Proficient, blue Exceeding)", () => {
   assert.deepEqual(
     levels.MASTERY_LEVELS.map((l) => [l.level, l.range, l.tone]),
     [
       ["Beginning", "0–59%", "red"],
       ["Approaching", "60–79%", "yellow"],
-      ["Proficient", "80–89%", "blue"],
-      ["Exceeding", "90–100%", "green"],
+      ["Proficient", "80–89%", "green"],
+      ["Exceeding", "90–100%", "blue"],
     ],
   );
 });

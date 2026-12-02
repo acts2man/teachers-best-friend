@@ -811,11 +811,15 @@ Where a small change has the widest effect, roughly in order.
   teacher can edit it, as on main. A saved plan's single `notes` field **stores the focus** (no new
   Lesson field); reopening loads it into the Focus line and leaves the theme empty, so a plan with
   long notes regenerates without overflowing the 200-char theme cap (the BLOCKER). See section 4.
-- **Mastery-level colours (Ricky, 1 Dec 2026): Beginning red, Approaching yellow, Proficient BLUE,
-  Exceeding GREEN**, set once in `lib/mastery-levels.ts` (`tone`) and painted through `levelClass`/
-  `.tone` + the `level-*` CSS everywhere (grids, legends, meters, student card bands, the print
-  report's `lv-*`, the next-step buttons). `tests/invariants/level-colours.test.mjs` fails if any
-  mapping ever puts Proficient on green or Exceeding on blue.
+- **Mastery-level colours (Ricky, 1 Dec 2026 — intentional switch of blue and green): Beginning
+  red, Approaching yellow, Proficient GREEN, Exceeding BLUE**, set once in `lib/mastery-levels.ts`
+  (`tone`) and painted through `levelClass`/`.tone` + the `level-*` CSS everywhere (grids, legends,
+  meters, student card bands, the print report's `lv-*`, the next-step buttons — so "Offer optional
+  reinforcement" is green and "Offer extension activity" is blue). The `level-green`/`level-blue`
+  CSS is unchanged (green stays green); only the table's tone assignment flipped, so every surface
+  follows. The green "Data-Driven Lesson Planning" heading was neutralised to ink so it is not read
+  as the now-Proficient green beside the super grid. `tests/invariants/level-colours.test.mjs` fails
+  if any mapping ever puts Proficient on blue or Exceeding on green.
 - **The classroom switcher is locked while a lesson is being written.** The planner dispatches
   `LESSON_GENERATING_EVENT` on every `aiBusy` change; the app shell disables the switcher and shows
   "Your lesson is still being written" — switching classes mid-generate spent the credit and
