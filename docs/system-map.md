@@ -498,10 +498,31 @@ unassigned is always allowed.
   the count (`writingReplaceWarning`, through `ConfirmRescan`) -- before anything is uploaded
   or scored. `replaceWritingResponses` keeps verified trait scores unless told
   `replaceConfirmed`. Guarded by `tests/invariants/writing-replace-keeps-confirmed.test.mjs`.
+- **"Add student work" opens the camera in one tap** (Michael, 2 Dec 2026, Android/Brave: on a
+  writing test he saw "2 camera options", and the top one "scrolls the page down to the bottom
+  one" instead of doing anything). The page-header **"+ Add student work"** button
+  (`components/teacher-assessments.tsx`, the `PageTitle` action) now opens the **class-set camera**
+  directly — the same camera `ClassScanPanel`'s "Scan student work" opens (`setCameraOpen(true)`) —
+  on **every** test type, in place of the old tap that only switched tab and scrolled. It carries
+  `camera=1` in the URL: writing stays on this page's Student-writing tab (`?tab=responses&camera=1`,
+  `setWritingUpload("class")` so the class-set panel is shown, not the one-student one); math/reading
+  go to the `/scan` page where their `ClassScanPanel` lives (`/scan?assessment=<id>&camera=1`).
+  `ClassScanPanel` reads `camera=1` **once** (a `cameraParamSeen` ref), opens the camera only when
+  `preparationGaps(a).ready` and **no scan is already in progress** (`!groups` — a matching screen
+  already open is landed on, not reopened), then strips the flag with `history.replaceState` so a
+  reload or Back never reopens it. The button stays disabled until the test is ready. The writing
+  panel now shows **one** primary camera action; "One student at a time" (`onUseSingle`) moved under
+  the panel's **More options** disclosure (math/reading's secondary page-at-a-time actions were
+  already under More options and are unchanged). A writing test's **header** shows a writing summary
+  — the subtitle "Check the rubric, then add each student's writing." and the cells **Rubric traits**,
+  **Students scored** (with "N confirmed by you") and **Pages added** — in place of the math wording
+  (Standards alignment / Questions to review / Answer key: Confirmed), which a writing test has none
+  of; math/reading headers are unchanged. Guarded by `tests/add-student-work-camera.test.mjs` and
+  `scripts/browser-check/add-student-work.mjs`.
 - **Writing class set** (Michael Zotzman, grade 4 ELA, Android — 5 and 16 Nov 2026; rebuilt
   per the review of PR #218): a writing test's "Add student work" opens the **class-set camera**
   by default, like a math or reading test, with the one-student panel (`WritingReview`) kept as
-  the secondary option ("One student at a time" / "Scan the whole class instead"). It is the
+  the secondary option ("One student at a time", now under the panel's More options / "Scan the whole class instead"). It is the
   **same component** as the math/reading class set — `ClassScanPanel`
   (`components/teacher-class-scan.tsx`), rendered for a writing assessment with an `onUseSingle`
   prop — so it reuses that machinery unchanged: the `ScanCamera mode="class"` camera with

@@ -260,8 +260,12 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForTimeout(800);
     check((await page.locator(".class-scan-groups").count()) === 0, `${tag}: after scoring + reload, the matching screen is gone`);
+    // "One student at a time" now lives under the panel's More options, so the
+    // panel shows one primary camera action (Michael, 2 Dec 2026). Open the
+    // disclosure, then it is there.
+    await page.locator("details.more-options > summary", { hasText: "More options" }).first().click().catch(() => {});
     const oneStudent = page.getByRole("button", { name: /One student at a time/ });
-    check(await oneStudent.isVisible().catch(() => false), `${tag}: "One student at a time" is visible after reload`);
+    check(await oneStudent.isVisible().catch(() => false), `${tag}: "One student at a time" is under More options after reload`);
     // Must-hold 5: reload brings the saved scores and pages back.
     await oneStudent.click().catch(() => {});
     await page.waitForTimeout(400);

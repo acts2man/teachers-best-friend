@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ScanLine,
@@ -347,6 +348,34 @@ export function ClassScanPanel({
   const stack = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const prep = preparationGaps(a);
+
+  // "+ Add student work" (the page header, every test type) brings the teacher
+  // here with ?camera=1 so the class-set camera opens in one tap -- the same
+  // camera "Scan student work" opens -- instead of the old scroll-only button
+  // that did nothing on a phone (Michael, 2 Dec 2026, Android). Read it once:
+  // open the camera only when the test is ready and no scan is already in
+  // progress (a matching screen already open is landed on, not reopened), then
+  // strip the flag from the URL so a reload or Back never reopens it.
+  const params = useSearchParams();
+  const cameraParamSeen = useRef(false);
+  useEffect(() => {
+    if (cameraParamSeen.current || params.get("camera") !== "1") return;
+    cameraParamSeen.current = true;
+    const open = prep.ready && !groups;
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete("camera");
+      window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+    } catch {
+      // No URL/history (SSR, locked-down browser): the panel's own "Scan
+      // student work" button is still the way in.
+    }
+    // Open on the next frame rather than synchronously in the effect (a direct
+    // setState here cascades a render).
+    if (!open) return;
+    const raf = requestAnimationFrame(() => setCameraOpen(true));
+    return () => cancelAnimationFrame(raf);
+  }, [params, prep.ready, groups]);
 
   // Grading that was already under way when the teacher left. Picked up from
   // where it stopped: batches already graded are not sent again, and a batch
@@ -2274,12 +2303,6 @@ export function ClassScanPanel({
                 and <strong>Finished</strong> when the class is done.
                 {writing && " Scoring costs one credit per page; all of one student's pages are read together in a single call."}
               </p>
-              {writing && onUseSingle && !captured.length && (
-                <Action variant="secondary" disabled={busyScanning || busy} onClick={onUseSingle}>
-                  <Upload size={16} />
-                  One student at a time
-                </Action>
-              )}
               <p className="cell-meta">
                 {captured.length === 0
                   ? "No pages scanned yet."
@@ -2468,6 +2491,16 @@ export function ClassScanPanel({
                 <ScanLine size={15} />
                 Upload a whole stack instead
               </Action>
+              {/* The class-set camera is the one primary way in (Michael, 2 Dec
+                  2026: two camera buttons confused him). Scoring essays one
+                  student at a time stays here, under More options, as the
+                  backup -- before any page is scanned, same as before. */}
+              {writing && onUseSingle && !captured.length && (
+                <Action variant="secondary small" disabled={busyScanning || busy} onClick={onUseSingle}>
+                  <Upload size={15} />
+                  One student at a time
+                </Action>
+              )}
             </div>
           </details>
         </div>
