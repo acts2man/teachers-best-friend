@@ -73,11 +73,11 @@ try {
   // The core fix: back on Lesson Planning, it is NOT stuck on the old lesson.
   const url = page.url().replace(BASE, "");
   check(!/[?&]lesson=/.test(url) && !/[?&]standard=/.test(url), `no stale lesson/standard in the URL (${url})`);
-  check(await page.getByRole("heading", { name: "Start a lesson" }).isVisible().catch(() => false), "the Start panel is shown again");
+  check(await page.getByRole("heading", { name: "Data-Driven Lesson Planning" }).isVisible().catch(() => false), "the Start panel is shown again");
   check(!(await page.locator(".studio-layout").isVisible().catch(() => false)), "the previous lesson is no longer open");
 
   // And a standard can be chosen and then changed (what Ricky could not do).
-  await page.getByRole("button", { name: /Data-driven lesson/ }).click();
+  await page.getByRole("button", { name: "Reteach a Standard" }).click();
   await page.waitForTimeout(600);
   check(await page.locator(".studio-layout").isVisible().catch(() => false), "choosing a focus opens the lesson studio");
   const focus = page.getByLabel("Reteach standard");
@@ -98,7 +98,7 @@ try {
     await tapNav(page, /Lesson Planning/); // same view, no remount
     const u = page.url().replace(BASE, "");
     const clean = !/[?&](lesson|standard|tab|start)=/.test(u);
-    const atStart = await page.getByRole("heading", { name: "Start a lesson" }).isVisible().catch(() => false);
+    const atStart = await page.getByRole("heading", { name: "Data-Driven Lesson Planning" }).isVisible().catch(() => false);
     check(clean && atStart, `same-page tap from ?${entry.split("?")[1]} returns to Start with a clean URL (${u}, start=${atStart})`);
   }
 
@@ -116,7 +116,7 @@ try {
   {
     const u = page.url().replace(BASE, "");
     const clean = !/[?&]lesson=/.test(u) && !/[?&]standard=/.test(u);
-    const atStart = await page.getByRole("heading", { name: "Start a lesson" }).isVisible().catch(() => false);
+    const atStart = await page.getByRole("heading", { name: "Data-Driven Lesson Planning" }).isVisible().catch(() => false);
     check(clean && atStart, `Class super grid shortcut starts fresh (${u}, start=${atStart})`);
   }
 

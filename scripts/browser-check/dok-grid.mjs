@@ -14,6 +14,7 @@
 // nothing clipped and nothing scrolling sideways.
 // Seeded demo data with made-up questions; /api/* is mocked.
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -22,7 +23,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const SHOTS = process.env.SHOTS || join(OUT, "dok-grid");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];
@@ -34,7 +35,7 @@ w.classes = w.classes.map((c) => ({ ...c, demo: false }));
 const math = w.assessments.find((a) => a.id === "math-demo");
 math.questions[5].dok = 3; // a second DOK on 4.NBT.B.5
 math.questions[1].dok = null; // a question with no DOK
-const LEVEL = (p) => (p >= 90 ? ["green", "Extension Recommended"] : p >= 80 ? ["blue", "Ready to Move On"] : p >= 60 ? ["yellow", "Monitor"] : ["red", "Reteach Recommended"]);
+const LEVEL = (p) => (p >= 90 ? ["blue", "Extension Recommended"] : p >= 80 ? ["green", "Ready to Move On"] : p >= 60 ? ["yellow", "Monitor"] : ["red", "Reteach Recommended"]);
 
 // Every answer right: every scored cell is Exceeding, "Extension Recommended".
 const allRight = structuredClone(w);

@@ -362,6 +362,62 @@ export function preteachFocus(grid: SuperGrid, clusterKey: string, dok: number):
 }
 
 /**
+ * The fixed-list common-error counts for one super-grid cell (cluster + DOK),
+ * for a lesson planned from that box via its DOK next step (reteach / practice
+ * / reinforcement / extension; Ricky, 13 Nov 2026). Cluster-level, exactly like
+ * `preteachFocus`'s error counts, but it does NOT choose the standard -- the
+ * teacher picks one of the cluster's standards. A typed "Other: x" counts only
+ * as "Other"; a name not on any list is dropped. No student, answer or free
+ * text. Null when the cell is missing or has no graded standard. Pure.
+ */
+export function superGridCellErrors(
+  grid: SuperGrid,
+  clusterKey: string,
+  dok: number,
+): { cluster: string; label: string; dok: 1 | 2 | 3 | 4; errorTypes: { name: string; count: number }[] } | null {
+  const row = grid.rows.find((r) => r.cluster.key === clusterKey);
+  const cell = row?.cells.find((c) => c.dok === dok);
+  if (!row || !cell || !cell.standards.some((s) => s.level)) return null;
+  const counts = new Map<string, number>();
+  for (const e of cell.errorTypes) {
+    const name = errorTypeForAi(e.name);
+    if (ALL_ERROR_TYPES.includes(name)) counts.set(name, (counts.get(name) ?? 0) + e.count);
+  }
+  return {
+    cluster: row.cluster.key,
+    label: row.label,
+    dok: cell.dok,
+    errorTypes: [...counts]
+      .map(([name, count]) => ({ name, count }))
+      .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name))
+      .slice(0, 10),
+  };
+}
+
+/**
+ * The class's common-error types across the WHOLE super grid (every cluster
+ * and DOK pooled), as fixed-list names and counts, most common first. For a
+ * "Plan your Next Unit" lesson (Ricky, 13 Nov 2026) aimed at heading off the
+ * gaps the class already shows on the standards it HAS been tested on. A typed
+ * "Other: x" counts only as "Other"; a name not on a list is dropped. No
+ * student, answer or free text -- a class-level aggregate, like every other
+ * super-grid error count. Empty when nothing is tagged yet. Pure.
+ */
+export function classCommonErrors(grid: SuperGrid): { name: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const row of grid.rows)
+    for (const cell of row.cells)
+      for (const e of cell.errorTypes) {
+        const name = errorTypeForAi(e.name);
+        if (ALL_ERROR_TYPES.includes(name)) counts.set(name, (counts.get(name) ?? 0) + e.count);
+      }
+  return [...counts]
+    .map(([name, count]) => ({ name, count }))
+    .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name))
+    .slice(0, 10);
+}
+
+/**
  * Where a "Data-driven lesson" starts (Ricky's menu, 23 Oct 2026): the
  * class's weakest graded standard anywhere on its super grid, with the DOK and
  * cluster it is weakest at. Null when nothing is graded yet. Pure.

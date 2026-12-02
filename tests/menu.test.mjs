@@ -126,13 +126,29 @@ test("Classes has a shortcut to each class's super grid", () => {
   assert.match(classes, /if \(c\.id !== classroom\.id && !\(await save\(\{ \.\.\.w, activeClassId: c\.id \}\)\)\)/, "it switches to that class first");
 });
 
-test("Lesson Planning opens on the class super grid with Data-driven lesson and Start from scratch", () => {
+test("Lesson Planning opens on the super grid, then a Data-Driven Lesson Planning block with three options in order", () => {
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
   const view = planning.slice(planning.indexOf("export function ReteachView("));
   const grid = view.indexOf("<ClassSuperGrid w={w} classroom={classroom} />");
-  assert.ok(grid > 0 && grid < view.indexOf("Data-driven lesson") && grid < view.indexOf("Start from scratch"));
-  assert.match(view, /\{choosing \? \(\s*<section className="panel lesson-start"/);
+  // The block (Ricky, 13 Nov 2026): a green "Data-Driven Lesson Planning"
+  // heading + description, then Reteach a Standard, Plan your Next Unit and
+  // Saved lesson plans, in that order, under the grid. Fails on main, which
+  // had "Data-driven lesson" / "Start from scratch" buttons instead.
+  assert.ok(grid > 0, "the super grid is shown");
+  assert.match(view, /\{choosing \? \(\s*<section className="panel lesson-start data-driven-planning"/);
+  assert.match(view, /<h2 className="data-driven-heading">Data-Driven Lesson Planning<\/h2>/);
+  assert.match(view, /Use your class performance data and identified learning gaps to plan targeted lessons\./);
+  const block = view.slice(view.indexOf("data-driven-options"), view.indexOf("Or start from scratch"));
+  const reteach = block.indexOf("Reteach a Standard");
+  const nextUnit = block.indexOf("Plan your Next Unit");
+  const saved = block.indexOf("Saved lesson plans");
+  assert.ok(reteach > 0 && nextUnit > reteach && saved > nextUnit, "three options in order");
+  assert.match(block, /Uses recent assessment data/);
+  assert.match(block, /Powered by learning gaps found within your class/);
+  assert.match(block, /go\("\/lessons\?start=nextunit"\)/);
+  // Start from scratch stays as a quiet link below the block.
   assert.match(view, /go\("\/lessons\?start=scratch"\)/);
+  assert.doesNotMatch(view, /Data-driven lesson</, "the old button label is gone");
   // Data-driven starts on the class's weakest graded standard on the grid.
   const sc = (code, percent, answers) => ({ code, title: "", grade: 7, framework: "California", questions: 1, answers, percent, score4: null, level: percent === null ? null : { level: "x" } });
   const cell = (dok, standards) => ({ dok, standards });

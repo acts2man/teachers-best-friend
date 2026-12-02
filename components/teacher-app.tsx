@@ -60,7 +60,7 @@ import {
   DiagnosticsView,
   StudentsView,
 } from "./teacher-insights";
-import { ReteachView, ResourcesView, SettingsView, LESSONS_FRESH_KEY, LESSONS_MENU_TAP } from "./teacher-planning";
+import { ReteachView, ResourcesView, SettingsView, LESSONS_FRESH_KEY, LESSONS_MENU_TAP, LESSON_GENERATING_EVENT } from "./teacher-planning";
 import { SupportView } from "./teacher-support";
 import { StudentReportsView } from "./student-reports";
 import { ClassGradingModeField } from "./grading-mode-choice";
@@ -188,6 +188,10 @@ export default function TeacherApp({ view }: { view: string }) {
   );
   const [quota, setQuota] = useState<Quota | null>(null);
   const [leaving, setLeaving] = useState(false);
+  // A lesson generate is running (the planner tells us via a window event).
+  // While it is, the classroom switcher is locked: switching classes
+  // mid-generate spent the credit and dropped the lesson (Ricky, 7 Nov 2026).
+  const [lessonGenerating, setLessonGenerating] = useState(false);
   const router = useRouter();
 
   /**
@@ -250,6 +254,12 @@ export default function TeacherApp({ view }: { view: string }) {
   // What breaks on a teacher's device is recorded (app_events) with the route,
   // viewport, browser and build, instead of reaching us only as a description.
   useEffect(() => installAppEventLogging(), []);
+  // Listen for the planner's "a lesson is being written" signal (item 9).
+  useEffect(() => {
+    const onGenerating = (e: Event) => setLessonGenerating(Boolean((e as CustomEvent).detail));
+    window.addEventListener(LESSON_GENERATING_EVENT, onGenerating);
+    return () => window.removeEventListener(LESSON_GENERATING_EVENT, onGenerating);
+  }, []);
   useEffect(() => {
     // reload() awaits the fetch before it touches state, so nothing is set
     // synchronously here and no cascading render results. The rule cannot see
@@ -775,6 +785,7 @@ export default function TeacherApp({ view }: { view: string }) {
                 <Pick
                   label="Switch classroom"
                   value={classroom.id}
+                  disabled={lessonGenerating}
                   onChange={(v) =>
                     v === "new"
                       ? setCreateOpen(true)
@@ -791,6 +802,11 @@ export default function TeacherApp({ view }: { view: string }) {
                     { value: "manage", label: "All classes…" },
                   ]}
                 />
+                {lessonGenerating && (
+                  <span className="switch-note" role="status">
+                    Your lesson is still being written.
+                  </span>
+                )}
               </div>
             </div>
           </header>

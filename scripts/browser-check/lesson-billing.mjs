@@ -9,6 +9,7 @@
 // All three requests of a Generate carry the same lessonRun. Demo data;
 // /api/* mocked (no AI spend).
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -16,7 +17,7 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];
@@ -97,7 +98,9 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
         // "out of credits" (refused on the server) and "no credits on the meter" (never sent).
         check(refunds.length === 0, `${tag}: nothing was charged, so no refund is asked`);
         check(/^Generating a lesson uses 1 credit, and you have none left this period, so it wasn’t written\. Nothing was charged\./.test(said), `${tag}: a plain message ("${said}")`);
-        check(!(await page.locator(".lesson-timeline").count()), `${tag}: and no lesson`);
+        // No GENERATED lesson appeared (the mock stamps "Demo objective" on what
+        // it returns; 4.OA.A.3's curated lesson, shown regardless, never does).
+        check(!(await page.locator("main").innerText()).includes("Demo objective"), `${tag}: and no generated lesson`);
       }
       check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
       await page.screenshot({ path: join(OUT, `lesson-billing-${W}-${run.replace(/\s+/g, "-")}.png`) });

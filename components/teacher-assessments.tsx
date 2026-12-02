@@ -2724,7 +2724,10 @@ function WritingReview({
                 </Pill>
               )}
               {response?.verified ? (
-                <Pill tone="green">
+                // Neutral, not green: it sits right beside the trait's score
+                // pill, which is green when the score is Proficient (Ricky, 1 Dec
+                // 2026) -- a green "Confirmed" there could read as a level.
+                <Pill tone="neutral">
                   <Check size={13} /> Confirmed
                 </Pill>
               ) : response?.rubricScore !== undefined ? (

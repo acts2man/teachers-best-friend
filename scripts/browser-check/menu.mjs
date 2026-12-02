@@ -1,11 +1,13 @@
 // The menu (Ricky, 23 Oct 2026), at 390x844 and 1366x768: the menu reads New
 // assessment, Overview, Assessment Library, Classes, Lesson Planning, Student
 // Reports; Overview offers the test opened last; Classes jumps to a class's
-// super grid; Lesson Planning opens on the grid with "Data-driven lesson" and
-// "Start from scratch"; Student Reports picks a student, shows their grid and
+// super grid; Lesson Planning opens on the grid with the Data-Driven Lesson
+// Planning block (Reteach a Standard, Plan your Next Unit, Saved lesson plans)
+// and an "Or start from scratch" link; Student Reports picks a student, shows their grid and
 // opens both reports; All assessments is one tap from the library. Nothing
 // scrolls sideways. Demo data with placeholder names; /api/* mocked.
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -13,7 +15,7 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];
@@ -82,26 +84,30 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await page.locator(".class-super-grid").waitFor({ timeout: 8000 });
     check(true, `${tag}: Classes has a shortcut to the class super grid`);
 
-    // Lesson Planning: grid first, then the two starts.
-    const start = page.getByRole("region", { name: "Start a lesson" });
+    // Lesson Planning: grid first, then the Data-Driven Lesson Planning block.
+    const start = page.getByRole("region", { name: "Data-Driven Lesson Planning" });
     await start.waitFor({ timeout: 5000 });
     const gridAbove = await page.evaluate(() => {
       const g = document.querySelector(".class-super-grid"), s = document.querySelector(".lesson-start");
       return !!g && !!s && (g.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) > 0;
     });
-    check(gridAbove, `${tag}: Lesson Planning opens on the class super grid, then the two ways to start`);
-    check((await start.getByRole("button", { name: "Data-driven lesson" }).isEnabled()) && (await start.getByRole("button", { name: "Start from scratch" }).isVisible()), `${tag}: "Data-driven lesson" and "Start from scratch"`);
+    check(gridAbove, `${tag}: Lesson Planning opens on the class super grid, then the Data-Driven Lesson Planning block`);
+    // The three data-driven options, in order, plus the scratch escape hatch.
+    const blockText = (await start.innerText()).replace(/\s+/g, " ");
+    const order = ["Reteach a Standard", "Plan your Next Unit", "Saved lesson plans"].map((s) => blockText.indexOf(s));
+    check(order[0] >= 0 && order[1] > order[0] && order[2] > order[1], `${tag}: Reteach a Standard, Plan your Next Unit and Saved lesson plans, in order`);
+    check(await start.getByRole("button", { name: "Or start from scratch" }).isVisible(), `${tag}: and an "Or start from scratch" escape hatch`);
     check(!(await sideScroll()), `${tag}: Lesson Planning does not scroll sideways`);
     await start.scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(OUT, `menu-lessons-${W}.png`) });
-    await start.getByRole("button", { name: "Data-driven lesson" }).click();
+    await start.getByRole("button", { name: "Reteach a Standard" }).click();
     await page.waitForURL(/start=data&standard=/, { timeout: 8000 });
     const ctxText = await page.locator(".reteach-context").first().innerText().catch(() => "");
-    check(/Data-driven/.test(ctxText), `${tag}: Data-driven opens the builder on the class's weakest standard`);
+    check(/Data-driven/.test(ctxText), `${tag}: Reteach a Standard opens the builder on the class's weakest standard`);
     await page.goto(`${BASE}/lessons`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Start from scratch" }).click();
+    await page.getByRole("button", { name: "Or start from scratch" }).click();
     await page.waitForURL(/start=scratch/, { timeout: 8000 });
-    check((await page.locator(".page-tabs").count()) > 0, `${tag}: Start from scratch opens the builder`);
+    check((await page.locator(".page-tabs").count()) > 0, `${tag}: Or start from scratch opens the builder`);
 
     // Student Reports.
     const nav2 = await menu();

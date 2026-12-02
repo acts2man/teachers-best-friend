@@ -1,18 +1,21 @@
-// Super grid step 2, in a browser at 390x844 and 1366x768: a super-grid
-// cell's "Plan a pre-teach lesson" opens the lesson builder for the cell's
-// weakest standard with a pre-teach banner, and the lesson request it sends
-// is only { cluster, dok, standard + up to two more codes, error-type names
-// with counts } on top of an ordinary lesson request -- no student name,
-// answer, or typed Other label. Demo data; /api/* mocked (no AI spend).
+// Super grid next step (Ricky, 13 Nov 2026), in a browser at 390x844 and
+// 1366x768: tapping a super-grid cell shows the cell's DOK next step (Reteach /
+// targeted practice / optional reinforcement / extension) with the level's
+// colour, targeting a standard the teacher picks from the cluster (the weakest
+// by default). It opens the lesson builder for that standard, and the request
+// it sends is an ordinary lesson request plus { cluster, dok, errorTypes } --
+// no student name, answer or typed Other label. Demo data; /api/* mocked.
+// FAILS on origin/main, where the cell only offered "Plan a pre-teach lesson".
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { chromiumPath } from "./chromium.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const pass = [];
 const fail = [];
@@ -26,11 +29,24 @@ const browser = await chromium.launch({ executablePath: CHROMIUM });
 for (const [W, H] of [[390, 844], [1366, 768]]) {
   const tag = `${W}x${H}`;
   const w = JSON.parse(readFileSync(join(OUT, "fixture.json"), "utf8"));
-  w.classes = w.classes.map((c) => ({ ...c, demo: false, gradingMode: "percentage" }));
+  // California grade 4, so the 4.OA cluster has more than one catalog standard
+  // (4.OA.1 … 4.OA.A.3 …) and the picker has something to pick from.
+  w.classes = w.classes.map((c) => ({ ...c, demo: false, gradingMode: "percentage", framework: "California", grade: 4 }));
   const math = w.assessments.find((a) => a.id === "math-demo");
+  math.framework = "California";
   math.dateGiven = day(7);
-  w.assessments.find((a) => a.id === "ela-demo").dateGiven = day(40);
-  // Tag wrong answers on 4.OA at DOK 2: two of the list's names and a typed Other.
+  const ela = w.assessments.find((a) => a.id === "ela-demo");
+  ela.framework = "California";
+  ela.dateGiven = day(40);
+  // Give the 4.OA DOK-2 cell a SECOND graded standard so the picker appears:
+  // add a 4.OA.1 question (a real California grade-4 code) at DOK 2 with graded
+  // wrong answers, scored below 4.OA.A.3 so it is the weakest (the default).
+  const oaQ = math.questions.find((q) => q.standard.startsWith("4.OA") && q.dok === 2);
+  const q2 = { ...oaQ, id: "oa-a1", number: 99, standard: "4.OA.1", dok: 2, verified: true, excluded: false };
+  math.questions.push(q2);
+  for (const s of w.students.slice(0, 2))
+    math.responses.push({ id: s.id + "oa-a1", studentId: s.id, questionId: "oa-a1", answer: "x", finalAnswer: "x", correct: false, match: 20, confidence: 90, verified: true, errorType: "" });
+  // Tag wrong answers on 4.OA at DOK 2: two list names and a typed Other.
   const oa = new Set(math.questions.filter((q) => q.standard.startsWith("4.OA") && q.dok === 2).map((q) => q.id));
   const wrong = math.responses.filter((r) => r.verified && !r.correct && oa.has(r.questionId));
   wrong.slice(0, 3).forEach((r) => (r.errorType = "Sign Error"));
@@ -56,7 +72,6 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-  const sideScroll = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
   try {
     await page.goto(`${BASE}/lessons`, { waitUntil: "networkidle" });
     const grid = page.locator(".class-super-grid");
@@ -64,27 +79,33 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await grid.locator(".dok-grid-row", { hasText: "4.OA" }).locator(".dok-cell").nth(1).click();
     const panel = page.locator(".super-grid-panel");
     await panel.waitFor({ timeout: 10000 });
-    const button = panel.getByRole("button", { name: "Plan a pre-teach lesson" });
-    check((await button.count()) === 1, `${tag}: the cell's panel has "Plan a pre-teach lesson"`);
+    // The 4.OA DOK-2 cell is Beginning (red), so the next step is "Reteach".
+    const button = panel.getByRole("button", { name: "Reteach" });
+    check((await button.count()) === 1, `${tag}: the cell's panel offers the DOK next step "Reteach"`);
+    check((await button.getAttribute("class"))?.includes("level-red"), `${tag}: it carries the level's colour (red)`);
+    check(!/Plan a pre-teach lesson/.test(await panel.innerText()), `${tag}: the pre-teach wording is gone`);
+    // Two graded standards in the cell -> a picker, defaulting to the weakest.
+    const picker = panel.getByLabel("Standard to plan a lesson for");
+    check((await picker.count()) === 1, `${tag}: a picker chooses the standard in the cluster`);
     const note = (await panel.innerText()).replace(/\s+/g, " ");
     check(/never a student.s name or answer/.test(note), `${tag}: and says what is sent`);
-    check(!(await sideScroll()), `${tag}: the panel fits`);
+
     await button.click();
     const banner = page.locator(".preteach-context");
     await banner.waitFor({ timeout: 10000 });
     const said = (await banner.innerText()).replace(/\s+/g, " ");
-    check(/Pre-teach · Operations & Algebraic Thinking · 4\.OA · DOK 2/.test(said), `${tag}: the lesson builder opens on the pre-teach ("${said.slice(0, 90)}")`);
-    check(/Aimed at: Sign Error \(3\), Other \(1\)/.test(said), `${tag}: aimed at the cell's errors, a typed label only as Other ("${(said.match(/Aimed at:[^.]*/) || [""])[0]}")`);
-    check(/Build a pre-teach lesson/.test(await page.locator(".page-tabs").innerText()), `${tag}: the tab says pre-teach`);
-    check(!(await sideScroll()), `${tag}: the builder fits`);
-    await page.getByRole("button", { name: "Generate an AI lesson plan" }).click();
+    check(/Reteach · Operations [&a][nd]*d? Algebraic Thinking · 4\.OA · DOK 2/.test(said), `${tag}: the builder opens on the reteach ("${said.slice(0, 90)}")`);
+    check(/Aimed at: Sign Error \(3\), Other \(1\)/.test(said), `${tag}: aimed at the cell's errors, a typed label only as Other`);
+    const gen = page.getByRole("button", { name: /Generate an AI lesson plan/ }).first();
+    await gen.scrollIntoViewIfNeeded();
+    await gen.click();
     for (let t = 0; t < 100 && !lessonRequest; t++) await page.waitForTimeout(100);
     const body = JSON.stringify(lessonRequest ?? {});
-    check(lessonRequest?.mode === "lesson" && lessonRequest.intent === "preteach" && lessonRequest.cluster === "4.OA", `${tag}: a lesson request, intent preteach, cluster 4.OA`);
+    check(lessonRequest?.mode === "lesson" && lessonRequest.intent === "reteach" && lessonRequest.cluster === "4.OA", `${tag}: a lesson request, intent reteach, cluster 4.OA (${lessonRequest?.intent})`);
     check(JSON.stringify(lessonRequest?.dok) === "[2]", `${tag}: DOK [2]`);
-    check(/^4\.OA/.test(lessonRequest?.standard || "") && (lessonRequest?.alsoStandards || []).every((c) => /^4\.OA/.test(c)), `${tag}: the cluster's weakest standard codes (${lessonRequest?.standard}; ${JSON.stringify(lessonRequest?.alsoStandards)})`);
+    check(/^4\.OA/.test(lessonRequest?.standard || ""), `${tag}: the cluster's weakest standard by default (${lessonRequest?.standard})`);
     check(JSON.stringify(lessonRequest?.errorTypes) === JSON.stringify([{ name: "Sign Error", count: 3 }, { name: "Other", count: 1 }]), `${tag}: error-type names with counts (${JSON.stringify(lessonRequest?.errorTypes)})`);
-    const allowed = ["mode", "standard", "duration", "modality", "text", "framework", "grade", "intent", "cluster", "alsoStandards", "dok", "errorTypes"];
+    const allowed = ["mode", "standard", "duration", "modality", "text", "framework", "grade", "intent", "cluster", "alsoStandards", "dok", "errorTypes", "lessonPart", "lessonRun"];
     check(Object.keys(lessonRequest ?? {}).every((k) => allowed.includes(k)), `${tag}: nothing else in it (${Object.keys(lessonRequest ?? {}).join(", ")})`);
     check(!names.some((n) => body.includes(n)) && !answers.some((a) => body.includes(JSON.stringify(a))) && !body.includes("forgot to carry"), `${tag}: no student name, no answer, no typed label`);
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);

@@ -210,9 +210,13 @@ customers and we have not opted out of it.
 standards. Class rosters and student lists are never sent. A lesson plan built from a
 test's depth-of-knowledge grid also sends the depth-of-knowledge level and the class's
 count of each common error type, from a fixed list — never a student's name or answer. A
-pre-teach lesson planned from the class super grid sends the standard cluster, the
-depth-of-knowledge level, up to three standard codes and the class's error-type counts,
-under the same rule. When analyzing a single
+next-step lesson planned from a class super grid box (reteach, targeted practice,
+reinforcement or extension) sends the standard code you choose in that cluster, the
+cluster, the depth-of-knowledge level and the class's error-type counts, under the same
+rule. When you
+plan your next unit, the request carries the new standard code(s) and the class's count of
+each common error type across the units you've already tested — never student names,
+answers or individual scores. When analyzing a single
 student's responses, no name is sent — only internal identifiers meaningless outside our
 system. In whole-class scanning, the AI reads the name the student wrote on the page so
 pages can be sorted back to the right student, and the graded page image may show that

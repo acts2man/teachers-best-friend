@@ -1,7 +1,8 @@
 import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
-const CHROMIUM = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+const CHROMIUM = chromiumPath();
 const ROUTES = [
   ["/",                      "marketing home"],
   ["/contact",               "contact (new)"],
