@@ -389,7 +389,7 @@ function SuperGridCellPanel({
                     {cell.level.nextStep.label}
                   </Action>
                   <p className="cell-meta">
-                    Plans a {cell.level.nextStep.label.toLowerCase()} lesson for <strong>{chosen.code}</strong>,
+                    Plans a lesson ({cell.level.nextStep.label.toLowerCase()}) for <strong>{chosen.code}</strong>,
                     {graded.length > 1 ? " the standard you chose" : " this cluster’s weakest graded standard"}, at DOK{" "}
                     {cell.dok}
                     {cell.errorTypes.length > 0 && ", aimed at the common errors above"}. Only the cluster, the DOK

@@ -474,7 +474,19 @@ a fixed-list name like the rest. `buildPrompt` still drops any name not on a
 list, so a typed label that slipped through would be dropped there too. The
 label is shown only to the teacher, in the grading screen and the panels.
 
-**Pre-teach lessons from the class super grid (28 Oct 2026, built, not yet
+**Next-step lessons from the class super grid (PR #219, 1 Dec 2026, built, not
+yet live) -- REPLACES the pre-teach button below:** tapping a super-grid box
+shows the level's next step (Reteach / Offer targeted practice / Offer optional
+reinforcement / Offer extension activity) and plans a `lesson` request with that
+step's intent (not "preteach") for ONE standard: the cluster's weakest graded
+standard at that DOK by default, or the one the teacher picks. It carries the
+`cluster` key, `dok`, that one standard code and the class's `errorTypes`
+counts -- no `alsoStandards`, never a student name, id, answer or score. The
+published pages describe it that way. The old `?intent=preteach` path below
+still works if an old link is opened (it can send up to three codes); no button
+in the app links to it any more.
+
+**(Replaced by the next-step lesson above.) Pre-teach lessons from the class super grid (28 Oct 2026, built, not yet
 live; design step 5 of docs/design/super-grids.md):** "Plan a pre-teach
 lesson" in a super-grid cell's panel opens the lesson builder for the cell's
 weakest standard. The request is a `lesson` request with `intent: "preteach"`
