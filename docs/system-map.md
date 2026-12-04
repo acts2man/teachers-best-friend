@@ -538,18 +538,27 @@ unassigned is always allowed.
   started, so a student renamed, noted or deleted elsewhere mid-run keeps that change (round-4
   review). It takes **no `created` argument** (review follow-up): this run's new students are added
   once, up front, by `withCreatedWritingStudents`, never re-added in the fold, so a deletion sticks.
-  **New students (review follow-up):** a row the teacher marked "new" is given an id and the run
-  saves every new student with `withCreatedWritingStudents` BEFORE any scoring call (the writing
-  grade 400s a studentId the saved workspace does not know). The new ids are written back onto the
+  **New students (review follow-up):** every scanned row is given a client id when it is built —
+  `newStudentId` on the `ResolvedGroup` (`crypto.randomUUID()` in `resolveScannedGroups`,
+  `lib/teacher-class-scan.ts`). A row the teacher marked "new" is matched to its student **by that
+  id, never by name** (review of #220, blocker): the loop reads `studentId = g.newStudentId`,
+  reuses it when the saved roster already has it (a resume), and otherwise creates the student
+  **with** that id. So two off-roster papers that read the same name keep their own ids and become
+  two students — a new "Amelia R." can never be folded into an existing "Amelia R." and overwrite
+  her scores. (The old name matcher `savedWritingStudentId` is gone.) The run saves every new
+  student with `withCreatedWritingStudents` BEFORE any scoring call (the writing grade 400s a
+  studentId the saved workspace does not know). The new ids are written back onto the
   matching-screen rows **only after that save succeeds** — writing them first stranded the rows
   pointing at an unsaved id when the save failed, and the next run then read them as matched, 400'd
-  and filed pages under a missing student. On a resume (a reload between that save and the scan
-  session's sync), a "new" row comes back as `studentId: null`; the loop reuses the already-saved
-  student with the same name (`savedWritingStudentId`, exactly one in the class) instead of minting
-  a duplicate. A row whose student was **deleted elsewhere mid-run** is counted as *removed*, not as
-  "(N new)" (which now counts only new students that survived to the saved workspace) and not as
-  "couldn't be scored"; one plain message says the student was removed so their pages weren't
-  scored. A held lock (a teacher save in flight) makes
+  and filed pages under a missing student. A row whose student was **deleted elsewhere mid-run** is
+  counted as *removed*, not as "(N new)" and not as "couldn't be scored"; one plain message says
+  the student was removed so their pages weren't scored. The roster is re-checked both before the
+  scoring call and **again after it returns** (the deletion can land during the call), so a gone
+  student's pages are never saved under the deleted id (review of #220, SF3); a removed row's pages
+  are counted as covered, so they are **not kept for the next grading** — the removed message is the
+  only thing shown for it (SF2). **"(N new)"** counts every row whose final id is its `newStudentId`
+  and survived to the saved roster, across all passes — so a student created on an earlier pass that
+  a resume continues is still counted (SF5), not just the ones created on the final pass. A held lock (a teacher save in flight) makes
   `saveWriting` return `locked`; the loop waits and retries. A genuine `conflict` (another tab
   moved the server) makes it `reload()` and re-fold onto the fresh copy. There is **no app-wide
   revision ref**; the chaining lives only in the loop. A dropped scoring call is retried

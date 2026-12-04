@@ -59,7 +59,7 @@ import {
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
 import { Action, Pick, Pill, SectionTitle, Score } from "./teacher-shared";
-import { activeQuestions, confirmedGradesAtRisk, foldWritingStudent, preparationGaps, savedWritingStudentId, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
+import { activeQuestions, confirmedGradesAtRisk, foldWritingStudent, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { classroomColors, reconcileEvidence } from "@/lib/teacher-data";
 import { isWritingAssessment } from "@/lib/ela";
@@ -1614,32 +1614,30 @@ export function ClassScanPanel({
   async function gradeWritingAndSave(kept: ResolvedGroup[], replaceConfirmed: boolean) {
     setSaving(true);
     setStatus("Scoring each student’s writing against your rubric…");
-    // Give every kept row a real student id: an existing match, a student this
-    // run already saved on an earlier pass (a resume), or a student created
-    // here for a row the teacher marked "new".
-    const savedRoster = latestSaved().workspace.students;
+    // Give every kept row a real student id. A matched row has one. A "new" row
+    // (the teacher picked "Add as a new student", or typed an off-roster name)
+    // is matched by the client id minted when the row was built (newStudentId),
+    // NEVER by name: on a resume that id is already in the saved roster, so
+    // reuse it; otherwise create the student WITH that id. Two papers that read
+    // the same off-roster name keep their own ids -> two separate students, so a
+    // new "Amelia R." can never be folded into an existing "Amelia R." and
+    // overwrite her scores (review of #220). crypto.randomUUID is unique, so no
+    // name comparison happens at all.
+    const savedIds = new Set(latestSaved().workspace.students.map((s) => s.id));
     const created: Student[] = [];
     const rows = kept.map((g) => {
       let studentId = g.studentId;
       if (!studentId) {
-        // A reload between the up-front save and the scan-session sync brings a
-        // "new" row back as studentId: null even though this run already saved
-        // that student last pass. Reuse the saved student (exact name, one in
-        // the class) instead of making a duplicate (review of #218).
-        const existing = savedWritingStudentId(savedRoster, classroom.id, g.name);
-        if (existing) {
-          studentId = existing;
-        } else {
-          const s: Student = {
-            id: crypto.randomUUID(),
+        studentId = g.newStudentId;
+        if (!savedIds.has(studentId)) {
+          created.push({
+            id: studentId,
             classId: classroom.id,
             name: g.name.trim() || "Unnamed student",
             color: classroomColors[(students.length + created.length) % classroomColors.length],
             evidence: [],
             notes: "",
-          };
-          created.push(s);
-          studentId = s.id;
+          });
         }
       }
       return { key: g.key, studentId, pageUploadIds: g.pageUploadIds };
@@ -1690,8 +1688,11 @@ export function ClassScanPanel({
     // Students whose row pointed at someone deleted elsewhere mid-run: not
     // scored, but not the teacher's to fix on the one-student view either -- so
     // they are their own count, out of "(N new)" and "couldn't be scored", with
-    // one plain message (review of #218).
+    // one plain message (review of #218). Their keys are tracked so their pages
+    // are NOT kept for the next grading -- the removed message is the only one
+    // shown for them (review of #220, SF2).
     let removed = 0;
+    const removedKeys = new Set<string>();
     let outOfScans = false;
     let saveFailed = false;
 
@@ -1729,12 +1730,14 @@ export function ClassScanPanel({
         // (plus anything saved in between) -- NOT the render's `a`, which never
         // advances inside this loop (B1a).
         const current = latestSaved().workspace.assessments.find((x) => x.id === a.id) ?? a;
+        const stillOnRoster = () => latestSaved().workspace.students.some((s) => s.id === row.studentId);
         // Someone deleted this student elsewhere mid-run (another tab): the
         // scoring call would 400 and the fold could not place the pages. Count
         // it as removed and move on -- not scored, not "couldn't be scored", not
         // a new student the teacher must chase (review of #218).
-        if (!latestSaved().workspace.students.some((s) => s.id === row.studentId)) {
+        if (!stillOnRoster()) {
           removed++;
+          removedKeys.add(row.key);
           continue;
         }
         // A student already scored with these exact pages is not scored or
@@ -1786,6 +1789,14 @@ export function ClassScanPanel({
             detail: { mode: "writing", kind: "error" },
           });
         }
+        // The deletion can land DURING the scoring call. Re-check before folding
+        // so a gone student's pages and scores are never saved under the deleted
+        // id or counted as scored -- treat them as removed (review of #220, SF3).
+        if (!stillOnRoster()) {
+          removed++;
+          removedKeys.add(row.key);
+          continue;
+        }
         const willGrade = responses.length > 0;
         setStatus("Scored " + (done + 1) + " of " + rows.length + "…");
         const ok = await saveChained(
@@ -1818,10 +1829,18 @@ export function ClassScanPanel({
           (removed === 1 ? " student was" : " students were") +
           " removed during scanning, so their pages weren’t scored.",
       );
-    // Of this run's new students, the ones that actually survived to the saved
-    // workspace (one deleted elsewhere mid-run is not announced as "new").
+    // New students this scan created, counted across every pass -- not just this
+    // one. A row is "new" when its final id is the client id minted for it
+    // (newStudentId): true whether the student was created on this pass or on an
+    // earlier pass a resume is continuing (that id is already in the saved
+    // roster then, so `created` alone would miss it and under-count "(N new)" --
+    // review of #220, SF5). Count the ones that survived to the saved roster and
+    // weren't removed mid-run.
     const savedStudentIds = new Set(latestSaved().workspace.students.map((s) => s.id));
-    const newSaved = created.filter((s) => savedStudentIds.has(s.id)).length;
+    const newSaved = kept.filter((g) => {
+      const id = g.studentId || g.newStudentId;
+      return id === g.newStudentId && savedStudentIds.has(id) && !removedKeys.has(g.key);
+    }).length;
 
     // Which pages are done, judged from the workspace the loop just saved and
     // the rows' real student ids (new students included) -- NOT the stale
@@ -1837,7 +1856,13 @@ export function ClassScanPanel({
       piles,
       [...rowGroups, ...discardedGroups],
       discarded,
-      (g) => !!g.studentId && writingRowSaved(savedAssessment, g.studentId, g.pageUploadIds),
+      // A row whose student was deleted mid-run is counted as covered, so its
+      // pages are NOT kept for the next grading -- the "removed during scanning"
+      // message is the only thing shown for it (review of #220, SF2). Otherwise
+      // a writing row is covered once its essay is scored and saved.
+      (g) =>
+        removedKeys.has(g.key) ||
+        (!!g.studentId && writingRowSaved(savedAssessment, g.studentId, g.pageUploadIds)),
     );
 
     const scored = graded + alreadyScored;
@@ -2040,6 +2065,10 @@ export function ClassScanPanel({
           unassigned: "split",
           name: "",
           detectedName: "",
+          // Its own id if it becomes a new student -- a fresh one, not the
+          // first half's, so the two halves never collapse into one student
+          // (review of #220).
+          newStudentId: crypto.randomUUID(),
         },
       ];
       const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();

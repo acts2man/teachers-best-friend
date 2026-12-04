@@ -471,6 +471,15 @@ export type ResolvedGroup = ScannedGroup & {
    * student the roster lacks. "split": the second half of a row the teacher
    * split ("These are 2 different students"). */
   unassigned?: "repeated" | "split" | false;
+  /**
+   * A client-generated id to use IF this row becomes a new student (the teacher
+   * left it as "new", or typed an off-roster name). Minted when the row is built
+   * and persisted with the scan session, so a new student is matched by this id,
+   * never by name -- two papers that read the same off-roster name become two
+   * separate students, and a reload before scoring reuses the same id instead of
+   * creating a duplicate (review of #220). Unused once `studentId` is set.
+   */
+  newStudentId: string;
 };
 
 /**
@@ -1052,6 +1061,9 @@ export function resolveScannedGroups(
         suggestedId: null as string | null,
         nameUploadId: (namePage !== undefined ? nameUploadIds[namePage] : null) ?? null,
         nameBox: read?.box ?? null,
+        // The id to use if this row ends up a new student -- matched by id, not
+        // name (review of #220).
+        newStudentId: crypto.randomUUID(),
       } satisfies ResolvedGroup,
       exact: strongMatch && match.score === 1,
     };

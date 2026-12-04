@@ -1,19 +1,25 @@
-// Writing class set, review follow-ups after PR #218:
-//   1. New students' ids are written onto the matching-screen rows only AFTER
-//      the up-front withCreatedWritingStudents save SUCCEEDS -- so a failed save
-//      never leaves a row pointing at a student that was never saved. And a
-//      resume (a reload between that save and the scan-session sync) matches an
-//      already-saved student by exact name instead of creating a duplicate
-//      (savedWritingStudentId).
-//   2. A row whose student was deleted elsewhere mid-run is counted as removed,
-//      not as "(N new)" and not as "couldn't be scored"; a single plain message
-//      says the student was removed.
-//   3. foldWritingStudent no longer takes a `created` argument.
+// Writing class set, review follow-ups after PR #220 (round 3):
+//   1. BLOCKER -- a "new" row is matched to its student by a client id minted
+//      when the row was built (newStudentId), NEVER by name. Two off-roster
+//      papers that read the same name keep their own ids, so a new "Amelia R."
+//      can never be folded into an existing "Amelia R." and overwrite her
+//      scores. savedWritingStudentId (the name matcher) is gone.
+//   2. SF2 -- a row whose student was deleted mid-run has its pages counted as
+//      covered, so they are NOT kept for the next grading; the "removed during
+//      scanning" message is the only thing shown for it.
+//   3. SF3 -- the deletion can land DURING the scoring call, so the roster is
+//      re-checked after analyze returns and before the fold; a gone student is
+//      counted as removed, never saved under the deleted id.
+//   4. SF5 -- "(N new)" counts every row whose final id is its newStudentId and
+//      survived to the saved roster, across all passes -- so a student created
+//      on an earlier pass that a resume continues is still counted.
+//   foldWritingStudent keeps the no-`created` arity from #218.
 //
-// Fails on b5aa8a2 (origin/main): the ids were written before the save;
-// gradeWritingAndSave created a fresh student for every null row (no
-// savedWritingStudentId); a deleted student counted as failed and toward
-// "(N new)"; and foldWritingStudent still took `created` as its 5th argument.
+// Fails on b372209 (the PR #220 tip this round reviewed): resolveScannedGroups
+// had no newStudentId; gradeWritingAndSave matched new rows by name
+// (savedWritingStudentId), so two same-name papers merged; a removed row's
+// pages were kept (no removedKeys); there was no post-scoring roster re-check;
+// and "(N new)" counted created.length, under-counting on a resume.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,7 +39,8 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { savedWritingStudentId, foldWritingStudent, writingRowSaved } = bundle("lib/teacher-workflow.ts");
+const { foldWritingStudent, writingRowSaved } = bundle("lib/teacher-workflow.ts");
+const { resolveScannedGroups } = bundle("lib/teacher-class-scan.ts");
 const { defaultRubric } = bundle("lib/writing-rubrics.ts");
 const { reconcileEvidence } = bundle("lib/teacher-data.ts");
 
@@ -54,42 +61,35 @@ function scored(studentId) {
   }));
 }
 
-// --- 1b: savedWritingStudentId (the resume-dedup helper) ---
+// --- 1: id-based new-student matching (never by name) ---
 
-test("savedWritingStudentId reuses an existing student with the exact name in the class", () => {
-  const roster = [stu("s1", "Ana Lopez"), stu("s2", "Ben Ortiz")];
-  assert.equal(savedWritingStudentId(roster, C, "Ana Lopez"), "s1");
-  assert.equal(savedWritingStudentId(roster, C, "  ana   lopez "), "s1", "trim + case + inner spaces are normalized");
+test("BLOCKER: two off-roster papers with the SAME name get distinct new ids", () => {
+  // Two groups, one page each, both read "Amelia R." -- a name not on the
+  // roster. Neither strong-matches, so both are studentId: null, and each is
+  // handed its OWN newStudentId. The grading loop keys the student off that id,
+  // so the two papers become two students instead of one overwriting the other.
+  const names = [
+    { page: 0, name: "Amelia R.", confidence: 95 },
+    { page: 1, name: "Amelia R.", confidence: 95 },
+  ];
+  const rows = resolveScannedGroups([[0], [1]], names, [], ["u0", "u1"], [], [null, null]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].studentId, null, "no roster match -> new row");
+  assert.equal(rows[1].studentId, null, "no roster match -> new row");
+  assert.ok(rows[0].newStudentId && rows[1].newStudentId, "each new row carries a client id");
+  assert.notEqual(rows[0].newStudentId, rows[1].newStudentId, "the two same-name papers do NOT share an id");
 });
 
-test("savedWritingStudentId returns null with no match, an empty name, or a different class", () => {
-  const roster = [stu("s1", "Ana Lopez")];
-  assert.equal(savedWritingStudentId(roster, C, "Nobody Here"), null);
-  assert.equal(savedWritingStudentId(roster, C, "   "), null);
-  assert.equal(savedWritingStudentId([stu("s1", "Ana Lopez", { classId: "other" })], C, "Ana Lopez"), null, "a student in another class is not reused");
+test("resolveScannedGroups gives every row a unique newStudentId", () => {
+  const rows = resolveScannedGroups([[0], [1], [2]], [], [], ["u0", "u1", "u2"], [], []);
+  const ids = rows.map((r) => r.newStudentId);
+  assert.equal(new Set(ids).size, ids.length, "all ids distinct");
+  assert.ok(ids.every((id) => typeof id === "string" && id.length > 0), "all ids present");
 });
 
-test("savedWritingStudentId returns null when two class students share the name (teacher resolves)", () => {
-  const roster = [stu("s1", "Ana Lopez"), stu("s2", "Ana Lopez")];
-  assert.equal(savedWritingStudentId(roster, C, "Ana Lopez"), null, "an ambiguous duplicate name is left for the teacher");
-});
+// --- foldWritingStudent keeps the no-`created` arity (from #218) ---
 
-test("resume: a saved 'new' student is reused, not duplicated", () => {
-  // Last run created + saved "Pat Quinn" (s3); the scan session came back before
-  // syncing the id, so the row is studentId:null with that name. The loop's
-  // row-id step reuses s3 instead of minting a second student.
-  const roster = [stu("s1", "Ana"), stu("s2", "Ben"), stu("s3", "Pat Quinn")];
-  const rowName = "Pat Quinn";
-  const reused = savedWritingStudentId(roster, C, rowName);
-  assert.equal(reused, "s3", "the row resolves to the already-saved student");
-});
-
-// --- 3: foldWritingStudent no longer takes `created` ---
-
-test("foldWritingStudent folds with the new (no-`created`) arity", () => {
-  // Called exactly as the component now does: (ws, id, row, responses,
-  // reconcile, replaceConfirmed?). On main this bound `reconcile` to the
-  // `created` slot and threw when it tried to call the missing reconcile.
+test("foldWritingStudent folds with the no-`created` arity", () => {
   let ws = { activeClassId: C, classes: [], lessons: [], resources: [], customStandards: [], groups: [], students: [stu("s1", "Ana")], assessments: [writingAssessment()] };
   ws = foldWritingStudent(ws, "a", { studentId: "s1", pageUploadIds: ["p1"] }, scored("s1"), reconcileEvidence);
   const a = ws.assessments.find((x) => x.id === "a");
@@ -98,46 +98,50 @@ test("foldWritingStudent folds with the new (no-`created`) arity", () => {
 });
 
 test("foldWritingStudent never re-adds a student missing from ws.students (deletion sticks)", () => {
-  // s3 is NOT in ws.students (deleted elsewhere). Folding its row must not
-  // resurrect it -- the fold builds the roster from ws.students only.
   let ws = { activeClassId: C, classes: [], lessons: [], resources: [], customStandards: [], groups: [], students: [stu("s1", "Ana")], assessments: [writingAssessment()] };
   ws = foldWritingStudent(ws, "a", { studentId: "s3", pageUploadIds: ["p3"] }, scored("s3"), reconcileEvidence);
   assert.ok(!ws.students.some((s) => s.id === "s3"), "the deleted student was not re-added");
 });
 
-// --- source pins: the component wiring for items 1 and 2 ---
+// --- source pins: the component wiring for items 1-4 ---
 
 const SCAN = readFileSync("components/teacher-class-scan.tsx", "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 const GRADE = SCAN.slice(SCAN.indexOf("async function gradeWritingAndSave("), SCAN.indexOf("async function saveAll("));
 
-test("1b: a 'new' row reuses an already-saved student before creating one", () => {
-  assert.match(GRADE, /savedWritingStudentId\(savedRoster, classroom\.id, g\.name\)/);
-  // The reuse is checked before crypto.randomUUID() mints a new id.
-  const reuse = GRADE.indexOf("savedWritingStudentId(");
-  const mint = GRADE.indexOf("crypto.randomUUID()");
-  assert.ok(reuse > -1 && mint > -1 && reuse < mint, "the reuse check comes before minting a new id");
+test("1: a new row takes its newStudentId, with no name comparison anywhere", () => {
+  assert.match(GRADE, /studentId = g\.newStudentId/);
+  // The name matcher is gone -- a new student is never found by name again.
+  assert.doesNotMatch(GRADE, /savedWritingStudentId/, "the name-based matcher is not used");
+  assert.doesNotMatch(SCAN, /savedWritingStudentId/, "and is not imported");
+  // The new student is created WITH that id, not a fresh crypto id.
+  assert.match(GRADE, /id: studentId,\s*classId: classroom\.id/);
 });
 
-test("1a: the created ids are written onto the rows only AFTER the up-front save", () => {
-  const save = GRADE.indexOf("withCreatedWritingStudents(ws, a.id, created, reconcileEvidence)");
-  const writeback = GRADE.indexOf("studentId: r.studentId");
-  const loop = GRADE.indexOf("for (const row of rows)");
-  assert.ok(save > -1 && writeback > -1, "both the save and the id writeback are present");
-  assert.ok(save < writeback, "the writeback runs after the created-students save");
-  assert.ok(writeback < loop, "and before the scoring loop");
+test("2 (SF2): a row removed mid-run has its pages counted as covered, not kept", () => {
+  assert.match(GRADE, /const removedKeys = new Set<string>\(\)/);
+  // The leftover-pages predicate treats a removed row's key as covered.
+  assert.match(GRADE, /removedKeys\.has\(g\.key\) \|\|\s*\(!!g\.studentId && writingRowSaved\(/);
 });
 
-test("2: a student deleted mid-run is counted as removed, out of 'new' and 'couldn't be scored'", () => {
-  // The loop detects a row whose student is gone from the saved workspace.
-  assert.match(GRADE, /if \(!latestSaved\(\)\.workspace\.students\.some\(\(s\) => s\.id === row\.studentId\)\) \{\s*removed\+\+/);
-  // removed is excluded from the failed count...
-  assert.match(GRADE, /const failed = rows\.length - scored - removed/);
-  // ...and from the "(N new)" count, which now uses only new students that
-  // survived to the saved workspace.
-  assert.match(GRADE, /const newSaved = created\.filter\(\(s\) => savedStudentIds\.has\(s\.id\)\)\.length/);
+test("3 (SF3): the roster is re-checked AFTER the scoring call, before folding", () => {
+  // stillOnRoster is consulted twice: once before scoring, once after analyze
+  // returns and before the fold. Both paths count the row as removed.
+  const checks = [...GRADE.matchAll(/if \(!stillOnRoster\(\)\) \{\s*removed\+\+;\s*removedKeys\.add\(row\.key\);\s*continue;/g)];
+  assert.equal(checks.length, 2, "a removed-row check both before and after the scoring call");
+  // The post-scoring check sits after the analyze call.
+  const analyze = GRADE.indexOf("analyzeRequest(");
+  const secondCheck = GRADE.indexOf("if (!stillOnRoster())", GRADE.indexOf("if (!stillOnRoster())") + 1);
+  assert.ok(analyze > -1 && secondCheck > analyze, "the second check is after the scoring call");
+});
+
+test("4 (SF5): '(N new)' counts rows whose id is their newStudentId, across passes", () => {
+  // Not created.length -- a student created on an earlier pass is already in the
+  // saved roster on a resume, so created would miss it. A row is new when its
+  // final id equals its newStudentId and that id survived to the saved roster.
+  assert.match(GRADE, /const newSaved = kept\.filter\(\(g\) => \{\s*const id = g\.studentId \|\| g\.newStudentId;\s*return id === g\.newStudentId && savedStudentIds\.has\(id\) && !removedKeys\.has\(g\.key\);/);
   assert.match(GRADE, /newSaved \? " \(" \+ newSaved \+ " new\)"/);
-  assert.doesNotMatch(GRADE, /created\.length \? " \(" \+ created\.length \+ " new\)"/, "the raw created count is no longer announced as new");
-  // ...and reported with one plain message.
+  assert.doesNotMatch(GRADE, /created\.filter\(\(s\) => savedStudentIds\.has\(s\.id\)\)\.length/, "the created-only count is gone");
+  // The removed students still get one plain message.
   assert.match(GRADE, /removed > 0/);
   assert.match(GRADE, /removed during scanning, so their pages weren’t scored/);
 });
