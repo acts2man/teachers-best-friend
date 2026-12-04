@@ -47,6 +47,13 @@ const TRAITS = [
   { id: "t6", name: "Evidence", standard: "W.4.9", resolved: "W.4.9", max: 4, descriptor: "Draws evidence from literary or informational texts" },
   { id: "t7", name: "Conventions", standard: "L.4.2", resolved: "L.4.2", max: 2, descriptor: "Spelling, capitalization and punctuation" },
 ];
+// Two traits whose standard is NOT in the catalog: an empty one, and "W.4.2b"
+// (lower-case, no dot -- a malformed code the resolver cannot resolve to the
+// catalog's W.4.2). Each must offer the NOTE, not a Reteach button.
+const NO_CATALOG = [
+  { id: "t8", name: "Handwriting", standard: "", max: 4, descriptor: "Forms letters clearly" },
+  { id: "t9", name: "Neatness", standard: "W.4.2b", max: 4, descriptor: "Keeps the page tidy" },
+];
 
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 for (const [W, H] of [[390, 844], [1366, 768]]) {
@@ -62,7 +69,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     id: "writing-demo", classId: cls.id, title: "Informative essay", subject: "ELA", elaArea: "writing",
     grade: 4, framework: "California", createdAt: "2026-11-11T00:00:00Z", status: "Ready",
     uploadIds: [], source: "manual", targetStandards: [], questions: [],
-    rubric: TRAITS.map((t) => ({ id: t.id, name: t.name, max: t.max, descriptor: t.descriptor, standard: t.standard })),
+    rubric: [...TRAITS, ...NO_CATALOG].map((t) => ({ id: t.id, name: t.name, max: t.max, descriptor: t.descriptor, standard: t.standard })),
     responses: [
       // Focus: one 0, two 2s, two 4s -> level-0 box has 1, box counts sum to 5.
       resp(a0.id, "t1", 0), resp(a1.id, "t1", 2), resp(a2.id, "t1", 2), resp(a3.id, "t1", 4), resp(a4.id, "t1", 4),
@@ -72,8 +79,11 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
       resp(a0.id, "t5", 3),
       resp(a0.id, "t6", 1),
       resp(a0.id, "t7", 1, 2), resp(a1.id, "t7", 2, 2), // 2-point trait
+      // The no-catalog traits need a scored cell to tap.
+      resp(a0.id, "t8", 2), resp(a0.id, "t9", 3),
     ],
   };
+  const focusZeroStudent = a0.name;
   w.assessments = [writing, ...w.assessments];
   const analysisUrl = `${BASE}/assessments?id=writing-demo&tab=analysis`;
 
@@ -97,6 +107,19 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     // B2: the level-0 box exists and counts the one 0 score (Focus).
     const lvl0 = page.getByRole("button", { name: /Focus, level 0 of 4: 1 student/ });
     check(await lvl0.isVisible(), `${tag}: Focus has a level-0 box counting the 0 score`);
+
+    // Tapping the level-0 box: the panel banner reads "Level 0 of 4" and lists
+    // the one student scored at level 0.
+    await lvl0.click();
+    const lvl0Panel = page.locator(".dok-cell-panel").last();
+    await lvl0Panel.waitFor({ timeout: 8000 });
+    const lvl0Text = (await lvl0Panel.innerText()).replace(/\s+/g, " ");
+    check(/Level 0 of 4/.test(lvl0Text), `${tag}: the level-0 panel banner reads "Level 0 of 4"`);
+    check(
+      (await lvl0Panel.locator(".trait-cell-students").innerText()).includes(focusZeroStudent),
+      `${tag}: the panel lists the student at level 0`,
+    );
+    await page.keyboard.press("Escape").catch(() => {});
 
     // B3: the 2-point trait (Conventions) shows disabled cells and its own "of 2".
     const disabled = page.locator(".writing-trait-grid .dok-cell.level-disabled");
@@ -137,6 +160,11 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
       const url = page.url();
       check(url.includes("standard=" + t.resolved), `${tag}: ${t.name} reteach URL carries the resolved code standard=${t.resolved}`);
       check(new RegExp("[?&]trait=" + t.name).test(url), `${tag}: ${t.name} reteach URL carries the trait`);
+      // The tapped level, the trait's max, and the rubric's description ride the
+      // URL (what the planner sends to the AI); never a per-level count list.
+      check(/[?&]traitLevel=\d/.test(url), `${tag}: ${t.name} reteach URL carries traitLevel`);
+      check(new RegExp("[?&]traitMax=" + t.max).test(url), `${tag}: ${t.name} reteach URL carries traitMax=${t.max}`);
+      check(/[?&]traitDesc=\w/.test(url), `${tag}: ${t.name} reteach URL carries traitDesc`);
       check(!/traitCounts/.test(url), `${tag}: ${t.name} reteach URL has no per-level counts`);
       // The planner is not a dead end: it has a Generate button for the code.
       const generate = page.getByRole("button", { name: /Generate an AI lesson plan/ });
@@ -149,6 +177,21 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     // The planner note is prefilled from the trait, with no per-level count list.
     const notes = await page.locator("textarea").first().inputValue().catch(() => "");
     check(!/\d+ at level \d+\s*(?:,|and)/.test(notes) && !/\b\d+\s+students\b/.test(notes), `${tag}: the note carries no per-level count list`);
+
+    // A trait whose standard is not in the catalog (empty, or the malformed
+    // "W.4.2b") shows the note and offers NO Reteach button -- not a dead-end
+    // planner with no Generate (the B5 dead-end guard).
+    for (const t of NO_CATALOG) {
+      await page.goto(analysisUrl, { waitUntil: "networkidle" });
+      const traitRow = page.getByRole("group", { name: t.name });
+      await traitRow.first().waitFor({ timeout: 8000 });
+      await traitRow.locator('.dok-cell[role="button"]').first().click();
+      const panel = page.locator(".dok-cell-panel").last();
+      await panel.waitFor({ timeout: 8000 });
+      const ptext = (await panel.innerText()).replace(/\s+/g, " ");
+      check(/no standard in your catalog/.test(ptext), `${tag}: ${t.name} (${t.standard || "no standard"}) shows the no-catalog note`);
+      check(!(await panel.getByRole("button", { name: "Reteach this trait" }).count()), `${tag}: ${t.name} offers no Reteach button`);
+    }
 
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
     await page.screenshot({ path: join(OUT, `writing-trait-grid-${W}.png`) });
