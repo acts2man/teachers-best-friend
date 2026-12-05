@@ -215,14 +215,19 @@ export function AssessmentView() {
     // with the one-student-at-a-time panel as the secondary option.
     [writingUpload, setWritingUpload] = useState<"class" | "single">("class"),
     // "+ Add student work" (page header, every test type) opens the class-set
-    // camera in one tap. The intent is passed to ClassScanPanel as a counter,
-    // not through the URL: every tap bumps `cameraRequest`, the panel records
-    // the value it last acted on in `cameraHandled`, and acts whenever the two
-    // differ. Held here (the parent) so the handled value survives the panel
-    // unmounting when the tab changes -- returning to the tab does not reopen
-    // the camera for a tap already handled, and a reload (counter back to 0)
-    // never reopens it (review of #222, blockers 1 and 2).
-    [cameraRequest, setCameraRequest] = useState(0),
+    // camera in one tap. The intent is passed to ClassScanPanel as a request,
+    // not through the URL: every tap bumps `cameraRequest.n` AND stamps it with
+    // the assessment it was for. A panel acts only when the stamped id is its
+    // own test's, so a request left unacked (its session still loading) when the
+    // teacher leaves is NEVER inherited by the next test's panel -- the bug where
+    // tapping on test A, leaving, then opening test B opened B's camera unasked,
+    // which is how pages get photographed into the wrong test. `cameraHandled` is
+    // the request number the panel last acted on, held here (the parent) so it
+    // survives the panel unmounting on a tab change; a reload resets both to 0.
+    // The request is also discarded when the open test changes (effect below),
+    // so a stranded request cannot fire late on return to its own test either
+    // (review of #222, blocker 1).
+    [cameraRequest, setCameraRequest] = useState<{ id: string; n: number }>({ id: "", n: 0 }),
     [cameraHandled, setCameraHandled] = useState(0);
   const autoRead = useRef<string | null>(null);
   useEffect(() => {
@@ -242,6 +247,14 @@ export function AssessmentView() {
       );
     } catch {}
   }, [openedId, openedHere, classroom.id]);
+  // Discard a pending "+ Add student work" request the moment the open test
+  // changes (or the id clears), so a request whose session never resolved is
+  // thrown away rather than inherited by the next test's scan panel -- or fired
+  // late if the teacher returns to its own test (review of #222, blocker 1).
+  // Keeps `n` monotonic so a fresh tap never collides with `cameraHandled`.
+  useEffect(() => {
+    setCameraRequest((r) => (r.id && r.id !== openedId ? { id: "", n: r.n } : r));
+  }, [openedId]);
   // Picked from the Assessment library: "skip straight to upload student
   // work" (Ricky, 27 Oct 2026), so the class-set upload is brought into view
   // -- on a phone it sits below the test's summary.
@@ -773,7 +786,10 @@ export function AssessmentView() {
                 const u = new URL(window.location.href);
                 u.searchParams.set("tab", "responses");
                 go(u.pathname + u.search + u.hash);
-                setCameraRequest((n) => n + 1);
+                // Stamp the request with THIS test's id so only its own panel
+                // honours it -- never whatever panel mounts next if the teacher
+                // leaves before the session loads (blocker 1).
+                setCameraRequest((r) => ({ id: a.id, n: r.n + 1 }));
               }}
               disabled={!preparationGaps(a).ready}
             >

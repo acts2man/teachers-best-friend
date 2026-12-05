@@ -1516,8 +1516,10 @@ export function StudentResponseReview({
   onEdit: (r: StudentResponse) => void;
   onSave: (next: Assessment, message: string) => Promise<boolean>;
   /** The page header's "+ Add student work" camera request, forwarded to the
-   * class-set panel (review of #222). See ClassScanPanel for the mechanism. */
-  cameraRequest?: number;
+   * class-set panel (review of #222). The request carries the test id it was for
+   * so a stranded request is not inherited by another test. See ClassScanPanel
+   * for the mechanism. */
+  cameraRequest?: { id: string; n: number };
   cameraHandled?: number;
   onCameraHandled?: (n: number) => void;
 }) {

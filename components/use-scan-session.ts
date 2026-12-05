@@ -106,6 +106,12 @@ export function useScanSession({
   // caller so it can wait for the session before acting on it (the class-set
   // camera must not open over a saved matching screen that hasn't loaded).
   const [loadedState, setLoadedState] = useState(false);
+  // A real error reaching the account (500, 401, ...) -- NOT the 503 "no account
+  // storage" case, which `available` already covers. Exposed so a tap that was
+  // waiting on the session is decided rather than left hanging: the caller can
+  // tell the teacher the saved work could not be reached instead of a silent
+  // dead button (review of #222, blocker 2).
+  const [errorState, setErrorState] = useState(false);
   // What this device was last told by, or last told, the server.
   const revision = useRef(0);
   const agreed = useRef<string | null>(null);
@@ -169,7 +175,14 @@ export function useScanSession({
     try {
       const r = await fetch(url, { cache: "no-store" });
       if (r.status === 503) return setAvailable(false);
-      if (!r.ok) return;
+      if (!r.ok) {
+        // A real error (500, 401, ...). Don't leave the request undecided: say
+        // so, so a tap waiting on the session is answered rather than hanging
+        // silently. The next poll retries and clears this on success.
+        setErrorState(true);
+        return;
+      }
+      setErrorState(false);
       const remote = (await r.json()) as Remote;
       const first = !loaded.current;
       loaded.current = true;
@@ -291,5 +304,5 @@ export function useScanSession({
     }
   }, [url, available, assessmentId]);
 
-  return { clear, releaseGrading: releaseGradingNote, notice, synced: available, loaded: loadedState };
+  return { clear, releaseGrading: releaseGradingNote, notice, synced: available, loaded: loadedState, error: errorState };
 }
