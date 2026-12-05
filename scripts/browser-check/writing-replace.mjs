@@ -70,7 +70,9 @@ async function open(W, H) {
   await page.getByRole("tab", { name: "2. Student writing" }).click();
   // The writing tab now opens on the class-set camera (review of PR #218); the
   // one-student view -- where "Replace writing" lives -- is behind "One student
-  // at a time". Switch to it before reaching the button (SF6).
+  // at a time", which now sits under the panel's More options (one primary
+  // camera action; Michael, 2 Dec 2026). Open it, then switch to the view.
+  await page.locator("details.more-options > summary", { hasText: "More options" }).first().click().catch(() => {});
   const single = page.getByRole("button", { name: /One student at a time/ });
   await single.waitFor({ timeout: 15000 });
   await single.click();

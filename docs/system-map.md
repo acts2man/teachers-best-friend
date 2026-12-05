@@ -498,10 +498,43 @@ unassigned is always allowed.
   the count (`writingReplaceWarning`, through `ConfirmRescan`) -- before anything is uploaded
   or scored. `replaceWritingResponses` keeps verified trait scores unless told
   `replaceConfirmed`. Guarded by `tests/invariants/writing-replace-keeps-confirmed.test.mjs`.
+- **"Add student work" opens the camera in one tap** (Michael, 2 Dec 2026, Android/Brave: on a
+  writing test he saw "2 camera options", and the top one "scrolls the page down to the bottom
+  one" instead of doing anything). The page-header **"+ Add student work"** button
+  (`components/teacher-assessments.tsx`, the `PageTitle` action) now opens the **class-set camera**
+  directly — the same camera `ClassScanPanel`'s "Scan student work" opens (`setCameraOpen(true)`) —
+  on **every** test type, in place of the old tap that only switched tab and scrolled. The page
+  **stays on `/assessments`** for every subject (it never routes to `/scan`): the button switches
+  to the Student-work tab (`?tab=responses`, and for writing `setWritingUpload("class")` so the
+  class-set panel is shown, not the one-student one). Writing's `ClassScanPanel` is rendered on that
+  tab directly; math/reading's lives inside `StudentResponseReview` on that same tab. The open is
+  **passed as a prop, not a URL flag** (review of #222): `teacher-assessments.tsx` holds a monotonic
+  `cameraRequest` counter and bumps it on every tap, with the last-acted value in `cameraHandled`
+  held by the parent (so it survives the panel unmounting on a tab change). `ClassScanPanel` opens
+  the camera whenever `cameraRequest !== cameraHandled`, acknowledging the request through
+  `onCameraHandled`. It opens only once **the scan session has loaded** (`useScanSession` exposes a
+  reactive `loaded`; without account storage it proceeds immediately) **and** `preparationGaps(a).ready`
+  **and** no matching screen is already up (`!groups`, now trustworthy because the session has
+  loaded — the old `!groups` guard read `null` before the first pull resolved and opened the shutter
+  over a saved matching screen). If the session has not loaded when the tap arrives, the panel waits
+  and decides when it does, rather than dropping the request or opening blind. Because the counter is
+  React state (not the URL), every tap works — on `?tab=responses`, after a reload (counter back to
+  0, so nothing reopens unasked), and on the second and later taps — with no flag to strip. The
+  button stays disabled until the test is ready (`preparationGaps(a).ready`). The writing
+  panel now shows **one** primary camera action; "One student at a time" (`onUseSingle`) moved under
+  the panel's **More options** disclosure (math/reading's secondary page-at-a-time actions were
+  already under More options and are unchanged). A writing test's **header** shows a writing summary
+  — the subtitle "Check the rubric, then add each student's writing." and the cells **Rubric traits**,
+  **Students scored** (with "N confirmed by you") and **Pages added** — in place of the math wording
+  (Standards alignment / Questions to review / Answer key: Confirmed), which a writing test has none
+  of; math/reading headers are unchanged. Guarded by `tests/add-student-work-camera.test.mjs`,
+  `scripts/browser-check/add-student-work.mjs` (one-tap open, close, reload, layout, header) and
+  `scripts/browser-check/add-student-work-camera.mjs` (the counter mechanism: a second tap, a tap
+  already on `?tab=responses`, and that a saved matching screen is never covered by the camera).
 - **Writing class set** (Michael Zotzman, grade 4 ELA, Android — 5 and 16 Nov 2026; rebuilt
   per the review of PR #218): a writing test's "Add student work" opens the **class-set camera**
   by default, like a math or reading test, with the one-student panel (`WritingReview`) kept as
-  the secondary option ("One student at a time" / "Scan the whole class instead"). It is the
+  the secondary option ("One student at a time", now under the panel's More options / "Scan the whole class instead"). It is the
   **same component** as the math/reading class set — `ClassScanPanel`
   (`components/teacher-class-scan.tsx`), rendered for a writing assessment with an `onUseSingle`
   prop — so it reuses that machinery unchanged: the `ScanCamera mode="class"` camera with

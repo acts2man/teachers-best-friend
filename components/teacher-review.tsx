@@ -1508,10 +1508,18 @@ export function StudentResponseReview({
   assessment: a,
   onEdit,
   onSave,
+  cameraRequest,
+  cameraHandled,
+  onCameraHandled,
 }: {
   assessment: Assessment;
   onEdit: (r: StudentResponse) => void;
   onSave: (next: Assessment, message: string) => Promise<boolean>;
+  /** The page header's "+ Add student work" camera request, forwarded to the
+   * class-set panel (review of #222). See ClassScanPanel for the mechanism. */
+  cameraRequest?: number;
+  cameraHandled?: number;
+  onCameraHandled?: (n: number) => void;
 }) {
   const { w, students, busy, aiReady, go } = useTeacher();
   const params = useSearchParams();
@@ -1806,7 +1814,12 @@ export function StudentResponseReview({
   if (!students.length)
     return (
       <div className="student-review-space">
-        <ClassScanPanel assessment={a} />
+        <ClassScanPanel
+          assessment={a}
+          cameraRequest={cameraRequest}
+          cameraHandled={cameraHandled}
+          onCameraHandled={onCameraHandled}
+        />
         <EmptyState
           title="Or add students one at a time"
           description="A name or classroom alias is enough to connect each student’s work — or just scan a stack above and let AI build the roster as it goes."
@@ -1820,7 +1833,12 @@ export function StudentResponseReview({
     );
   return (
     <div className="student-review-space">
-      <ClassScanPanel assessment={a} />
+      <ClassScanPanel
+        assessment={a}
+        cameraRequest={cameraRequest}
+        cameraHandled={cameraHandled}
+        onCameraHandled={onCameraHandled}
+      />
       <MixupPanel assessment={a} students={students} onSave={onSave} busy={busy} />
       <GradeByQuestion assessment={a} students={students} onSave={onSave} busy={busy} />
       <div className="panel">
