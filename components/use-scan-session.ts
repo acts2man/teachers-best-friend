@@ -102,6 +102,10 @@ export function useScanSession({
   paused: boolean;
 }) {
   const [available, setAvailable] = useState(true);
+  // Whether the first pull from the account has come back yet, exposed to the
+  // caller so it can wait for the session before acting on it (the class-set
+  // camera must not open over a saved matching screen that hasn't loaded).
+  const [loadedState, setLoadedState] = useState(false);
   // What this device was last told by, or last told, the server.
   const revision = useRef(0);
   const agreed = useRef<string | null>(null);
@@ -169,6 +173,7 @@ export function useScanSession({
       const remote = (await r.json()) as Remote;
       const first = !loaded.current;
       loaded.current = true;
+      if (first) setLoadedState(true);
       const mine = latest.current;
       if (remote.revision === revision.current && !first) return;
       const theirs = parseSession(remote.state);
@@ -286,5 +291,5 @@ export function useScanSession({
     }
   }, [url, available, assessmentId]);
 
-  return { clear, releaseGrading: releaseGradingNote, notice, synced: available };
+  return { clear, releaseGrading: releaseGradingNote, notice, synced: available, loaded: loadedState };
 }

@@ -213,7 +213,17 @@ export function AssessmentView() {
     [confirmingReread, setConfirmingReread] = useState(false),
     // Writing uploads (Michael, Nov 2026): the class-set camera is the default,
     // with the one-student-at-a-time panel as the secondary option.
-    [writingUpload, setWritingUpload] = useState<"class" | "single">("class");
+    [writingUpload, setWritingUpload] = useState<"class" | "single">("class"),
+    // "+ Add student work" (page header, every test type) opens the class-set
+    // camera in one tap. The intent is passed to ClassScanPanel as a counter,
+    // not through the URL: every tap bumps `cameraRequest`, the panel records
+    // the value it last acted on in `cameraHandled`, and acts whenever the two
+    // differ. Held here (the parent) so the handled value survives the panel
+    // unmounting when the tab changes -- returning to the tab does not reopen
+    // the camera for a tap already handled, and a reload (counter back to 0)
+    // never reopens it (review of #222, blockers 1 and 2).
+    [cameraRequest, setCameraRequest] = useState(0),
+    [cameraHandled, setCameraHandled] = useState(0);
   const autoRead = useRef<string | null>(null);
   useEffect(() => {
     setSelected(params.get("id"));
@@ -755,14 +765,15 @@ export function AssessmentView() {
                 // test there were two camera buttons). The Student-work tab
                 // holds the class-set panel for every subject (writing's
                 // ClassScanPanel here, math/reading's inside StudentResponseReview);
-                // ?camera=1 is read once by that panel, which opens the same
-                // camera as its "Scan student work" and strips the flag so a
-                // reload or Back doesn't reopen it.
+                // bump cameraRequest so that panel opens its camera -- the same
+                // one its "Scan student work" opens. Every tap is a new request,
+                // so this works again on ?tab=responses, after a reload, and on
+                // the second and later taps (review of #222, blocker 1).
                 if (isWritingAssessment(a)) setWritingUpload("class");
                 const u = new URL(window.location.href);
                 u.searchParams.set("tab", "responses");
-                u.searchParams.set("camera", "1");
-                go(u.pathname + "?" + u.searchParams.toString());
+                go(u.pathname + u.search + u.hash);
+                setCameraRequest((n) => n + 1);
               }}
               disabled={!preparationGaps(a).ready}
             >
@@ -1054,6 +1065,9 @@ export function AssessmentView() {
                   <ClassScanPanel
                     assessment={a}
                     onUseSingle={() => setWritingUpload("single")}
+                    cameraRequest={cameraRequest}
+                    cameraHandled={cameraHandled}
+                    onCameraHandled={setCameraHandled}
                   />
                 ) : (
                   <WritingReview
@@ -1747,6 +1761,9 @@ export function AssessmentView() {
                 assessment={a}
                 onEdit={setResponseEdit}
                 onSave={saveAssessment}
+                cameraRequest={cameraRequest}
+                cameraHandled={cameraHandled}
+                onCameraHandled={setCameraHandled}
               />
             </TabsContent>
             <TabsContent value="analysis">

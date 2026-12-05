@@ -7,7 +7,8 @@
 //   - the page-header "+ Add student work" opens the class-set camera in one
 //     tap (the shutter appears) -- not a scroll-only tap that does nothing;
 //   - closing the camera leaves you on the Student-work tab (the panel is there);
-//   - reloading does NOT reopen the camera (the flag was read once and stripped);
+//   - reloading does NOT reopen the camera (the request is a counter in state,
+//     not a URL flag, so a reload starts it back at 0);
 //   - a writing test's panel shows ONE primary camera action, with "One student
 //     at a time" under More options;
 //   - a writing test's header shows the rubric summary (Rubric traits / Students
@@ -111,7 +112,7 @@ for (const [W, H] of [[412, 915], [1366, 768]]) {
     await tapAddStudentWork(page);
     check(await cameraOpen(page).isVisible(), `${tag} writing: "+ Add student work" opens the camera in one tap`);
     check(!new URL(page.url()).searchParams.get("camera") && new URL(page.url()).searchParams.get("tab") === "responses",
-      `${tag} writing: on the Student-work tab, camera flag stripped (${page.url()})`);
+      `${tag} writing: on the Student-work tab, no camera flag in the URL (${page.url()})`);
 
     await page.getByRole("button", { name: "Close camera" }).click();
     await cameraOpen(page).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
@@ -139,7 +140,7 @@ for (const [W, H] of [[412, 915], [1366, 768]]) {
     await tapAddStudentWork(page);
     check(await cameraOpen(page).isVisible(), `${tag} math: "+ Add student work" opens the camera in one tap`);
     check(!new URL(page.url()).searchParams.get("camera") && new URL(page.url()).searchParams.get("tab") === "responses",
-      `${tag} math: on the Student-work tab, camera flag stripped (${page.url()})`);
+      `${tag} math: on the Student-work tab, no camera flag in the URL (${page.url()})`);
     await page.reload({ waitUntil: "networkidle", timeout: 30000 });
     await sleep(600);
     check(!(await shutter(page).count()), `${tag} math: reload does not reopen the camera`);

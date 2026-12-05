@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ScanLine,
@@ -268,12 +267,27 @@ function NameCrop({
 export function ClassScanPanel({
   assessment: a,
   onUseSingle,
+  cameraRequest = 0,
+  cameraHandled = 0,
+  onCameraHandled,
 }: {
   assessment: Assessment;
   /** A writing test only: switch to the one-student-at-a-time panel, kept as
    * the secondary option. Given, this panel is the writing class set; absent,
    * it is the math/reading class set (unchanged). */
   onUseSingle?: () => void;
+  /** The page header's "+ Add student work" opens the class-set camera in one
+   * tap. Rather than a URL flag (which a reload or Back re-fired, and which a
+   * per-mount latch left stranded), the parent holds a monotonic counter and
+   * bumps it on every tap; `cameraHandled` is the value this panel last acted
+   * on, held by the PARENT so it survives this panel unmounting when the tab
+   * changes. When `cameraRequest !== cameraHandled`, there is a tap to act on;
+   * the panel acknowledges it through `onCameraHandled` once the scan session
+   * has loaded, and opens the camera only if the test is ready and no matching
+   * screen is already up. */
+  cameraRequest?: number;
+  cameraHandled?: number;
+  onCameraHandled?: (n: number) => void;
 }) {
   const { w, classroom, students, save, saveWriting, latestSaved, reload, busy, aiReady } = useTeacher();
   // An ELA writing test scores each student's essay against a rubric, not an
@@ -348,34 +362,6 @@ export function ClassScanPanel({
   const stack = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const prep = preparationGaps(a);
-
-  // "+ Add student work" (the page header, every test type) brings the teacher
-  // here with ?camera=1 so the class-set camera opens in one tap -- the same
-  // camera "Scan student work" opens -- instead of the old scroll-only button
-  // that did nothing on a phone (Michael, 2 Dec 2026, Android). Read it once:
-  // open the camera only when the test is ready and no scan is already in
-  // progress (a matching screen already open is landed on, not reopened), then
-  // strip the flag from the URL so a reload or Back never reopens it.
-  const params = useSearchParams();
-  const cameraParamSeen = useRef(false);
-  useEffect(() => {
-    if (cameraParamSeen.current || params.get("camera") !== "1") return;
-    cameraParamSeen.current = true;
-    const open = prep.ready && !groups;
-    try {
-      const u = new URL(window.location.href);
-      u.searchParams.delete("camera");
-      window.history.replaceState(null, "", u.pathname + u.search + u.hash);
-    } catch {
-      // No URL/history (SSR, locked-down browser): the panel's own "Scan
-      // student work" button is still the way in.
-    }
-    // Open on the next frame rather than synchronously in the effect (a direct
-    // setState here cascades a render).
-    if (!open) return;
-    const raf = requestAnimationFrame(() => setCameraOpen(true));
-    return () => cancelAnimationFrame(raf);
-  }, [params, prep.ready, groups]);
 
   // Grading that was already under way when the teacher left. Picked up from
   // where it stopped: batches already graded are not sent again, and a batch
@@ -477,6 +463,32 @@ export function ClassScanPanel({
     // device's copy must not replace them mid-way.
     paused: adding || scanning || saving || cameraOpen || pendingUploads > 0,
   });
+  // The scan session has reported back (or there is no account storage to wait
+  // on): only then is `groups` trustworthy as "is a matching screen already
+  // up?". Gating the camera on this is the real fix for the old inert
+  // `!groups` guard, which always read null because the first pull had not
+  // resolved yet and opened the shutter over a saved matching screen.
+  const sessionReady = sync.loaded || !sync.synced;
+  // Open the class-set camera when the page header's "+ Add student work" asks
+  // for it (a new cameraRequest the parent has not yet seen acted on). Wait for
+  // the session before deciding -- if it has not loaded, nothing happens here;
+  // when `sessionReady` flips the component re-renders and this runs again, so
+  // the request is never dropped and the camera never opens blind over an
+  // unloaded matching screen. The open is a plain setState during render (the
+  // "adjust state when a prop changes" pattern): no effect to cancel, no frame
+  // to schedule. It is a no-op once cameraOpen is already true, so it does not
+  // loop before the parent acknowledges below.
+  const cameraPending = cameraRequest !== cameraHandled && sessionReady;
+  if (cameraPending && prep.ready && !groups && !cameraOpen) setCameraOpen(true);
+  // Acknowledge the request THROUGH THE PARENT (not a local ref) so the ack
+  // survives this panel unmounting on a tab change -- returning to the tab then
+  // does not reopen the camera for a tap already handled. Done after commit so
+  // it is one parent update per request, whether or not the camera opened
+  // (a request declined because the test isn't ready or a matching screen is up
+  // is still consumed, not left to fire later).
+  useEffect(() => {
+    if (cameraPending) onCameraHandled?.(cameraRequest);
+  }, [cameraPending, cameraRequest, onCameraHandled]);
   const gradingElsewhere =
     !!remoteGrading &&
     remoteGrading.device !== device &&
@@ -2496,7 +2508,10 @@ export function ClassScanPanel({
                   student at a time stays here, under More options, as the
                   backup -- before any page is scanned, same as before. */}
               {writing && onUseSingle && !captured.length && (
-                <Action variant="secondary small" disabled={busyScanning || busy} onClick={onUseSingle}>
+                // Full height, not "small": this is the only route into the
+                // one-student writing flow, so it stays a comfortable tap
+                // target (review of #222 -- "small" had dropped it to 37px).
+                <Action variant="secondary" className="use-single" disabled={busyScanning || busy} onClick={onUseSingle}>
                   <Upload size={15} />
                   One student at a time
                 </Action>

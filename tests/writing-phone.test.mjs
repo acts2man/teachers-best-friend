@@ -1,29 +1,19 @@
-// Writing test on a phone (Michael, 4 Nov 2026 and 2 Dec 2026, Android/Brave).
-// Proven when:
-//   - "Add student work" opens the class-set camera in one tap (?camera=1 on
-//     the Student-work tab): on 4 Nov it only switched the tab 796 px down a
-//     915 px screen so nothing changed in sight, and on 2 Dec that tap "scrolls
-//     the page down to the bottom one" instead of opening a camera;
-//   - the per-student upload offers the app's own camera ("Take a photo",
-//     ScanCamera, with its framing guide and blur check), and the file
-//     picker names its types instead of "image/*", which lets Android jump
-//     straight to the phone's camera.
-// scripts/browser-check/add-student-work.mjs reproduces the one-tap camera at
-// 412x915 and 1366x768.
+// Writing test on a phone (Michael, 4 Nov 2026 and 2 Dec 2026, Android/Brave):
+// the per-student upload offers the app's own camera ("Take a photo",
+// ScanCamera, with its framing guide and blur check), and the file picker
+// names its types instead of "image/*", which lets Android jump straight to
+// the phone's camera.
+//
+// The page-header "+ Add student work" one-tap camera (Michael's 2 Dec report)
+// is proven against the running app in scripts/browser-check/add-student-work.mjs
+// and scripts/browser-check/add-student-work-camera.mjs (which cover 412x915),
+// not by matching source here.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const src = readFileSync("components/teacher-assessments.tsx", "utf8");
 const writing = src.slice(src.indexOf("function WritingReview("), src.indexOf("function WritingClassPanel("));
-
-test("Add student work opens the class-set camera in one tap", () => {
-  const add = src.slice(src.lastIndexOf("<Action", src.indexOf("Add student work")), src.indexOf("Add student work"));
-  assert.match(add, /u\.searchParams\.set\("tab", "responses"\)/);
-  assert.match(add, /u\.searchParams\.set\("camera", "1"\)/);
-  // The old scroll-only tap, which "did nothing" on a phone, is gone.
-  assert.doesNotMatch(add, /scrollIntoView/);
-});
 
 test("a student's writing can be photographed with the app camera", () => {
   assert.match(writing, /onClick=\{\(\) => chooseWriting\("camera"\)\}/);
