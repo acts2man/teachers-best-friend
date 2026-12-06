@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
   ScanLine,
@@ -264,47 +264,29 @@ function NameCrop({
  * drew is a fact and a boundary read off a name line is a guess, so the
  * student-by-student flow is the one offered first.
  */
-// Plain-English lines the class-set panel shows when a "+ Add student work" tap
-// cannot open the camera. Written for a non-technical grade-4 teacher: no error
-// codes, next step first (review of #222, blocker 2).
-const ADD_WORK_MATCHING_UP =
-  "You've already matched this class's pages to names below. Save them, or tap Start over, before adding more student work.";
-const ADD_WORK_UNREACHABLE =
-  "We couldn't reach your saved work just now. Check your internet connection, then tap “+ Add student work” again.";
-const ADD_WORK_NOT_READY = "Finish setting up this test before adding student work.";
-// How long to wait for the saved work to load before telling the teacher it
-// could not be reached, rather than leaving the button silent forever.
-const ADD_WORK_WAIT_MS = 8000;
-
 export function ClassScanPanel({
   assessment: a,
   onUseSingle,
-  cameraRequest = { id: "", n: 0 },
-  cameraHandled = 0,
-  onCameraHandled,
+  onCameraControl,
 }: {
   assessment: Assessment;
   /** A writing test only: switch to the one-student-at-a-time panel, kept as
    * the secondary option. Given, this panel is the writing class set; absent,
    * it is the math/reading class set (unchanged). */
   onUseSingle?: () => void;
-  /** The page header's "+ Add student work" opens the class-set camera in one
-   * tap. Rather than a URL flag (which a reload or Back re-fired, and which a
-   * per-mount latch left stranded), the parent holds a request `{ id, n }`: `n`
-   * is bumped on every tap and `id` is the test it was for. This panel honours
-   * the request ONLY when `cameraRequest.id` is its own test's id -- so a tap on
-   * test A, left unacked because its session was still loading, is not inherited
-   * by test B's panel when the teacher moves on (blocker 1). `cameraHandled` is
-   * the `n` this panel last acted on, held by the PARENT so it survives this
-   * panel unmounting when the tab changes. When the id matches and
-   * `cameraRequest.n !== cameraHandled`, there is a tap to act on; the panel
-   * acknowledges it through `onCameraHandled(n)` once the session has resolved
-   * (loaded, errored, or a timeout), opening the camera only if the test is
-   * ready and no matching screen is already up, and otherwise saying why in
-   * plain words (blocker 2). */
-  cameraRequest?: { id: string; n: number };
-  cameraHandled?: number;
-  onCameraHandled?: (n: number) => void;
+  /** The page header's "+ Add student work" opens this panel's camera in one
+   * tap WHEN the panel is mounted and ready -- and nothing is ever remembered.
+   * The panel hands the parent an opener plus a live readiness `state`; the
+   * parent calls the opener only while `state === "ready"`, and otherwise just
+   * navigates here. There is no stored request, counter or ack: a tap that
+   * cannot be honoured at the instant it happens is dropped in favour of
+   * navigating, never queued, deferred or replayed. Three review rounds of
+   * camera bugs all traced to replaying a stored tap; this removes the store.
+   * The panel re-reports whenever readiness changes, and reports `null` on
+   * unmount so a stale opener is never called. */
+  onCameraControl?: (
+    control: { state: "ready" | "blocked" | "unready" | "loading"; open: () => void } | null,
+  ) => void;
 }) {
   const { w, classroom, students, save, saveWriting, latestSaved, reload, busy, aiReady } = useTeacher();
   // An ELA writing test scores each student's essay against a rubric, not an
@@ -339,11 +321,6 @@ export function ClassScanPanel({
   // reload brings it back here (#188 review) and grading still waits on it.
   const [failedPages, setFailedPages] = useState<FailedPage[]>([]);
   const [status, setStatus] = useState("");
-  // A plain-English line shown when a "+ Add student work" tap could not open
-  // the camera (a matching screen is already up, the test isn't set up, or the
-  // saved work could not be reached) -- so the button is never a silent no-op
-  // (review of #222, blocker 2).
-  const [addWorkNote, setAddWorkNote] = useState("");
   // piles[i] is student i's pages, in the order they were scanned. There is
   // always an open pile at the end for the student being scanned right now.
   // The saved draft, derived from storage rather than copied into state, plus
@@ -485,67 +462,39 @@ export function ClassScanPanel({
     // device's copy must not replace them mid-way.
     paused: adding || scanning || saving || cameraOpen || pendingUploads > 0,
   });
-  // The scan session has reported back (or there is no account storage to wait
-  // on): only then is `groups` trustworthy as "is a matching screen already
-  // up?". Gating the camera on this is the real fix for the old inert
-  // `!groups` guard, which always read null because the first pull had not
-  // resolved yet and opened the shutter over a saved matching screen.
+  // ---- The page header's "+ Add student work" -----------------------------
+  // No stored request, counter or ack. This panel hands the parent an opener
+  // and a live readiness `state`; the header either opens the camera now (when
+  // ready) or just navigates here. A tap that cannot be honoured the instant it
+  // happens is dropped in favour of navigating -- never queued, deferred or
+  // replayed. (Replaying a stored tap caused three rounds of camera bugs: a
+  // stranded tap inherited by the wrong test, a tap honoured after the teacher
+  // closed the camera, a note that never cleared. Removing the store removes
+  // the whole family.)
+  //
+  // `groups` is trustworthy as "is a matching screen already up?" only once the
+  // scan session has reported back; until then readiness is "loading" and the
+  // header navigates rather than open the shutter over an unresolved matching
+  // screen.
   const sessionReady = sync.loaded || !sync.synced;
-  // Respond to the page header's "+ Add student work" tap. The request is acted
-  // on ONLY when it was stamped for THIS test (`cameraRequest.id === a.id`), so
-  // a tap on another test, left unacked because its session was still loading,
-  // is never inherited here (blocker 1). Once it is this test's request, decide
-  // what the tap can do right now:
-  //   - a matching screen is already up      -> do not cover it; say why
-  //   - the session loaded and the test is ready -> open the camera
-  //   - the test is not set up yet           -> say so (the button is normally
-  //                                             disabled, so this is defensive)
-  //   - the saved work could not be reached  -> say so (blocker 2a/2b)
-  //   - still loading                        -> wait (a timeout backstops a hang)
-  // The message and the open are set during render (the sanctioned "adjust
-  // state when a prop changes" pattern): no effect to lint, nothing to cancel,
-  // and the open is a no-op once the camera is already up so it cannot loop.
-  const requestForThis = cameraRequest.id === a.id && cameraRequest.n !== cameraHandled;
   const matchingUp = !!(groups && groups.length);
-  let cameraAction: "open" | "matching" | "notready" | "error" | null = null;
-  if (requestForThis) {
-    if (matchingUp) cameraAction = "matching";
-    else if (sessionReady) cameraAction = prep.ready ? "open" : "notready";
-    else if (sync.error) cameraAction = "error";
-  }
-  if (cameraAction === "open" && !cameraOpen) setCameraOpen(true);
-  const wantNote =
-    cameraAction === "matching"
-      ? ADD_WORK_MATCHING_UP
-      : cameraAction === "error"
-        ? ADD_WORK_UNREACHABLE
-        : cameraAction === "notready"
-          ? ADD_WORK_NOT_READY
-          : cameraAction === "open"
-            ? ""
-            : null; // null: no decision yet, leave whatever is shown
-  if (wantNote !== null && addWorkNote !== wantNote) setAddWorkNote(wantNote);
-  // Acknowledge the request THROUGH THE PARENT (not a local ref) so the ack
-  // survives this panel unmounting on a tab change. Done once the request is
-  // DECIDED (opened, or declined with a reason) -- never while still waiting on
-  // the session, so a slow load is not dropped.
-  const requestDecided = requestForThis && cameraAction !== null;
+  const cameraControlState: "ready" | "blocked" | "unready" | "loading" = !prep.ready
+    ? "unready"
+    : !sessionReady
+      ? "loading"
+      : matchingUp
+        ? "blocked"
+        : "ready";
+  // A direct imperative open, stable across renders: the header calls it only
+  // while the state it was last handed is "ready", so it never opens blind.
+  const openCameraNow = useCallback(() => setCameraOpen(true), []);
+  // Report readiness up whenever it changes, and clear it on unmount so a stale
+  // opener is never called. This is a prop callback inside an effect (allowed
+  // in this error-level file), not setState in this component.
   useEffect(() => {
-    if (requestDecided) onCameraHandled?.(cameraRequest.n);
-  }, [requestDecided, cameraRequest.n, onCameraHandled]);
-  // Backstop for a session that never answers (the GET hangs): after a short
-  // wait, tell the teacher the saved work could not be reached and consume the
-  // request, so the button is never a silent dead end (blocker 2). setState
-  // here runs in a deferred timeout, not the effect body, so it opens no loop.
-  const waitingOnSession = requestForThis && cameraAction === null;
-  useEffect(() => {
-    if (!waitingOnSession) return;
-    const t = setTimeout(() => {
-      setAddWorkNote(ADD_WORK_UNREACHABLE);
-      onCameraHandled?.(cameraRequest.n);
-    }, ADD_WORK_WAIT_MS);
-    return () => clearTimeout(t);
-  }, [waitingOnSession, cameraRequest.n, onCameraHandled]);
+    onCameraControl?.({ state: cameraControlState, open: openCameraNow });
+    return () => onCameraControl?.(null);
+  }, [cameraControlState, openCameraNow, onCameraControl]);
   const gradingElsewhere =
     !!remoteGrading &&
     remoteGrading.device !== device &&
@@ -2362,10 +2311,7 @@ export function ClassScanPanel({
                 className="guided-primary"
                 variant={captured.length ? "secondary" : ""}
                 disabled={busyScanning || busy}
-                onClick={() => {
-                  setAddWorkNote("");
-                  setCameraOpen(true);
-                }}
+                onClick={() => setCameraOpen(true)}
               >
                 {adding ? <LoaderCircle className="spin" size={20} /> : <Camera size={20} />}
                 {captured.length ? "Scan more student work" : "Scan student work"}
@@ -2578,12 +2524,6 @@ export function ClassScanPanel({
               )}
             </div>
           </details>
-        </div>
-      )}
-      {addWorkNote && (
-        <div className="review-notice add-work-note" data-tone="warn" role="status">
-          <AlertCircle size={18} />
-          <p>{addWorkNote}</p>
         </div>
       )}
       {!online && (

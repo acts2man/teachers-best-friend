@@ -13,15 +13,15 @@
 // was in fact inert -- exactly how that blocker reached review.)
 //
 // What stays here are three cheap source facts a browser need not re-prove:
-//   1. the header passes the camera intent as a request prop (stamped with the
-//      test's id), not a URL flag -- so nothing in the URL can re-fire it and a
-//      stranded request cannot be inherited by another test;
+//   1. the header opens the camera through a live opener the panel hands up,
+//      with nothing stored -- no request object, counter, ack, or URL flag to
+//      strand on the wrong test, replay after a close, or re-fire on reload;
 //   2. the writing panel keeps "One student at a time" under More options, so
 //      there is one primary camera action;
 //   3. a writing test's header shows the rubric/essay summary, not the math
 //      wording (answer key, questions to review, standards alignment).
 // All three were introduced by this PR, so all three fail on origin/main. The
-// request-prop shape (1) was revised in the #222 review to carry the test id.
+// camera mechanism (1) was rebuilt in the #222 third review to store nothing.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -57,20 +57,26 @@ test("3. a writing test's header shows the rubric summary, not the math wording"
   assert.match(assess, /isWritingAssessment\(a\) \? \(\s*<>\s*<div>\s*<span>Rubric traits<\/span>/);
 });
 
-test("1. the header passes the camera intent as a test-stamped request prop, not a URL flag", () => {
-  // The intent reaches the panel as a prop, so there is nothing in the URL to
-  // strip and nothing a reload or Back can re-fire. The request carries the id
-  // of the test it was for, so the panel honours it only on its own test -- a
-  // request left unacked when the teacher leaves is not inherited elsewhere
-  // (blocker 1). The open itself (every tap, on ?tab=responses, after a reload,
-  // never over a matching screen, never on the wrong test, never silent on an
-  // error) is exercised against the running app in the browser check.
+test("1. the header opens the camera through a live opener, with nothing stored to strand or replay", () => {
+  // "Act now, or just navigate -- never remember" (review of #222, third
+  // review). The panel hands the parent an opener plus a live readiness state;
+  // the header calls the opener only when ready, and otherwise navigates. There
+  // is no stored request, counter, ack, or URL flag -- so nothing can be
+  // stranded on the wrong test, replayed after the teacher closes the camera, or
+  // re-fired by a reload or Back. The open behaviour itself is exercised against
+  // the running app in the browser check (which asserts POSITION, not existence).
   const assess = read("components/teacher-assessments.tsx");
   const scan = read("components/teacher-class-scan.tsx");
-  // The tap bumps the counter AND stamps this test's id.
-  assert.match(assess, /setCameraRequest\(\(r\) => \(\{ id: a\.id, n: r\.n \+ 1 \}\)\)/);
-  assert.match(assess, /cameraRequest=\{cameraRequest\}/);
-  assert.match(assess, /onCameraHandled=\{setCameraHandled\}/);
-  // The panel acts only when the request is for THIS test and is a new one.
-  assert.match(scan, /cameraRequest\.id === a\.id && cameraRequest\.n !== cameraHandled/);
+  // The panel reports an opener + readiness up, and clears it on unmount.
+  assert.match(scan, /onCameraControl\?\.\(\{ state: cameraControlState, open: openCameraNow \}\)/);
+  assert.match(scan, /return \(\) => onCameraControl\?\.\(null\)/);
+  // The header calls that opener when ready, and navigates otherwise.
+  assert.match(assess, /cameraControl\?\.state === "ready"/);
+  assert.match(assess, /cameraControl\.open\(\)/);
+  assert.match(assess, /onCameraControl=\{setCameraControl\}/);
+  // The whole stored-request mechanism and the camera URL flag are gone.
+  assert.doesNotMatch(assess, /cameraRequest|cameraHandled|setCameraRequest/);
+  assert.doesNotMatch(scan, /cameraRequest|cameraHandled/);
+  assert.doesNotMatch(assess, /camera=1|searchParams\.set\("camera"/);
+  assert.doesNotMatch(scan, /camera=1/);
 });

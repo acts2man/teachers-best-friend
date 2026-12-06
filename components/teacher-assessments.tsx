@@ -213,22 +213,20 @@ export function AssessmentView() {
     [confirmingReread, setConfirmingReread] = useState(false),
     // Writing uploads (Michael, Nov 2026): the class-set camera is the default,
     // with the one-student-at-a-time panel as the secondary option.
-    [writingUpload, setWritingUpload] = useState<"class" | "single">("class"),
-    // "+ Add student work" (page header, every test type) opens the class-set
-    // camera in one tap. The intent is passed to ClassScanPanel as a request,
-    // not through the URL: every tap bumps `cameraRequest.n` AND stamps it with
-    // the assessment it was for. A panel acts only when the stamped id is its
-    // own test's, so a request left unacked (its session still loading) when the
-    // teacher leaves is NEVER inherited by the next test's panel -- the bug where
-    // tapping on test A, leaving, then opening test B opened B's camera unasked,
-    // which is how pages get photographed into the wrong test. `cameraHandled` is
-    // the request number the panel last acted on, held here (the parent) so it
-    // survives the panel unmounting on a tab change; a reload resets both to 0.
-    // The request is also discarded when the open test changes (effect below),
-    // so a stranded request cannot fire late on return to its own test either
-    // (review of #222, blocker 1).
-    [cameraRequest, setCameraRequest] = useState<{ id: string; n: number }>({ id: "", n: 0 }),
-    [cameraHandled, setCameraHandled] = useState(0);
+    [writingUpload, setWritingUpload] = useState<"class" | "single">("class");
+  // "+ Add student work" (page header, every test type) opens the class-set
+  // camera in ONE tap when the scan panel is mounted and ready -- and never
+  // remembers a tap it cannot honour. The panel reports an opener plus a live
+  // readiness `state` up through `onCameraControl`; the header calls the opener
+  // directly when `state === "ready"`, and otherwise just navigates to the
+  // student-work tab and brings the camera into view. There is no stored
+  // request, counter or ack to strand, replay, or inherit by the wrong test:
+  // a tap that cannot open the camera the instant it happens is dropped in
+  // favour of navigating. (This replaces the `{ id, n }` request mechanism,
+  // whose replay caused three rounds of camera bugs -- review of #222.)
+  const [cameraControl, setCameraControl] = useState<
+    { state: "ready" | "blocked" | "unready" | "loading"; open: () => void } | null
+  >(null);
   const autoRead = useRef<string | null>(null);
   useEffect(() => {
     setSelected(params.get("id"));
@@ -247,14 +245,6 @@ export function AssessmentView() {
       );
     } catch {}
   }, [openedId, openedHere, classroom.id]);
-  // Discard a pending "+ Add student work" request the moment the open test
-  // changes (or the id clears), so a request whose session never resolved is
-  // thrown away rather than inherited by the next test's scan panel -- or fired
-  // late if the teacher returns to its own test (review of #222, blocker 1).
-  // Keeps `n` monotonic so a fresh tap never collides with `cameraHandled`.
-  useEffect(() => {
-    setCameraRequest((r) => (r.id && r.id !== openedId ? { id: "", n: r.n } : r));
-  }, [openedId]);
   // Picked from the Assessment library: "skip straight to upload student
   // work" (Ricky, 27 Oct 2026), so the class-set upload is brought into view
   // -- on a phone it sits below the test's summary.
@@ -772,30 +762,58 @@ export function AssessmentView() {
             </Action>
             <Action
               onClick={() => {
-                // Open the class-set camera in one tap, on every test type
-                // (Michael, 2 Dec 2026, Android: the old button only switched
-                // tab and scrolled, which looked like nothing, and on a writing
-                // test there were two camera buttons). The Student-work tab
-                // holds the class-set panel for every subject (writing's
-                // ClassScanPanel here, math/reading's inside StudentResponseReview);
-                // bump cameraRequest so that panel opens its camera -- the same
-                // one its "Scan student work" opens. Every tap is a new request,
-                // so this works again on ?tab=responses, after a reload, and on
-                // the second and later taps (review of #222, blocker 1).
+                // Act now, or just navigate -- never remember (review of #222).
+                // The Student-work tab holds the class-set panel for every
+                // subject (writing's ClassScanPanel here, math/reading's inside
+                // StudentResponseReview). When that panel is already mounted and
+                // reports itself ready, open its camera THIS instant through the
+                // opener it handed up -- the same shutter its own "Scan student
+                // work" opens, in one tap. Otherwise just switch to the tab and
+                // bring the camera button into view; the teacher taps it there.
+                // Nothing is stored, so a tap that can't open the camera right
+                // now is dropped in favour of navigating -- never queued or
+                // replayed onto a later screen or the wrong test.
                 if (isWritingAssessment(a)) setWritingUpload("class");
+                if (cameraControl?.state === "ready") {
+                  cameraControl.open();
+                  return;
+                }
                 const u = new URL(window.location.href);
                 u.searchParams.set("tab", "responses");
                 go(u.pathname + u.search + u.hash);
-                // Stamp the request with THIS test's id so only its own panel
-                // honours it -- never whatever panel mounts next if the teacher
-                // leaves before the session loads (blocker 1).
-                setCameraRequest((r) => ({ id: a.id, n: r.n + 1 }));
+                // Bring the in-panel camera button into view (it mounts a frame
+                // later when switching tabs, so retry briefly), falling back to
+                // the tab strip. Restores the pre-#222 scroll for the navigate
+                // path.
+                let tries = 0;
+                const id = window.setInterval(() => {
+                  const cam = document.querySelector(".class-scan-panel .guided-primary");
+                  if (cam) {
+                    cam.scrollIntoView({ behavior: "smooth", block: "center" });
+                    window.clearInterval(id);
+                    return;
+                  }
+                  if (++tries > 40) {
+                    document.querySelector(".assessment-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    window.clearInterval(id);
+                  }
+                }, 50);
               }}
-              disabled={!preparationGaps(a).ready}
+              // Disabled when the test isn't set up, or when a saved matching
+              // screen is already up for this class (the panel reports
+              // "blocked"): covering it with the camera would lose the teacher's
+              // place. The reason shows in place, below, so the button is never
+              // a silent dead end on a phone (review of #222).
+              disabled={!preparationGaps(a).ready || cameraControl?.state === "blocked"}
             >
               <Plus size={16} />
               Add student work
             </Action>
+            {cameraControl?.state === "blocked" && (
+              <p className="cell-meta add-work-reason" role="status">
+                Save or tap “Start over” on the matched pages below before adding more student work.
+              </p>
+            )}
             {usedBy.length > 1 && (
               <Action variant="secondary" onClick={() => setLeaving(true)}>
                 <Users size={16} />
@@ -1081,9 +1099,7 @@ export function AssessmentView() {
                   <ClassScanPanel
                     assessment={a}
                     onUseSingle={() => setWritingUpload("single")}
-                    cameraRequest={cameraRequest}
-                    cameraHandled={cameraHandled}
-                    onCameraHandled={setCameraHandled}
+                    onCameraControl={setCameraControl}
                   />
                 ) : (
                   <WritingReview
@@ -1777,9 +1793,7 @@ export function AssessmentView() {
                 assessment={a}
                 onEdit={setResponseEdit}
                 onSave={saveAssessment}
-                cameraRequest={cameraRequest}
-                cameraHandled={cameraHandled}
-                onCameraHandled={setCameraHandled}
+                onCameraControl={setCameraControl}
               />
             </TabsContent>
             <TabsContent value="analysis">

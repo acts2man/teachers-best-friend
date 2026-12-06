@@ -172,18 +172,41 @@ export function useScanSession({
 
   const pull = useCallback(async () => {
     if (saving.current) return;
+    // Settle the loaded flag and flag the error on EVERY way the account can
+    // fail to answer -- the fetch throwing (offline), a non-ok status
+    // (500/401/...), or a body that is not the JSON we expect (a proxy error
+    // page, a truncated reply). Before, a thrown fetch or a malformed body set
+    // neither flag, so the panel sat in "loading" forever and a "+ Add student
+    // work" tap could never resolve. Now the load state is always settled so
+    // the header falls back to navigating, and `error` is set so a caller can
+    // tell a genuine failure from an empty account. `loaded.current` is left
+    // false on failure, so the first SUCCESSFUL pull still runs its
+    // offline-upload path. The next poll retries and clears the error on
+    // success (review of #222).
+    let r: Response;
     try {
-      const r = await fetch(url, { cache: "no-store" });
-      if (r.status === 503) return setAvailable(false);
-      if (!r.ok) {
-        // A real error (500, 401, ...). Don't leave the request undecided: say
-        // so, so a tap waiting on the session is answered rather than hanging
-        // silently. The next poll retries and clears this on success.
-        setErrorState(true);
-        return;
-      }
+      r = await fetch(url, { cache: "no-store" });
+    } catch {
+      setLoadedState(true);
+      setErrorState(true);
+      return;
+    }
+    if (r.status === 503) return setAvailable(false);
+    if (!r.ok) {
+      setLoadedState(true);
+      setErrorState(true);
+      return;
+    }
+    let remote: Remote;
+    try {
+      remote = (await r.json()) as Remote;
+    } catch {
+      setLoadedState(true);
+      setErrorState(true);
+      return;
+    }
+    try {
       setErrorState(false);
-      const remote = (await r.json()) as Remote;
       const first = !loaded.current;
       loaded.current = true;
       if (first) setLoadedState(true);

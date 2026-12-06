@@ -498,53 +498,56 @@ unassigned is always allowed.
   the count (`writingReplaceWarning`, through `ConfirmRescan`) -- before anything is uploaded
   or scored. `replaceWritingResponses` keeps verified trait scores unless told
   `replaceConfirmed`. Guarded by `tests/invariants/writing-replace-keeps-confirmed.test.mjs`.
-- **"Add student work" opens the camera in one tap** (Michael, 2 Dec 2026, Android/Brave: on a
-  writing test he saw "2 camera options", and the top one "scrolls the page down to the bottom
-  one" instead of doing anything). The page-header **"+ Add student work"** button
-  (`components/teacher-assessments.tsx`, the `PageTitle` action) now opens the **class-set camera**
-  directly — the same camera `ClassScanPanel`'s "Scan student work" opens (`setCameraOpen(true)`) —
-  on **every** test type, in place of the old tap that only switched tab and scrolled. The page
-  **stays on `/assessments`** for every subject (it never routes to `/scan`): the button switches
-  to the Student-work tab (`?tab=responses`, and for writing `setWritingUpload("class")` so the
-  class-set panel is shown, not the one-student one). Writing's `ClassScanPanel` is rendered on that
-  tab directly; math/reading's lives inside `StudentResponseReview` on that same tab. The open is
-  **passed as a prop, not a URL flag** (review of #222): `teacher-assessments.tsx` holds a request
-  `cameraRequest = { id, n }` — `n` bumped on every tap, `id` stamped with the test the tap was for —
-  with the last-acted `n` in `cameraHandled`, held by the parent (so it survives the panel unmounting
-  on a tab change). `ClassScanPanel` honours the request **only when `cameraRequest.id === a.id`** and
-  `cameraRequest.n !== cameraHandled`, acknowledging it through `onCameraHandled`. The test-id stamp,
-  plus a reset of the request when the open test changes, means a request left unacked (its session
-  still loading) when the teacher moves on is **discarded, not inherited** by the next test's panel —
-  the blocker where tapping on test A, leaving, then opening test B opened B's camera unasked, which
-  is how pages were photographed into the wrong test (#222 review, blocker 1). Once the request is for
-  this test, the panel decides what the tap can do:
-  - **session loaded and the test ready, no matching screen up** → open the camera (the session's
-    `loaded` from `useScanSession` makes `!groups` trustworthy, the real fix for the old inert
-    `!groups` guard that read `null` before the first pull resolved and opened over a saved matching
-    screen; without account storage, `!synced`, it proceeds at once);
-  - **a matching screen is already up** → do not cover it; show a plain line saying to save or Start
-    over first;
-  - **the saved work could not be reached** (`/api/scans/session` returned 500/401 — `useScanSession`
-    exposes an `error` — or the GET hangs past an ~8 s backstop) → show a plain line to check the
-    connection and tap again, rather than a silent dead button (#222 review, blocker 2);
-  - **still loading** → wait; when the session resolves (or the backstop fires) the panel re-renders
-    and decides, so a tap is never dropped and never opens blind.
-  Because the request is React state (not the URL), every tap works — on `?tab=responses`, after a
-  reload (which resets the request to `{ "", 0 }`, a fresh start), and on the second and later taps —
-  with no flag to strip. The button stays disabled until the test is ready (`preparationGaps(a).ready`).
-  The writing panel now shows **one** primary camera action; "One student at a time" (`onUseSingle`)
-  moved under the panel's **More options** disclosure (math/reading's secondary page-at-a-time actions
-  were already under More options and are unchanged). A writing test's **header** shows a writing
-  summary — the subtitle "Check the rubric, then add each student's writing." and the cells
-  **Rubric traits**, **Students scored** (with "N confirmed by you") and **Pages added** — in place of
-  the math wording (Standards alignment / Questions to review / Answer key: Confirmed), which a writing
-  test has none of; math/reading headers are unchanged. Guarded by
-  `tests/add-student-work-camera.test.mjs`, `scripts/browser-check/add-student-work.mjs` (one-tap open,
-  close, reload, layout, header), `scripts/browser-check/add-student-work-camera.mjs` (the request
-  mechanism: a second tap, a tap already on `?tab=responses`, a saved matching screen never covered,
-  a request on one test never opening the camera on another, and an errored/hanging session showing a
-  message not a silent no-op) and `scripts/browser-check/writing-one-student.mjs` (the one-student
-  file picker names its types and does not force the phone camera; "Take a photo" opens the app camera).
+- **"Add student work": act now, or just navigate — never remember** (Michael, 2 Dec 2026,
+  Android/Brave: on a writing test he saw "2 camera options", and the top one "scrolls the page down
+  to the bottom one" instead of doing anything). The page-header **"+ Add student work"** button
+  (`components/teacher-assessments.tsx`, the `PageTitle` action) opens the **class-set camera** —
+  the same camera `ClassScanPanel`'s "Scan student work" opens (`setCameraOpen(true)`) — on **every**
+  test type, and the page **stays on `/assessments`** for every subject (it never routes to `/scan`).
+  The design stores **nothing** about a tap. Three earlier rounds all stored the camera intent and
+  replayed it, and each replay was a bug: a stranded request inherited by the wrong test, a request
+  honoured *after* the teacher closed the camera, a note that never cleared (#222, blockers across
+  three reviews). The third review replaced the storage outright:
+  - `ClassScanPanel` hands the parent a **live opener + readiness state** through `onCameraControl`:
+    a `{ state, open }` object re-reported whenever readiness changes, and `null` on unmount (a prop
+    callback in an effect — `teacher-class-scan.tsx`, `openCameraNow`/`cameraControlState`). `state`
+    is `ready` (test set up, session resolved, no matching screen up), `blocked` (a saved matching
+    screen is up), `unready` (`!preparationGaps(a).ready`), or `loading` (the scan session hasn't
+    reported back — `!(sync.loaded || !sync.synced)`, so `groups` isn't yet trustworthy as "is a
+    matching screen up?").
+  - The header reads `cameraControl` (held in `teacher-assessments.tsx` state). On tap: if
+    `state === "ready"` it calls `cameraControl.open()` **directly** — one tap, no state round-trip,
+    no request object, counter or ack. Otherwise it just **navigates**: switch to the Student-work
+    tab (`?tab=responses`, and for writing `setWritingUpload("class")`), then scroll the in-panel
+    camera button (`.class-scan-panel .guided-primary`) into view (falling back to `.assessment-tabs`,
+    `scroll-margin-top: 84px`). The teacher taps the camera button there.
+  - **A tap that cannot be honoured the instant it happens is deliberately dropped in favour of
+    navigating.** It is never queued, deferred, retried, or replayed. If the panel isn't mounted, or
+    the session is still loading, or a matching screen is up, or the test isn't ready, the tap
+    navigates (or, for `blocked`/`unready`, the header button is **disabled** with the reason shown
+    in place below it) — and that is the end of it. Nothing survives to fire later on a different
+    screen or the wrong test. This is the opposite of the old "a tap is never dropped": here an
+    un-actionable tap IS dropped, on purpose, because navigating is always safe and replay never was.
+  - Because nothing is stored and there is no camera URL flag, a reload or Back opens nothing, every
+    tap on `?tab=responses` opens afresh (no latch), and no `camera=` param is ever left to strip.
+  `useScanSession` settles its `loaded` flag and flags `error` on **every** failure to reach the
+  account — a thrown fetch, a non-ok status (500/401), or a malformed body — so the panel never hangs
+  in `loading` and the header always falls back to navigating; the old silent "check your internet"
+  camera note is gone (a genuine sign-out is handled by the workspace fetch redirecting to `/login`).
+  The writing panel shows **one** primary camera action; "One student at a time" (`onUseSingle`) is
+  under the panel's **More options** disclosure (math/reading's secondary page-at-a-time actions were
+  already there). A writing test's **header** shows a writing summary — the subtitle "Check the
+  rubric, then add each student's writing." and the cells **Rubric traits**, **Students scored** (with
+  "N confirmed by you") and **Pages added** — in place of the math wording (Standards alignment /
+  Questions to review / Answer key: Confirmed); math/reading headers are unchanged. Guarded by
+  `tests/add-student-work-camera.test.mjs` (the live-opener shape, nothing stored),
+  `scripts/browser-check/add-student-work.mjs` (one-tap open from a ready panel, close, reload, layout,
+  header), `scripts/browser-check/add-student-work-camera.mjs` (position-asserting, writing AND math:
+  taps #1/#2/#3 each open; a not-ready panel navigates and the camera button lands in the viewport;
+  the camera stays closed after close even once a delayed session resolves; a stranded intent never
+  opens on another test; reload/Back never reopen; a not-ready test's button is disabled and a forced
+  click is inert) and `scripts/browser-check/writing-one-student.mjs` (the one-student file picker
+  names its types and does not force the phone camera; "Take a photo" opens the app camera).
 - **Writing class set** (Michael Zotzman, grade 4 ELA, Android — 5 and 16 Nov 2026; rebuilt
   per the review of PR #218): a writing test's "Add student work" opens the **class-set camera**
   by default, like a math or reading test, with the one-student panel (`WritingReview`) kept as
