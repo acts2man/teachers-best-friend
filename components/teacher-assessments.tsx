@@ -768,11 +768,14 @@ export function AssessmentView() {
                 // StudentResponseReview). When that panel is already mounted and
                 // reports itself ready, open its camera THIS instant through the
                 // opener it handed up -- the same shutter its own "Scan student
-                // work" opens, in one tap. Otherwise just switch to the tab and
-                // bring the camera button into view; the teacher taps it there.
-                // Nothing is stored, so a tap that can't open the camera right
-                // now is dropped in favour of navigating -- never queued or
-                // replayed onto a later screen or the wrong test.
+                // work" opens. Otherwise just switch to the Student-work tab and
+                // bring the panel into view; the teacher taps the camera there,
+                // or -- when a saved matching screen is up ("blocked") -- sees
+                // her own matched pages and decides, with nothing to tap that is
+                // destructive and no advice to follow. Nothing is stored, so a
+                // tap that can't open the camera right now is dropped in favour
+                // of navigating, never queued or replayed onto a later screen or
+                // the wrong test.
                 if (isWritingAssessment(a)) setWritingUpload("class");
                 if (cameraControl?.state === "ready") {
                   cameraControl.open();
@@ -781,10 +784,11 @@ export function AssessmentView() {
                 const u = new URL(window.location.href);
                 u.searchParams.set("tab", "responses");
                 go(u.pathname + u.search + u.hash);
-                // Bring the in-panel camera button into view (it mounts a frame
-                // later when switching tabs, so retry briefly), falling back to
-                // the tab strip. Restores the pre-#222 scroll for the navigate
-                // path.
+                // Bring the panel into view (it mounts a frame later when
+                // switching tabs, so retry briefly): the in-panel camera button
+                // when the panel is on its scan step, otherwise the matching
+                // screen, falling back to the tab strip. Restores the pre-#222
+                // scroll for the navigate path.
                 let tries = 0;
                 const id = window.setInterval(() => {
                   const cam = document.querySelector(".class-scan-panel .guided-primary");
@@ -793,27 +797,31 @@ export function AssessmentView() {
                     window.clearInterval(id);
                     return;
                   }
+                  const tabs = document.querySelector(".assessment-tabs");
+                  // A saved matching screen is up (no scan-step camera button):
+                  // scroll the tab strip to the top so her matched pages below
+                  // it come into view.
+                  if (tabs && document.querySelector(".class-scan-groups")) {
+                    tabs.scrollIntoView({ behavior: "smooth", block: "start" });
+                    window.clearInterval(id);
+                    return;
+                  }
                   if (++tries > 40) {
-                    document.querySelector(".assessment-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    tabs?.scrollIntoView({ behavior: "smooth", block: "start" });
                     window.clearInterval(id);
                   }
                 }, 50);
               }}
-              // Disabled when the test isn't set up, or when a saved matching
-              // screen is already up for this class (the panel reports
-              // "blocked"): covering it with the camera would lose the teacher's
-              // place. The reason shows in place, below, so the button is never
-              // a silent dead end on a phone (review of #222).
-              disabled={!preparationGaps(a).ready || cameraControl?.state === "blocked"}
+              // Disabled only when the test isn't set up yet (main's
+              // pre-existing behaviour). A saved matching screen does NOT
+              // disable it: the tap navigates to the Student-work tab and brings
+              // the matching screen into view, so the teacher sees her own pages
+              // rather than advice to tap something destructive (review of #222).
+              disabled={!preparationGaps(a).ready}
             >
               <Plus size={16} />
               Add student work
             </Action>
-            {cameraControl?.state === "blocked" && (
-              <p className="cell-meta add-work-reason" role="status">
-                Save or tap “Start over” on the matched pages below before adding more student work.
-              </p>
-            )}
             {usedBy.length > 1 && (
               <Action variant="secondary" onClick={() => setLeaving(true)}>
                 <Users size={16} />

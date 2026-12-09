@@ -515,19 +515,26 @@ unassigned is always allowed.
     screen is up), `unready` (`!preparationGaps(a).ready`), or `loading` (the scan session hasn't
     reported back — `!(sync.loaded || !sync.synced)`, so `groups` isn't yet trustworthy as "is a
     matching screen up?").
-  - The header reads `cameraControl` (held in `teacher-assessments.tsx` state). On tap: if
-    `state === "ready"` it calls `cameraControl.open()` **directly** — one tap, no state round-trip,
-    no request object, counter or ack. Otherwise it just **navigates**: switch to the Student-work
-    tab (`?tab=responses`, and for writing `setWritingUpload("class")`), then scroll the in-panel
-    camera button (`.class-scan-panel .guided-primary`) into view (falling back to `.assessment-tabs`,
-    `scroll-margin-top: 84px`). The teacher taps the camera button there.
+  - The header reads `cameraControl` (held in `teacher-assessments.tsx` state). **One tap opens the
+    camera only from the Student-work step** — when `state === "ready"` the header calls
+    `cameraControl.open()` **directly**, no state round-trip, no request object, counter or ack. From
+    every other step it is **navigate-then-tap**: the header switches to the Student-work tab
+    (`?tab=responses`, and for writing `setWritingUpload("class")`) and scrolls the panel into view —
+    the in-panel camera button (`.class-scan-panel .guided-primary`) on the scan step, otherwise the
+    matching screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — and the teacher taps from
+    there. The default tab (no `tab` param) is `questions` (`teacher-assessments.tsx:190,233`), so a
+    tap from the Rubric/Questions tab always navigates first; it is never "one tap" unqualified.
   - **A tap that cannot be honoured the instant it happens is deliberately dropped in favour of
     navigating.** It is never queued, deferred, retried, or replayed. If the panel isn't mounted, or
-    the session is still loading, or a matching screen is up, or the test isn't ready, the tap
-    navigates (or, for `blocked`/`unready`, the header button is **disabled** with the reason shown
-    in place below it) — and that is the end of it. Nothing survives to fire later on a different
-    screen or the wrong test. This is the opposite of the old "a tap is never dropped": here an
-    un-actionable tap IS dropped, on purpose, because navigating is always safe and replay never was.
+    the session is still loading (`loading`), or a saved matching screen is up (`blocked`), the tap
+    navigates to the Student-work tab and brings that screen into view — **no advice, nothing
+    destructive to tap**: the teacher sees her own matched pages and decides (an earlier draft
+    disabled the button with a "tap Start over" line, but `reset()` wipes the saved matching screen
+    with no confirmation, and More options → "Scan a page" opens the same camera anyway, so that line
+    was both dangerous and false — removed). The **only** disabled state is `unready`
+    (`!preparationGaps(a).ready`), main's pre-existing behaviour. Nothing survives to fire later on a
+    different screen or the wrong test. This is the opposite of the old "a tap is never dropped": here
+    an un-actionable tap IS dropped, on purpose, because navigating is always safe and replay never was.
   - Because nothing is stored and there is no camera URL flag, a reload or Back opens nothing, every
     tap on `?tab=responses` opens afresh (no latch), and no `camera=` param is ever left to strip.
   `useScanSession` settles its `loaded` flag and flags `error` on **every** failure to reach the

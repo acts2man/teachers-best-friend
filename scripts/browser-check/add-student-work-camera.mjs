@@ -33,8 +33,13 @@
 //      camera search param is ever left behind;
 //   6. a NOT-ready test: the header button is disabled and a forced click is
 //      inert (no navigation, no camera);
-//   7. no `camera=1` (or any camera-ish search param) is ever present -- asserted
-//      in every scenario.
+//   7. a saved matching screen: the header button is ENABLED (a saved screen
+//      does NOT disable it), tapping navigates to the Student-work tab and
+//      brings the matching screen into the viewport, and NO "Start over" advice
+//      renders anywhere -- run both from the Student-work tab and from the
+//      Rubric tab (review of #222);
+//   and in every scenario, no `camera=1` (or any camera-ish search param) is
+//   ever present.
 //
 // Measured: on the branch this scores 148/148. On origin/main (0062552) it
 // scores 54/68 -- there the header button only calls setTab("responses") and
@@ -71,10 +76,37 @@ const TRAITS = [
   { id: "t2", name: "Cite Evidence", max: 4, descriptor: "Uses text evidence", standard: "RI.4.1" },
 ];
 
+// The first roster student, used to seed a saved matching screen (scenario 7).
+const FIXTURE = JSON.parse(readFileSync(join(OUT, "fixture.json"), "utf8"));
+const STUDENT_ID = FIXTURE.students[0].id;
+const STUDENT_NAME = FIXTURE.students[0].name;
+
+// A saved matching session: one settled row, enough to put the panel on its
+// matching screen (`.class-scan-groups`) rather than the scan step.
+function savedMatchingSession() {
+  return {
+    v: 1,
+    piles: [[{ key: "p1", label: "Page 1", bodyId: "u1", stripId: null, pages: 1 }]],
+    progress: null,
+    groups: [
+      {
+        key: "g1", group: 0, studentId: STUDENT_ID, name: STUDENT_NAME, detectedName: STUDENT_NAME,
+        pageUploadIds: ["u1"], candidateIds: [], matchConfidence: 95, suggestedId: null,
+        nameUploadId: null, nameBox: null, unassigned: false, responses: [], seenFits: [],
+        newStudentId: "new-g1",
+      },
+    ],
+    discarded: [],
+    pageUploadIds: ["u1"],
+    grading: null,
+  };
+}
+
 // Build a context. `sessions` maps an assessment id to how its
 // /api/scans/session GET behaves: { delayMs } (slow), { status } (an error
-// code), { hang: true } (never answers). The default is an immediate empty
-// session. The fixture is patched so three tests are usable:
+// code), { hang: true } (never answers), { state } (a saved session, e.g. a
+// matching screen). The default is an immediate empty session. The fixture is
+// patched so three tests are usable:
 //   writing-demo / writing-demo-2 -- ready WRITING tests (rubric path);
 //   math-ready                    -- a ready MATH test (question path);
 //   math-demo                     -- left NOT ready (scenario 6).
@@ -130,7 +162,7 @@ function makeContext(browser, { W, H, mobile, ua }, sessions = {}) {
         if (cfg.hang) return; // never fulfil -> the GET hangs
         if (cfg.delayMs) await sleep(cfg.delayMs);
         if (cfg.status && cfg.status >= 400) return r.fulfill(json({ error: "server error" }, cfg.status));
-        return r.fulfill(json({ state: null, revision: 0 }));
+        return r.fulfill(json({ state: cfg.state ?? null, revision: cfg.state ? 3 : 0 }));
       });
       await ctx.route("**/api/uploads**", (r) =>
         r.request().method() === "POST" ? r.fulfill(json({ id: "upload-1", name: "page.jpg", size: 120000, mime: "image/jpeg", pages: 1 })) : r.fulfill(json({}, 404)),
@@ -373,6 +405,53 @@ for (const [W, H, mobile, ua] of [
     await ctx.close();
   } catch (e) {
     fail.push(`${tag} 6/not-ready: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
+
+  // 7. A SAVED MATCHING SCREEN ("blocked"): the header stays ENABLED, the tap
+  //    NAVIGATES to the student-work tab and brings the matching screen into the
+  //    viewport, and NO destructive "Start over" advice renders anywhere. An
+  //    earlier draft disabled the button and showed a line telling the teacher
+  //    to tap "Start over" first -- which calls reset() and wipes her saved
+  //    matching screen (and her other devices' via sync.clear()) with NO
+  //    confirmation, and was false besides (More options -> "Scan a page" opens
+  //    the same camera). Driven from the student-work tab AND the Rubric tab
+  //    (on a phone that draft's advice rendered above the viewport, top=-127).
+  for (const [from, url] of [
+    ["the student-work tab", `${BASE}/assessments?id=writing-demo&tab=responses`],
+    ["the Rubric tab", `${BASE}/assessments?id=writing-demo`],
+  ]) {
+    try {
+      const { ctx } = await makeContext(browser, view, { "writing-demo": { state: savedMatchingSession() } });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+      await page.goto(url, { waitUntil: "networkidle", timeout: 30000 });
+      const add = headerAdd(page);
+      await add.waitFor({ timeout: 15000 });
+      // Enabled even though a matching screen is (or will be) up for this class.
+      check(!(await add.isDisabled()), `${tag} 7 from ${from}: the header stays ENABLED with a matching screen`);
+      await add.click({ timeout: 8000 });
+      // It navigated to the student-work tab...
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "responses", null, { timeout: 10000 });
+      // ...and brought the matching screen INTO THE VIEWPORT (position, not
+      // existence): the teacher sees her own matched pages.
+      const groups = page.locator(".class-scan-groups").first();
+      await groups.waitFor({ timeout: 15000 });
+      await sleep(900); // let the smooth scroll settle
+      const box = await groups.boundingBox();
+      check(!!box && box.y >= 40 && box.y < H, `${tag} 7 from ${from}: the matching screen is in the viewport (top=${box ? Math.round(box.y) : "none"}, h=${H})`);
+      // No destructive advice anywhere -- neither the element nor its sentence.
+      check((await page.locator(".add-work-reason").count()) === 0, `${tag} 7 from ${from}: no .add-work-reason advice element`);
+      const body = await page.locator("body").innerText();
+      check(!/before adding more student work/i.test(body), `${tag} 7 from ${from}: no "Start over … before adding more" advice text`);
+      // The camera never covered the matching screen.
+      check(!(await shutter(page).count()), `${tag} 7 from ${from}: the camera did not open over the matching screen`);
+      check(noCamParam(page), `${tag} 7 from ${from}: no camera param (${page.url()})`);
+      check(errors.length === 0, `${tag} 7 from ${from}: no page errors${errors.length ? " -- " + errors[0] : ""}`);
+      await ctx.close();
+    } catch (e) {
+      fail.push(`${tag} 7 from ${from}/blocked: stopped -- ${String(e.message || e).split("\n")[0]}`);
+    }
   }
 }
 
