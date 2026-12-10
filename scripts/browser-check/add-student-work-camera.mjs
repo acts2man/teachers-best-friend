@@ -33,11 +33,13 @@
 //      camera search param is ever left behind;
 //   6. a NOT-ready test: the header button is disabled and a forced click is
 //      inert (no navigation, no camera);
-//   7. a saved matching screen: the header button is ENABLED (a saved screen
-//      does NOT disable it), tapping navigates to the Student-work tab and
-//      brings the matching screen into the viewport, and NO "Start over" advice
-//      renders anywhere -- run both from the Student-work tab and from the
-//      Rubric tab (review of #222);
+//   7. a saved matching screen ("blocked"): the header button is ENABLED (a
+//      saved screen does NOT disable it) and NO "Start over" advice renders
+//      anywhere; with the keep-the-matching fix "blocked" behaves like "ready"
+//      -- from the Student-work tab (panel mounted) the header OPENS the camera
+//      in one tap over the preserved matching screen, from the Rubric tab
+//      (panel not mounted) it navigates and brings the matching screen into the
+//      viewport (review of #222, and the keep-the-matching fix);
 //   and in every scenario, no `camera=1` (or any camera-ish search param) is
 //   ever present.
 //
@@ -407,18 +409,21 @@ for (const [W, H, mobile, ua] of [
     fail.push(`${tag} 6/not-ready: stopped -- ${String(e.message || e).split("\n")[0]}`);
   }
 
-  // 7. A SAVED MATCHING SCREEN ("blocked"): the header stays ENABLED, the tap
-  //    NAVIGATES to the student-work tab and brings the matching screen into the
-  //    viewport, and NO destructive "Start over" advice renders anywhere. An
-  //    earlier draft disabled the button and showed a line telling the teacher
-  //    to tap "Start over" first -- which calls reset() and wipes her saved
-  //    matching screen (and her other devices' via sync.clear()) with NO
-  //    confirmation, and was false besides (More options -> "Scan a page" opens
-  //    the same camera). Driven from the student-work tab AND the Rubric tab
-  //    (on a phone that draft's advice rendered above the viewport, top=-127).
-  for (const [from, url] of [
-    ["the student-work tab", `${BASE}/assessments?id=writing-demo&tab=responses`],
-    ["the Rubric tab", `${BASE}/assessments?id=writing-demo`],
+  // 7. A SAVED MATCHING SCREEN ("blocked"): the header stays ENABLED, and NO
+  //    destructive "Start over" advice renders anywhere. An earlier draft
+  //    disabled the button and showed a line telling the teacher to tap "Start
+  //    over" first -- which calls reset() and wipes her saved matching screen
+  //    (and her other devices' via sync.clear()). With the keep-the-matching
+  //    fix a matching screen no longer costs her work when she adds more pages,
+  //    so "blocked" now behaves exactly like "ready": where the panel is
+  //    mounted the header OPENS the camera in one tap (over the matching
+  //    screen, which is preserved -- it is not reset); where it is not mounted
+  //    the header NAVIGATES to the student-work tab and brings the matching
+  //    screen into the viewport. Driven from both tabs (on a phone the old
+  //    draft's advice rendered above the viewport, top=-127).
+  for (const [from, url, mounted] of [
+    ["the student-work tab", `${BASE}/assessments?id=writing-demo&tab=responses`, true],
+    ["the Rubric tab", `${BASE}/assessments?id=writing-demo`, false],
   ]) {
     try {
       const { ctx } = await makeContext(browser, view, { "writing-demo": { state: savedMatchingSession() } });
@@ -431,22 +436,33 @@ for (const [W, H, mobile, ua] of [
       // Enabled even though a matching screen is (or will be) up for this class.
       check(!(await add.isDisabled()), `${tag} 7 from ${from}: the header stays ENABLED with a matching screen`);
       await add.click({ timeout: 8000 });
-      // It navigated to the student-work tab...
-      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "responses", null, { timeout: 10000 });
-      // ...and brought the matching screen INTO THE VIEWPORT (position, not
-      // existence): the teacher sees her own matched pages.
-      const groups = page.locator(".class-scan-groups").first();
-      await groups.waitFor({ timeout: 15000 });
-      await sleep(900); // let the smooth scroll settle
-      const box = await groups.boundingBox();
-      check(!!box && box.y >= 40 && box.y < H, `${tag} 7 from ${from}: the matching screen is in the viewport (top=${box ? Math.round(box.y) : "none"}, h=${H})`);
+      if (mounted) {
+        // The panel is mounted here, so a saved matching screen opens the camera
+        // in ONE tap, exactly like a ready scan step.
+        await waitCameraUp(page);
+        check(await cameraOnScreen(page, H), `${tag} 7 from ${from}: a saved matching opens the camera in one tap`);
+        check(noCamParam(page), `${tag} 7 from ${from}: no camera param (${page.url()})`);
+        await closeCamera(page);
+        // Closing returns to the matching screen -- it was preserved, not reset.
+        const groups = page.locator(".class-scan-groups").first();
+        await groups.waitFor({ timeout: 15000 });
+        check(await groups.isVisible(), `${tag} 7 from ${from}: the matching screen is still there after closing the camera`);
+      } else {
+        // The panel is not mounted on this tab, so the header navigates...
+        await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "responses", null, { timeout: 10000 });
+        const groups = page.locator(".class-scan-groups").first();
+        await groups.waitFor({ timeout: 15000 });
+        await sleep(900); // let the smooth scroll settle
+        const box = await groups.boundingBox();
+        check(!!box && box.y >= 40 && box.y < H, `${tag} 7 from ${from}: the matching screen is in the viewport (top=${box ? Math.round(box.y) : "none"}, h=${H})`);
+        // Navigating did not itself throw the camera over the screen.
+        check(!(await shutter(page).count()), `${tag} 7 from ${from}: navigating did not open the camera`);
+        check(noCamParam(page), `${tag} 7 from ${from}: no camera param (${page.url()})`);
+      }
       // No destructive advice anywhere -- neither the element nor its sentence.
       check((await page.locator(".add-work-reason").count()) === 0, `${tag} 7 from ${from}: no .add-work-reason advice element`);
       const body = await page.locator("body").innerText();
       check(!/before adding more student work/i.test(body), `${tag} 7 from ${from}: no "Start over … before adding more" advice text`);
-      // The camera never covered the matching screen.
-      check(!(await shutter(page).count()), `${tag} 7 from ${from}: the camera did not open over the matching screen`);
-      check(noCamParam(page), `${tag} 7 from ${from}: no camera param (${page.url()})`);
       check(errors.length === 0, `${tag} 7 from ${from}: no page errors${errors.length ? " -- " + errors[0] : ""}`);
       await ctx.close();
     } catch (e) {

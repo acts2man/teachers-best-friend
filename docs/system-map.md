@@ -511,27 +511,33 @@ unassigned is always allowed.
   - `ClassScanPanel` hands the parent a **live opener + readiness state** through `onCameraControl`:
     a `{ state, open }` object re-reported whenever readiness changes, and `null` on unmount (a prop
     callback in an effect — `teacher-class-scan.tsx`, `openCameraNow`/`cameraControlState`). `state`
-    is `ready` (test set up, session resolved, no matching screen up), `blocked` (a saved matching
+    is `ready` (test set up, session resolved, scan step up), `blocked` (a saved matching
     screen is up), `unready` (`!preparationGaps(a).ready`), or `loading` (the scan session hasn't
     reported back — `!(sync.loaded || !sync.synced)`, so `groups` isn't yet trustworthy as "is a
     matching screen up?").
   - The header reads `cameraControl` (held in `teacher-assessments.tsx` state). **One tap opens the
-    camera only from the Student-work step** — when `state === "ready"` the header calls
-    `cameraControl.open()` **directly**, no state round-trip, no request object, counter or ack. From
-    every other step it is **navigate-then-tap**: the header switches to the Student-work tab
-    (`?tab=responses`, and for writing `setWritingUpload("class")`) and scrolls the panel into view —
-    the in-panel camera button (`.class-scan-panel .guided-primary`) on the scan step, otherwise the
-    matching screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — and the teacher taps from
-    there. The default tab (no `tab` param) is `questions` (`teacher-assessments.tsx:190,233`), so a
-    tap from the Rubric/Questions tab always navigates first; it is never "one tap" unqualified.
+    camera whenever the panel is mounted and the test is set up** — when `state === "ready"` **or**
+    `state === "blocked"` the header calls `cameraControl.open()` **directly**, no state round-trip,
+    no request object, counter or ack. `blocked` opens exactly like `ready`: since the keep-the-matching
+    fix (below) adding pages onto a saved matching no longer throws it away, so there is no reason to
+    withhold the camera over it. From every other step it is **navigate-then-tap**: the header switches
+    to the Student-work tab (`?tab=responses`, and for writing `setWritingUpload("class")`) and scrolls
+    the panel into view — the in-panel camera button (`.class-scan-panel .guided-primary`) on the scan
+    step, otherwise the matching screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — and the
+    teacher taps from there. The default tab (no `tab` param) is `questions`
+    (`teacher-assessments.tsx:190,233`), so a tap from the Rubric/Questions tab always navigates first;
+    it is never "one tap" unqualified.
   - **A tap that cannot be honoured the instant it happens is deliberately dropped in favour of
     navigating.** It is never queued, deferred, retried, or replayed. If the panel isn't mounted, or
-    the session is still loading (`loading`), or a saved matching screen is up (`blocked`), the tap
-    navigates to the Student-work tab and brings that screen into view — **no advice, nothing
-    destructive to tap**: the teacher sees her own matched pages and decides (an earlier draft
-    disabled the button with a "tap Start over" line, but `reset()` wipes the saved matching screen
-    with no confirmation, and More options → "Scan a page" opens the same camera anyway, so that line
-    was both dangerous and false — removed). The **only** disabled state is `unready`
+    the session is still loading (`loading`), the tap navigates to the Student-work tab and brings that
+    screen into view — **no advice, nothing destructive to tap**: the teacher sees her own matched
+    pages and decides (an earlier draft disabled the button with a "tap Start over" line, but `reset()`
+    wipes the saved matching screen with no confirmation, and More options → "Scan a page" opens the
+    same camera anyway, so that line was both dangerous and false — removed). The navigate branch only
+    calls `go()` when the target URL differs from the current one, so repeated taps on a stuck
+    (`loading`) session that is already on `?tab=responses` do **not** push duplicate history entries
+    (`lib/navigate.ts` turns a same-pathname `go` into `pushState`, so an unguarded navigate grew
+    `history.length` by one per tap). The **only** disabled state is `unready`
     (`!preparationGaps(a).ready`), main's pre-existing behaviour. Nothing survives to fire later on a
     different screen or the wrong test. This is the opposite of the old "a tap is never dropped": here
     an un-actionable tap IS dropped, on purpose, because navigating is always safe and replay never was.
@@ -555,6 +561,51 @@ unassigned is always allowed.
   opens on another test; reload/Back never reopen; a not-ready test's button is disabled and a forced
   click is inert) and `scripts/browser-check/writing-one-student.mjs` (the one-student file picker
   names its types and does not force the phone camera; "Take a photo" opens the app camera).
+- **Keep the matching: adding or removing a page never discards it** (Michael, Dec 2026). Once a
+  teacher has matched a class, four page operations used to call `setGroups(null)` and throw her whole
+  matching away, silently: `addPages` (file picker / this-student camera), `addCameraGroups` (Import
+  from Photos), `landCameraStudent` (the in-app camera handoff), and `undoLast`. Now:
+  - The three **add** paths capture the run before any `await` (`shownRunRef.current`) and, instead of
+    nulling `groups`, call `appendMatching(landed, groupsOf)` once the pages land. It reads the names
+    on **only** the new pages (`readNamesFor`, the subset-capable name pass extracted from `gradePages`
+    — strips and grouping can be any subset of a scan), builds a row per added student with
+    `resolveScannedGroups` offset past the run's existing pages (`base = run.ids.length`), gives each
+    new row a unique `added-<uuid>` key (so it never collides with the existing `group-<i>` keys),
+    and appends to `shownRun`, `pageUploadIds` and `groups`. Every already-matched student stays
+    matched; only the new pages are unmatched and only they go through the name pass. A no-op when no
+    matching is up, so the add paths call it unconditionally (a plain scan is unchanged). The
+    `shownRunRef` is updated synchronously so a burst of camera students (one `onFinish` fans out
+    serial `queueCameraStudent` calls) each append onto the previous one.
+  - `undoLast` removes **only** the undone page from the matching via `removePageFromMatching(bodyId)`:
+    it drops that page's slot from the run's positional `names`/`ids`/`nameIds` (shifting later indexes
+    down) and from the one row that held it (dropping the row if it was the student's only page); every
+    other row keeps its match. `belongsToRun` still holds for every surviving row.
+  - **Survives a reload.** `groups` is part of `ScanSession` and is already synced and restored
+    (`applyRemote`), so the preserved matching comes back from the account — **no new workspace field
+    and no migration** (`sync_workspace`/`get_workspace_json` are untouched). The per-page name reads
+    behind the rows are **not** persisted, so `applyRemote` rebuilds a minimal `shownRun`
+    (`ids = pageUploadIds`, empty `names`, null `nameIds`) when a matching is restored and there is no
+    live run — enough to append a new student's row and to drop an undone page's slot after a reload or
+    a handoff from the other device (a split still needs a fresh grade). It only rebuilds when there is
+    no live run, so a sync poll never clobbers the richer run a local grade just set.
+  - The clears that remain are deliberate and correct: `reset()` (Start over), `startStackScan` (a new
+    whole-stack upload replaces everything), and `keepForNextGrading` (runs *after* the matched
+    students were saved — the pages it keeps had no row, so there is no match on them to keep).
+  - **Start over now asks first.** The two "Start over" buttons route through an `AlertDialog`
+    (`confirmingReset`) that names what is lost in plain English — how many pages, that it also clears
+    on the teacher's other devices, and that saved grades are untouched — with "Keep my pages" as the
+    safe default; only "Start over" calls `reset()`. (This is a confirmation on a deliberately
+    destructive action, not a substitute for the four fixes above.)
+  - Hardening: `parseSession` coerces every matching-row field through `cleanGroup`, so a half-written
+    or older-app `groups` row no longer crashes the panel into its error boundary (it dropped a row
+    with no `detectedName` straight onto `firstNameRead`'s `.trim()`); a row with no key or no pages is
+    dropped rather than rendered empty.
+  - Guarded by `scripts/browser-check/keep-matching.mjs` (file-picker / photo-roll / camera-handoff
+    add each preserve every matched student and add one new row; undo removes only its page; the
+    preserved matching survives a reload; Start over asks first, cancel keeps, confirm clears; the
+    header opens the camera in one tap over a saved matching; a stuck session's repeated taps don't
+    grow history — position-asserting, 412×915 Brave/Android and 1366×768) and
+    `tests/parse-session-groups-hardening.test.mjs`.
 - **Writing class set** (Michael Zotzman, grade 4 ELA, Android — 5 and 16 Nov 2026; rebuilt
   per the review of PR #218): a writing test's "Add student work" opens the **class-set camera**
   by default, like a math or reading test, with the one-student panel (`WritingReview`) kept as
