@@ -766,18 +766,21 @@ export function AssessmentView() {
                 // The Student-work tab holds the class-set panel for every
                 // subject (writing's ClassScanPanel here, math/reading's inside
                 // StudentResponseReview). When that panel is already mounted and
-                // reports itself ready, open its camera THIS instant through the
-                // opener it handed up -- the same shutter its own "Scan student
-                // work" opens. Otherwise just switch to the Student-work tab and
-                // bring the panel into view; the teacher taps the camera there,
-                // or -- when a saved matching screen is up ("blocked") -- sees
-                // her own matched pages and decides, with nothing to tap that is
-                // destructive and no advice to follow. Nothing is stored, so a
-                // tap that can't open the camera right now is dropped in favour
-                // of navigating, never queued or replayed onto a later screen or
-                // the wrong test.
+                // can open the camera now, open it THIS instant through the opener
+                // it handed up -- the same shutter its own "Scan student work"
+                // opens. That is both "ready" (on the scan step) AND "blocked" (a
+                // saved matching screen is up): adding pages no longer throws the
+                // matching away (the four add/undo paths preserve it), so a
+                // teacher mid-match scans in ONE tap like everyone else, rather
+                // than being bounced to a scroll (Michael: the top button "still
+                // doesn't work" because it only scrolled). Otherwise ("unready" or
+                // "loading") switch to the Student-work tab and bring the panel
+                // into view; the teacher taps the camera there. Nothing is stored,
+                // so a tap that can't open the camera right now is dropped in
+                // favour of navigating, never queued or replayed onto a later
+                // screen or the wrong test.
                 if (isWritingAssessment(a)) setWritingUpload("class");
-                if (cameraControl?.state === "ready") {
+                if (cameraControl?.state === "ready" || cameraControl?.state === "blocked") {
                   cameraControl.open();
                   return;
                 }
@@ -822,10 +825,10 @@ export function AssessmentView() {
                 }, 50);
               }}
               // Disabled only when the test isn't set up yet (main's
-              // pre-existing behaviour). A saved matching screen does NOT
-              // disable it: the tap navigates to the Student-work tab and brings
-              // the matching screen into view, so the teacher sees her own pages
-              // rather than advice to tap something destructive (review of #222).
+              // pre-existing behaviour). A saved matching screen does NOT disable
+              // it and no longer only scrolls: the tap opens the camera in one
+              // tap, and the pages scanned there are added to the matching
+              // without discarding it (keep-matching work).
               disabled={!preparationGaps(a).ready}
             >
               <Plus size={16} />
