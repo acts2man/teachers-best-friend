@@ -116,6 +116,7 @@ import {
   applyAnswerKey,
   questionsMissingStandard,
   assignStandardToUntagged,
+  rubricDimensions,
   writingRows,
   writingScored,
   writingConfirmed,
@@ -213,6 +214,19 @@ export function AssessmentView() {
     // Writing uploads (Michael, Nov 2026): the class-set camera is the default,
     // with the one-student-at-a-time panel as the secondary option.
     [writingUpload, setWritingUpload] = useState<"class" | "single">("class");
+  // "+ Add student work" (page header, every test type) opens the class-set
+  // camera in ONE tap when the scan panel is mounted and ready -- and never
+  // remembers a tap it cannot honour. The panel reports an opener plus a live
+  // readiness `state` up through `onCameraControl`; the header calls the opener
+  // directly when `state === "ready"`, and otherwise just navigates to the
+  // student-work tab and brings the camera into view. There is no stored
+  // request, counter or ack to strand, replay, or inherit by the wrong test:
+  // a tap that cannot open the camera the instant it happens is dropped in
+  // favour of navigating. (This replaces the `{ id, n }` request mechanism,
+  // whose replay caused three rounds of camera bugs -- review of #222.)
+  const [cameraControl, setCameraControl] = useState<
+    { state: "ready" | "blocked" | "unready" | "loading"; open: () => void } | null
+  >(null);
   const autoRead = useRef<string | null>(null);
   useEffect(() => {
     setSelected(params.get("id"));
@@ -718,7 +732,9 @@ export function AssessmentView() {
                 ? "An illustrative assessment with fictional student responses."
                 : a.source === "ai"
                   ? "AI suggestions are ready for your professional review."
-                  : "Review the questions, then connect them to your standards."
+                  : isWritingAssessment(a)
+                    ? "Check the rubric, then add each student’s writing."
+                    : "Review the questions, then connect them to your standards."
             }
           >
             <Action
@@ -746,14 +762,61 @@ export function AssessmentView() {
             </Action>
             <Action
               onClick={() => {
-                setTab("responses");
-                // On a phone the tabs sit below the test's summary, so the
-                // switch happened off screen and the tap looked like nothing
-                // (Michael, 4 Nov 2026, Android): bring the step into view.
-                requestAnimationFrame(() =>
-                  document.querySelector(".assessment-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }),
-                );
+                // Act now, or just navigate -- never remember (review of #222).
+                // The Student-work tab holds the class-set panel for every
+                // subject (writing's ClassScanPanel here, math/reading's inside
+                // StudentResponseReview). When that panel is already mounted and
+                // reports itself ready, open its camera THIS instant through the
+                // opener it handed up -- the same shutter its own "Scan student
+                // work" opens. Otherwise just switch to the Student-work tab and
+                // bring the panel into view; the teacher taps the camera there,
+                // or -- when a saved matching screen is up ("blocked") -- sees
+                // her own matched pages and decides, with nothing to tap that is
+                // destructive and no advice to follow. Nothing is stored, so a
+                // tap that can't open the camera right now is dropped in favour
+                // of navigating, never queued or replayed onto a later screen or
+                // the wrong test.
+                if (isWritingAssessment(a)) setWritingUpload("class");
+                if (cameraControl?.state === "ready") {
+                  cameraControl.open();
+                  return;
+                }
+                const u = new URL(window.location.href);
+                u.searchParams.set("tab", "responses");
+                go(u.pathname + u.search + u.hash);
+                // Bring the panel into view (it mounts a frame later when
+                // switching tabs, so retry briefly): the in-panel camera button
+                // when the panel is on its scan step, otherwise the matching
+                // screen, falling back to the tab strip. Restores the pre-#222
+                // scroll for the navigate path.
+                let tries = 0;
+                const id = window.setInterval(() => {
+                  const cam = document.querySelector(".class-scan-panel .guided-primary");
+                  if (cam) {
+                    cam.scrollIntoView({ behavior: "smooth", block: "center" });
+                    window.clearInterval(id);
+                    return;
+                  }
+                  const tabs = document.querySelector(".assessment-tabs");
+                  // A saved matching screen is up (no scan-step camera button):
+                  // scroll the tab strip to the top so her matched pages below
+                  // it come into view.
+                  if (tabs && document.querySelector(".class-scan-groups")) {
+                    tabs.scrollIntoView({ behavior: "smooth", block: "start" });
+                    window.clearInterval(id);
+                    return;
+                  }
+                  if (++tries > 40) {
+                    tabs?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    window.clearInterval(id);
+                  }
+                }, 50);
               }}
+              // Disabled only when the test isn't set up yet (main's
+              // pre-existing behaviour). A saved matching screen does NOT
+              // disable it: the tap navigates to the Student-work tab and brings
+              // the matching screen into view, so the teacher sees her own pages
+              // rather than advice to tap something destructive (review of #222).
               disabled={!preparationGaps(a).ready}
             >
               <Plus size={16} />
@@ -892,40 +955,71 @@ export function AssessmentView() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+          {/* A writing test is rubric-scored, not key-graded (Michael, 2 Dec
+              2026): it showed the math summary -- alignment, questions to
+              review, answer key -- which a writing test has none of. Show the
+              rubric, how many essays are scored, and how many pages are in. */}
           <div className="assignment-status-bar">
-            <div>
-              <span>Standards alignment</span>
-              <strong title={alignment(a) === null ? "No AI alignment score yet" : undefined}>
-                {alignment(a) === null ? "—" : alignment(a) + "%"}
-              </strong>
-              {offList.n > 0 && (
-                <small className="off-list-note">
-                  {offList.n} of {offList.m} questions use standards outside your list
-                </small>
-              )}
-            </div>
-            <div>
-              <span>Questions to review</span>
-              <strong>
-                {a.questions.filter((q) => !q.verified && !q.excluded).length}
-              </strong>
-            </div>
-            <div>
-              <span>Answer key</span>
-              <strong>
-                {preparationGaps(a).keyConfirmed ? "Confirmed" : "Check key"}
-              </strong>
-            </div>
-            <div>
-              <span>Student work</span>
-              <strong>
-                {/* This class's students only: a test used in more than one
-                    class (the share dialog, the Assessment library) holds
-                    every class's work, and Class B was told "24 added" for
-                    the first class's 24. */}
-                {new Set(a.responses.filter((r) => students.some((s) => s.id === r.studentId)).map((r) => r.studentId)).size} added
-              </strong>
-            </div>
+            {isWritingAssessment(a) ? (
+              <>
+                <div>
+                  <span>Rubric traits</span>
+                  <strong>{rubricDimensions(a).length}</strong>
+                </div>
+                <div>
+                  <span>Students scored</span>
+                  <strong>{students.filter((s) => writingScored(a, s.id)).length}</strong>
+                  {students.some((s) => writingConfirmed(a, s.id)) && (
+                    <small className="off-list-note">
+                      {students.filter((s) => writingConfirmed(a, s.id)).length} confirmed by you
+                    </small>
+                  )}
+                </div>
+                <div>
+                  <span>Pages added</span>
+                  {/* This class's students only, like "Student work" below. */}
+                  <strong>
+                    {students.reduce((n, s) => n + (a.studentUploadIds?.[s.id]?.length || 0), 0)}
+                  </strong>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <span>Standards alignment</span>
+                  <strong title={alignment(a) === null ? "No AI alignment score yet" : undefined}>
+                    {alignment(a) === null ? "—" : alignment(a) + "%"}
+                  </strong>
+                  {offList.n > 0 && (
+                    <small className="off-list-note">
+                      {offList.n} of {offList.m} questions use standards outside your list
+                    </small>
+                  )}
+                </div>
+                <div>
+                  <span>Questions to review</span>
+                  <strong>
+                    {a.questions.filter((q) => !q.verified && !q.excluded).length}
+                  </strong>
+                </div>
+                <div>
+                  <span>Answer key</span>
+                  <strong>
+                    {preparationGaps(a).keyConfirmed ? "Confirmed" : "Check key"}
+                  </strong>
+                </div>
+                <div>
+                  <span>Student work</span>
+                  <strong>
+                    {/* This class's students only: a test used in more than one
+                        class (the share dialog, the Assessment library) holds
+                        every class's work, and Class B was told "24 added" for
+                        the first class's 24. */}
+                    {new Set(a.responses.filter((r) => students.some((s) => s.id === r.studentId)).map((r) => r.studentId)).size} added
+                  </strong>
+                </div>
+              </>
+            )}
           </div>
           {/* How this test is graded (lib/grading-mode.ts): switchable any
               time, and switching changes no stored grade. */}
@@ -1013,6 +1107,7 @@ export function AssessmentView() {
                   <ClassScanPanel
                     assessment={a}
                     onUseSingle={() => setWritingUpload("single")}
+                    onCameraControl={setCameraControl}
                   />
                 ) : (
                   <WritingReview
@@ -1706,6 +1801,7 @@ export function AssessmentView() {
                 assessment={a}
                 onEdit={setResponseEdit}
                 onSave={saveAssessment}
+                onCameraControl={setCameraControl}
               />
             </TabsContent>
             <TabsContent value="analysis">

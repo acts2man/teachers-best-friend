@@ -1,26 +1,19 @@
-// Writing test on a phone (Michael, 4 Nov 2026, Android/Brave). Proven when:
-//   - "Add student work" brings the Student writing step into view: on main
-//     it switched the tab 796 px down a 915 px screen with the panel below
-//     it, so on a phone nothing changed in sight;
-//   - the per-student upload offers the app's own camera ("Take a photo",
-//     ScanCamera, with its framing guide and blur check), and the file
-//     picker names its types instead of "image/*", which lets Android jump
-//     straight to the phone's camera.
-// scripts/browser-check/writing-phone.mjs reproduces both at 412x915.
+// Writing test on a phone (Michael, 4 Nov 2026 and 2 Dec 2026, Android/Brave):
+// the per-student upload offers the app's own camera ("Take a photo",
+// ScanCamera, with its framing guide and blur check), and the file picker
+// names its types instead of "image/*", which lets Android jump straight to
+// the phone's camera.
+//
+// The page-header "+ Add student work" one-tap camera (Michael's 2 Dec report)
+// is proven against the running app in scripts/browser-check/add-student-work.mjs
+// and scripts/browser-check/add-student-work-camera.mjs (which cover 412x915),
+// not by matching source here.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const src = readFileSync("components/teacher-assessments.tsx", "utf8");
-const css = readFileSync("app/globals.css", "utf8");
 const writing = src.slice(src.indexOf("function WritingReview("), src.indexOf("function WritingClassPanel("));
-
-test("Add student work brings the step into view, below the sticky header", () => {
-  const add = src.slice(src.lastIndexOf("<Action", src.indexOf("Add student work")), src.indexOf("Add student work"));
-  assert.match(add, /setTab\("responses"\);/);
-  assert.match(add, /document\.querySelector\("\.assessment-tabs"\)\?\.scrollIntoView\(\{ behavior: "smooth", block: "start" \}\)/);
-  assert.match(css, /\.assessment-tabs\{scroll-margin-top:84px\}/);
-});
 
 test("a student's writing can be photographed with the app camera", () => {
   assert.match(writing, /onClick=\{\(\) => chooseWriting\("camera"\)\}/);

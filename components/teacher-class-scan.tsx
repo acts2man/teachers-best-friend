@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
   ScanLine,
@@ -267,12 +267,26 @@ function NameCrop({
 export function ClassScanPanel({
   assessment: a,
   onUseSingle,
+  onCameraControl,
 }: {
   assessment: Assessment;
   /** A writing test only: switch to the one-student-at-a-time panel, kept as
    * the secondary option. Given, this panel is the writing class set; absent,
    * it is the math/reading class set (unchanged). */
   onUseSingle?: () => void;
+  /** The page header's "+ Add student work" opens this panel's camera in one
+   * tap WHEN the panel is mounted and ready -- and nothing is ever remembered.
+   * The panel hands the parent an opener plus a live readiness `state`; the
+   * parent calls the opener only while `state === "ready"`, and otherwise just
+   * navigates here. There is no stored request, counter or ack: a tap that
+   * cannot be honoured at the instant it happens is dropped in favour of
+   * navigating, never queued, deferred or replayed. Three review rounds of
+   * camera bugs all traced to replaying a stored tap; this removes the store.
+   * The panel re-reports whenever readiness changes, and reports `null` on
+   * unmount so a stale opener is never called. */
+  onCameraControl?: (
+    control: { state: "ready" | "blocked" | "unready" | "loading"; open: () => void } | null,
+  ) => void;
 }) {
   const { w, classroom, students, save, saveWriting, latestSaved, reload, busy, aiReady } = useTeacher();
   // An ELA writing test scores each student's essay against a rubric, not an
@@ -448,6 +462,39 @@ export function ClassScanPanel({
     // device's copy must not replace them mid-way.
     paused: adding || scanning || saving || cameraOpen || pendingUploads > 0,
   });
+  // ---- The page header's "+ Add student work" -----------------------------
+  // No stored request, counter or ack. This panel hands the parent an opener
+  // and a live readiness `state`; the header either opens the camera now (when
+  // ready) or just navigates here. A tap that cannot be honoured the instant it
+  // happens is dropped in favour of navigating -- never queued, deferred or
+  // replayed. (Replaying a stored tap caused three rounds of camera bugs: a
+  // stranded tap inherited by the wrong test, a tap honoured after the teacher
+  // closed the camera, a note that never cleared. Removing the store removes
+  // the whole family.)
+  //
+  // `groups` is trustworthy as "is a matching screen already up?" only once the
+  // scan session has reported back; until then readiness is "loading" and the
+  // header navigates rather than open the shutter over an unresolved matching
+  // screen.
+  const sessionReady = sync.loaded || !sync.synced;
+  const matchingUp = !!(groups && groups.length);
+  const cameraControlState: "ready" | "blocked" | "unready" | "loading" = !prep.ready
+    ? "unready"
+    : !sessionReady
+      ? "loading"
+      : matchingUp
+        ? "blocked"
+        : "ready";
+  // A direct imperative open, stable across renders: the header calls it only
+  // while the state it was last handed is "ready", so it never opens blind.
+  const openCameraNow = useCallback(() => setCameraOpen(true), []);
+  // Report readiness up whenever it changes, and clear it on unmount so a stale
+  // opener is never called. This is a prop callback inside an effect (allowed
+  // in this error-level file), not setState in this component.
+  useEffect(() => {
+    onCameraControl?.({ state: cameraControlState, open: openCameraNow });
+    return () => onCameraControl?.(null);
+  }, [cameraControlState, openCameraNow, onCameraControl]);
   const gradingElsewhere =
     !!remoteGrading &&
     remoteGrading.device !== device &&
@@ -2274,12 +2321,6 @@ export function ClassScanPanel({
                 and <strong>Finished</strong> when the class is done.
                 {writing && " Scoring costs one credit per page; all of one student's pages are read together in a single call."}
               </p>
-              {writing && onUseSingle && !captured.length && (
-                <Action variant="secondary" disabled={busyScanning || busy} onClick={onUseSingle}>
-                  <Upload size={16} />
-                  One student at a time
-                </Action>
-              )}
               <p className="cell-meta">
                 {captured.length === 0
                   ? "No pages scanned yet."
@@ -2468,6 +2509,19 @@ export function ClassScanPanel({
                 <ScanLine size={15} />
                 Upload a whole stack instead
               </Action>
+              {/* The class-set camera is the one primary way in (Michael, 2 Dec
+                  2026: two camera buttons confused him). Scoring essays one
+                  student at a time stays here, under More options, as the
+                  backup -- before any page is scanned, same as before. */}
+              {writing && onUseSingle && !captured.length && (
+                // Full height, not "small": this is the only route into the
+                // one-student writing flow, so it stays a comfortable tap
+                // target (review of #222 -- "small" had dropped it to 37px).
+                <Action variant="secondary" className="use-single" disabled={busyScanning || busy} onClick={onUseSingle}>
+                  <Upload size={15} />
+                  One student at a time
+                </Action>
+              )}
             </div>
           </details>
         </div>

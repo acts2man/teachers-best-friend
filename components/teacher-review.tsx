@@ -1508,10 +1508,19 @@ export function StudentResponseReview({
   assessment: a,
   onEdit,
   onSave,
+  onCameraControl,
 }: {
   assessment: Assessment;
   onEdit: (r: StudentResponse) => void;
   onSave: (next: Assessment, message: string) => Promise<boolean>;
+  /** The page header's "+ Add student work" opener, forwarded to the class-set
+   * panel. The panel reports an opener + live readiness up through this; the
+   * header opens the camera directly when ready, else just navigates. Nothing
+   * is stored or replayed. See ClassScanPanel for the mechanism (review of
+   * #222). */
+  onCameraControl?: (
+    control: { state: "ready" | "blocked" | "unready" | "loading"; open: () => void } | null,
+  ) => void;
 }) {
   const { w, students, busy, aiReady, go } = useTeacher();
   const params = useSearchParams();
@@ -1806,7 +1815,7 @@ export function StudentResponseReview({
   if (!students.length)
     return (
       <div className="student-review-space">
-        <ClassScanPanel assessment={a} />
+        <ClassScanPanel assessment={a} onCameraControl={onCameraControl} />
         <EmptyState
           title="Or add students one at a time"
           description="A name or classroom alias is enough to connect each student’s work — or just scan a stack above and let AI build the roster as it goes."
@@ -1820,7 +1829,7 @@ export function StudentResponseReview({
     );
   return (
     <div className="student-review-space">
-      <ClassScanPanel assessment={a} />
+      <ClassScanPanel assessment={a} onCameraControl={onCameraControl} />
       <MixupPanel assessment={a} students={students} onSave={onSave} busy={busy} />
       <GradeByQuestion assessment={a} students={students} onSave={onSave} busy={busy} />
       <div className="panel">
