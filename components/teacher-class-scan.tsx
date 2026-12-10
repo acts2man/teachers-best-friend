@@ -381,6 +381,10 @@ export function ClassScanPanel({
   // one device never overwrite each other's (review of #194).
   const [failedKey] = useState(() => device + "/" + tabId());
   const [dismissing, setDismissing] = useState(false);
+  // "Start over" is deliberately destructive -- it throws away the whole
+  // scanned set and clears it from the teacher's other devices too -- so it
+  // asks first, with the cancel as the safe default (keep-the-matching fix).
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const [remoteGrading, setRemoteGrading] = useState<ScanSession["grading"]>(null);
   // Pages that did not upload on the teacher's other devices (review of
   // #188): grading waits on them as on this device's own.
@@ -440,6 +444,25 @@ export function ClassScanPanel({
     setGroups(next?.groups ?? null);
     setDiscarded(new Set(next?.discarded ?? []));
     setPageUploadIds(next?.pageUploadIds ?? []);
+    // Rebuild the run behind a restored matching so adding or undoing a page
+    // keeps working after a reload (or a handoff from the other device), not
+    // only in the session that first graded it -- the matching must survive
+    // those operations even when it came back from the server, not just while
+    // it sits in memory. The run's page order is the saved pageUploadIds; the
+    // per-page name reads are not persisted (not needed again once matched), so
+    // names start empty and the strip ids null -- enough to append a new
+    // student's row and to drop an undone page's slot. Only when there is no
+    // live run already: a poll that echoes this device's own freshly graded
+    // matching must not replace its richer run (which a split still needs).
+    const restoredGroups = next?.groups ?? null;
+    if (!restoredGroups) {
+      shownRunRef.current = null;
+      setShownRun(null);
+    } else if (!shownRunRef.current && next?.pageUploadIds?.length) {
+      const run = { names: [], ids: next.pageUploadIds, nameIds: next.pageUploadIds.map(() => null) };
+      shownRunRef.current = run;
+      setShownRun(run);
+    }
     resumeRef.current = false;
   }
   const sync = useScanSession({
@@ -533,6 +556,15 @@ export function ClassScanPanel({
   // The name reads behind the rows on the matching screen, so a row can be
   // split and re-graded there (#125 follow-up a).
   const [shownRun, setShownRun] = useState<{ names: PageName[]; ids: string[]; nameIds: (string | null)[] } | null>(null);
+  // Mirrors shownRun for appendMatching: several camera students can be handed
+  // over in one burst (onFinish fans out queueCameraStudent), and each needs to
+  // append onto the run the one before it just extended, before React has
+  // re-rendered. The ref is updated synchronously as each append lands, and
+  // kept in step with the state for every other change to the run.
+  const shownRunRef = useRef(shownRun);
+  useEffect(() => {
+    shownRunRef.current = shownRun;
+  }, [shownRun]);
   const [splitting, setSplitting] = useState<string | null>(null);
   // The students whose confirmed grades this save would replace, while the
   // teacher is asked what to do (G5); null when not asking.
@@ -782,8 +814,14 @@ export function ClassScanPanel({
       );
       return;
     }
-    setGroups(null);
+    // Captured before any await: a finished matching must survive adding a
+    // page to it. The pages that land go through the name pass and join the
+    // matching as a new student; every student already matched stays matched.
+    // Nulling the matching here (the old behaviour) threw away every name she
+    // had checked. A no-op when no matching is up -- a plain scan in progress.
+    const run = shownRunRef.current;
     setAdding(true);
+    const landed: Page[] = [];
     try {
       const pile = piles.length - 1;
       let added = piles[pile].length;
@@ -798,16 +836,17 @@ export function ClassScanPanel({
           continue;
         }
         added++;
+        const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
+        landed.push(page);
         setPiles((p) => {
           const next = p.map((pile) => [...pile]);
-          next[next.length - 1].push({
-            key: crypto.randomUUID(),
-            label: raw.name || "Page",
-            ...prepared,
-          });
+          next[next.length - 1].push(page);
           return next;
         });
       }
+      // The file picker / this student's camera adds to the one open pile, so
+      // the landed pages are one student: one new row.
+      if (run && landed.length) await appendMatching(landed, [landed.map((_, i) => i)]);
     } finally {
       setAdding(false);
       setStatus("");
@@ -837,14 +876,20 @@ export function ClassScanPanel({
     const flat = groups.flat();
     if (!flat.length || busyScanning) return;
     if (!ready() || !canAccept(flat.length)) return;
-    setGroups(null);
+    // Captured before any await: a finished matching survives a photo-roll
+    // import onto it (every matched student stays matched). Each imported
+    // group is one student, so each becomes one new row.
+    const run = shownRunRef.current;
     setAdding(true);
+    const landed: Page[] = [];
+    const groupsOf: number[][] = [];
     try {
       // The first group continues the open pile; each later one opens the next.
       const first = piles.length - 1;
       for (let g = 0; g < groups.length; g++) {
         if (g > 0) setPiles((p) => [...p, []]);
         let added = g === 0 ? piles[first].length : 0;
+        const groupPages: number[] = [];
         for (const raw of groups[g]) {
           setStatus("Uploading scanned pages…");
           // One photo that still will not upload (after uploadFile's retries)
@@ -859,17 +904,18 @@ export function ClassScanPanel({
             continue;
           }
           added++;
+          const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
+          groupPages.push(landed.length);
+          landed.push(page);
           setPiles((p) => {
             const next = p.map((pile) => [...pile]);
-            next[next.length - 1].push({
-              key: crypto.randomUUID(),
-              label: raw.name || "Page",
-              ...prepared,
-            });
+            next[next.length - 1].push(page);
             return next;
           });
         }
+        if (groupPages.length) groupsOf.push(groupPages);
       }
+      if (run && landed.length) await appendMatching(landed, groupsOf);
     } finally {
       setAdding(false);
       setStatus("");
@@ -943,8 +989,14 @@ export function ClassScanPanel({
       }
     }
     const outcome: HandoffOutcome[] = [];
-    setGroups(null);
+    // Captured before any await: a finished matching survives the camera
+    // handing over one more student onto it. landCameraStudent runs one
+    // student per call and the calls are serialised (queueCameraStudent chains
+    // them), so each reads the run the previous one just extended -- several
+    // students handed over at once each become their own new row, in order.
+    const run = shownRunRef.current;
     setAdding(true);
+    const landed: Page[] = [];
     try {
       let pile: number;
       let added: number;
@@ -973,14 +1025,18 @@ export function ClassScanPanel({
           continue;
         }
         added++;
+        const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
+        landed.push(page);
         setPiles((p) => {
           const next = p.map((x) => [...x]);
-          next[pile].push({ key: crypto.randomUUID(), label: raw.name || "Page", ...prepared });
+          next[pile].push(page);
           return next;
         });
         outcome[i] = "landed";
         onLanded?.(i);
       }
+      // This camera student's pages are one student: one new row.
+      if (run && landed.length) await appendMatching(landed, [landed.map((_, i) => i)]);
     } finally {
       setAdding(false);
       setStatus("");
@@ -988,15 +1044,61 @@ export function ClassScanPanel({
     return outcome;
   }
 
+  /** Remove one page from a finished matching by its upload id, keeping every
+   * other page's match. The run arrays are positional, so the page's slot is
+   * dropped from the names, the ids and the name-ids and every later index is
+   * shifted down by one; the row that held it loses just that page (and is
+   * dropped if it was the student's only one). belongsToRun still holds for
+   * every surviving row, so a split on them keeps working. A no-op when no
+   * matching is up. */
+  function removePageFromMatching(bodyId: string) {
+    const run = shownRunRef.current;
+    if (!run) return;
+    const k = run.ids.indexOf(bodyId);
+    if (k < 0) return;
+    const ids = run.ids.filter((_, i) => i !== k);
+    const nameIds = run.nameIds.filter((_, i) => i !== k);
+    const names = run.names
+      .filter((n) => n.page !== k)
+      .map((n) => (n.page > k ? { ...n, page: n.page - 1 } : n));
+    const nextRun = { names, ids, nameIds };
+    shownRunRef.current = nextRun;
+    setShownRun(nextRun);
+    setPageUploadIds((prev) => prev.filter((id) => id !== bodyId));
+    setGroups((prev) => {
+      if (!prev) return prev;
+      const next: ResolvedGroup[] = [];
+      for (const g of prev) {
+        const at = g.pageIndexes.indexOf(k);
+        let pageIndexes = at >= 0 ? g.pageIndexes.filter((_, i) => i !== at) : g.pageIndexes;
+        const pageUploadIds = at >= 0 ? g.pageUploadIds.filter((_, i) => i !== at) : g.pageUploadIds;
+        // Every page after the removed slot moves down one.
+        pageIndexes = pageIndexes.map((pi) => (pi > k ? pi - 1 : pi));
+        // The student's only page was the one undone: the row goes too.
+        if (!pageIndexes.length) continue;
+        next.push({ ...g, pageIndexes, pageUploadIds });
+      }
+      return next;
+    });
+  }
+
   /** Undo the last page, or close an empty pile that was opened by mistake. */
   function undoLast() {
+    // Which page is going: the open pile's last page, unless this tap is only
+    // closing an empty pile opened by mistake (then no page leaves).
+    const last = piles[piles.length - 1];
+    const removed = last.length ? last[last.length - 1] : null;
     setPiles((p) => {
       const next = p.map((pile) => [...pile]);
       if (!next[next.length - 1].length && next.length > 1) next.pop();
       else next[next.length - 1].pop();
       return next;
     });
-    setGroups(null);
+    // Removing a page removes that page, nothing else. The old behaviour threw
+    // the whole matching away -- undoing one bad photo cost every name she had
+    // matched. Now only the undone page leaves the matching; every other page
+    // keeps its match. A no-op when no matching is up (a scan in progress).
+    if (removed) removePageFromMatching(removed.bodyId);
   }
 
   /** After a save: the class is saved, but these pages were never graded.
@@ -1018,6 +1120,11 @@ export function ClassScanPanel({
     setProgress(null);
     setEdited([...left, []]);
     setPageUploadIds([]);
+    // The matching is cleared, not preserved, and that is right here (unlike
+    // the add/undo paths): this runs AFTER the matched students were saved, so
+    // the matching has been consumed. The pages kept (`left`) are exactly the
+    // ones that had no row -- scanned but never matched or graded -- so there
+    // is no match on them to keep; they start the next scan fresh.
     setGroups(null);
     setShownRun(null);
     setDiscarded(new Set());
@@ -1053,6 +1160,119 @@ export function ClassScanPanel({
     setGroups(null);
     setShownRun(null);
     setDiscarded(new Set());
+  }
+
+  /**
+   * Read the name strip on each page and map the reads back to page order.
+   * Batched so one request never holds a whole class set (and so a name can
+   * never be read onto another child's pages): one request per pile the
+   * teacher declared, a few at a time. Subset-capable -- the strips and the
+   * grouping may be any subset of a scan -- so the name pass runs on just the
+   * pages added to a finished matching, not only on a whole fresh scan
+   * (keep-the-matching fix). Shared by gradePages and appendMatching.
+   */
+  async function readNamesFor(
+    strips: (string | null)[],
+    grouping: number[][] | null,
+  ): Promise<PageName[]> {
+    const slices = planNameBatches(strips, grouping);
+    const reads = await mapLimit<(typeof slices)[number], { pages?: PageName[]; failed?: boolean }>(
+      slices,
+      NAME_CONCURRENCY,
+      async (slice) => {
+        // Tried again, with backoff, before a page is left for the teacher:
+        // name reads are free to the teacher, a missed one costs them a tap
+        // (#125 follow-up c).
+        const read = await withRetry(
+          () =>
+            analyzeRequest({
+              mode: "name_strip",
+              uploadIds: slice.map((s) => s.id),
+              grade: a.grade,
+              subject: a.subject,
+              framework: a.framework,
+              assessmentId: a.id,
+            }),
+          {
+            // Only a passing fault: never a refusal, a spending cap or the
+            // poll deadline (isRetryableAnalyzeError).
+            retryable: isRetryableAnalyzeError,
+            // Every retried failure is logged, so the per-page failure rate
+            // can be measured even when the retry recovers it.
+            onRetry: (error, attempt) =>
+              logAppEvent("ai_failure", {
+                message: "name read failed; retrying: " + ((error as Error)?.message ?? ""),
+                assessmentId: a.id,
+                detail: { mode: "name_strip", kind: "error", attempt, retried: true },
+              }),
+          },
+        );
+        return read.result as { pages?: PageName[] };
+      },
+      (error) => {
+        // One pile's name read failing leaves that pile unnamed -- the teacher
+        // picks the student on the matching screen -- rather than stopping the
+        // whole class. All of them failing still stops a grade (gradePages
+        // handles that), but never an append onto a finished matching: there
+        // the added pages just land unmatched for the teacher to pick.
+        logAppEvent("ai_failure", { message: "name read failed: " + ((error as Error)?.message ?? ""), assessmentId: a.id, detail: { mode: "name_strip", kind: "error" } });
+        // Marked failed, not read as "no name": a page with no name joins the
+        // student before it, and a failed read must never do that.
+        return { failed: true };
+      },
+    );
+    // Each request numbered its answers within the strips it was shown; map
+    // them back to the page each strip was cut from.
+    return mergeNameReads(strips.length, slices, reads);
+  }
+
+  /**
+   * Preserve the completed matching when pages are added to it. Reads the
+   * names on ONLY the new pages, builds a row per added student group, and
+   * appends them to the run: every already-matched student stays matched, and
+   * only the new pages are unmatched and go through the name pass
+   * (keep-the-matching fix). A no-op when no matching is up (a fresh scan),
+   * so the add paths can call it unconditionally. `groupsOf` gives the
+   * student boundaries within `landed` as local indexes, so the caller's own
+   * piles decide which added pages are one student -- the name read is for the
+   * row's name and suggestion, not for the grouping.
+   */
+  async function appendMatching(landed: Page[], groupsOf: number[][]) {
+    const run = shownRunRef.current;
+    if (!run || !landed.length) return;
+    // The new pages sit after the run's existing pages, so every index they
+    // use -- in the names, in the rows -- is offset past what is already there.
+    const base = run.ids.length;
+    const local = await readNamesFor(
+      landed.map((p) => p.stripId),
+      groupsOf,
+    );
+    const names: PageName[] = [...run.names, ...local.map((n) => ({ ...n, page: base + n.page }))];
+    const ids = [...run.ids, ...landed.map((p) => p.bodyId)];
+    const nameIds = [...run.nameIds, ...landed.map((p) => p.stripId)];
+    // Built against the extended run, so belongsToRun holds for the new rows
+    // and a split works on them too. Graded empty: a name-pass append never
+    // grades (a writing set scores each matched student on save; a questions
+    // set keeps an ungraded added page for the next grade, as any ungraded
+    // page is). Keys are made unique -- resolveScannedGroups numbers rows from
+    // "group-0", which would collide with the rows already on screen.
+    const newRows = resolveScannedGroups(
+      groupsOf.map((grp) => grp.map((i) => base + i)),
+      names,
+      [],
+      ids,
+      students,
+      nameIds,
+    ).map((row) => ({ ...row, key: "added-" + crypto.randomUUID() }));
+    const nextRun = { names, ids, nameIds };
+    // Synchronously, so the next student in a camera handoff burst appends
+    // onto this one rather than onto the pre-burst run.
+    shownRunRef.current = nextRun;
+    setShownRun(nextRun);
+    setPageUploadIds((prev) => [...prev, ...landed.map((p) => p.bodyId)]);
+    // Only onto a matching that is still up: if it was cleared mid-read (Start
+    // over, a save), the added pages are not resurrected into it.
+    setGroups((prev) => (prev ? [...prev, ...newRows] : prev));
   }
 
   /**
@@ -1126,54 +1346,11 @@ export function ClassScanPanel({
       // One request per student pile the teacher declared (per page when they
       // declared none), a few at a time, so a name can never be read onto
       // another child's pages.
-      const readNames = async (): Promise<PageName[]> => {
-        const slices = planNameBatches(
+      const readNames = (): Promise<PageName[]> =>
+        readNamesFor(
           pages.map((p) => p.stripId),
           resumeGroups ?? (explicit ? (mixed ? namePilesFor(explicit, stackPiles!) : groupPagesByCapture(explicit)) : null),
         );
-        const reads = await mapLimit<(typeof slices)[number], { pages?: PageName[]; failed?: boolean }>(slices, NAME_CONCURRENCY, async (slice) => {
-          // Tried again, with backoff, before a page is left for the teacher:
-          // name reads are free to the teacher, a missed one costs them a tap
-          // (#125 follow-up c).
-          const read = await withRetry(
-            () =>
-              analyzeRequest({
-                mode: "name_strip",
-                uploadIds: slice.map((s) => s.id),
-                grade: a.grade,
-                subject: a.subject,
-                framework: a.framework,
-                assessmentId: a.id,
-              }),
-            {
-              // Only a passing fault: never a refusal, a spending cap or the
-              // poll deadline (isRetryableAnalyzeError).
-              retryable: isRetryableAnalyzeError,
-              // Every retried failure is logged, so the per-page failure rate
-              // can be measured even when the retry recovers it.
-              onRetry: (error, attempt) =>
-                logAppEvent("ai_failure", {
-                  message: "name read failed; retrying: " + ((error as Error)?.message ?? ""),
-                  assessmentId: a.id,
-                  detail: { mode: "name_strip", kind: "error", attempt, retried: true },
-                }),
-            },
-          );
-          return read.result as { pages?: PageName[] };
-        }, (error) => {
-          // One pile's name read failing leaves that pile unnamed -- the
-          // teacher picks the student on the matching screen -- rather than
-          // stopping the whole class. All of them failing still stops it --
-          // unless grading already started from the teacher's piles (below).
-          logAppEvent("ai_failure", { message: "name read failed: " + ((error as Error)?.message ?? ""), assessmentId: a.id, detail: { mode: "name_strip", kind: "error" } });
-          // Marked failed, not read as "no name": a page with no name joins the
-          // student before it, and a failed read must never do that.
-          return { failed: true };
-        });
-        // Each request numbered its answers within the strips it was shown; map
-        // them back to the page each strip was cut from.
-        return mergeNameReads(ids.length, slices, reads);
-      };
 
       /**
        * Grades the students in `pageGroups`, GRADE_CONCURRENCY requests at a
@@ -2336,7 +2513,7 @@ export function ClassScanPanel({
                     ")"}
               </p>
               {restored && captured.length > 0 && (
-                <Action variant="secondary small" disabled={busyScanning || busy} onClick={reset}>
+                <Action variant="secondary small" disabled={busyScanning || busy} onClick={() => setConfirmingReset(true)}>
                   <X size={15} />
                   Start over
                 </Action>
@@ -2414,6 +2591,32 @@ export function ClassScanPanel({
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep waiting</AlertDialogCancel>
                 <AlertDialogAction onClick={() => setDismissed(dismissFailed({ failed: { ...remoteFailed, [failedKey]: ownFailed }, dismissed }, failedKey))}>Leave {otherFailed === 1 ? "it" : "them"} out</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <AlertDialog open={confirmingReset} onOpenChange={setConfirmingReset}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Start over and clear {captured.length === 1 ? "this page" : "all " + captured.length + " pages"}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes {captured.length === 1 ? "the page" : "all " + captured.length + " pages"} you have
+                  scanned{matchingUp ? ", along with the names you have matched," : ""} and cannot be undone. If you
+                  are signed in on another phone or computer, it clears there too. Nothing you have already graded
+                  and saved is affected.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep my pages</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    setConfirmingReset(false);
+                    reset();
+                  }}
+                >
+                  Start over
+                </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -2495,7 +2698,7 @@ export function ClassScanPanel({
                 <Action
                   variant="secondary small"
                   disabled={busyScanning || busy}
-                  onClick={reset}
+                  onClick={() => setConfirmingReset(true)}
                 >
                   <X size={15} />
                   Start over
