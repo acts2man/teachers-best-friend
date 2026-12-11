@@ -589,6 +589,74 @@ export function mergeGroups(
   return { groups: groups.length ? groups : null, removed };
 }
 
+/**
+ * Lift this device's UNSENT operations above everything the account already
+ * holds, so two devices are ordered by the order the server accepted their
+ * writes -- not by how much each device happened to have polled.
+ *
+ * Without this, `rev` ranks a device by what it has SEEN. A phone that fell
+ * behind (an upload in flight, the camera open, a failed poll) stamps its edits
+ * low, so the teacher's LATER correction on the phone loses to the computer's
+ * EARLIER one and the page is filed under the wrong child (review of #225).
+ *
+ * An operation is unsent when it differs from `agreed` -- the last state this
+ * device and the account agreed on. That is the only thing that distinguishes
+ * "this device edited this row" from "this device is holding an old copy and
+ * the account has since moved on". Comparing against the account's CURRENT
+ * state cannot tell those apart, and promoting the second would hand a stale
+ * row victory over the other device's newer edit -- the same harm, reversed.
+ * With no agreed state yet (a first sync, or an offline start), every local
+ * operation counts as unsent, which is correct: none of it has been accepted.
+ *
+ * Unsent operations keep their order relative to each other and are placed
+ * above the account's revision and above every rev the account holds, so the
+ * write now arriving ranks last. That is the deliberate rule, and it is worth
+ * stating plainly: the device whose write the server accepts LATER wins, even
+ * where its edit was made earlier.
+ */
+export function restampPendingOps(
+  agreed: ScanSession | null,
+  server: ScanSession,
+  local: ScanSession,
+  serverRevision: number,
+): ScanSession {
+  const agreedOps = new Map<string, string>();
+  for (const g of agreed?.groups ?? []) agreedOps.set("g:" + g.key, g.opId ?? "");
+  for (const t of agreed?.removed ?? []) agreedOps.set("t:" + t.key, t.opId ?? "");
+  const unsent = (id: string, opId: string | undefined) => agreedOps.get(id) !== (opId ?? "");
+
+  const pending: { id: string; rev: number }[] = [];
+  for (const g of local.groups ?? [])
+    if (unsent("g:" + g.key, g.opId)) pending.push({ id: "g:" + g.key, rev: g.rev ?? 0 });
+  for (const t of local.removed ?? [])
+    if (unsent("t:" + t.key, t.opId)) pending.push({ id: "t:" + t.key, rev: t.rev ?? 0 });
+  if (!pending.length) return local;
+
+  const floor = Math.max(
+    serverRevision,
+    ...(server.groups ?? []).map((g) => g.rev ?? 0),
+    ...(server.removed ?? []).map((t) => t.rev ?? 0),
+  );
+  const lifted = new Map<string, number>();
+  [...pending]
+    .sort((a, b) => a.rev - b.rev || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .forEach((p, i) => lifted.set(p.id, floor + 1 + i));
+
+  return {
+    ...local,
+    groups: local.groups
+      ? local.groups.map((g) =>
+          lifted.has("g:" + g.key) ? { ...g, rev: lifted.get("g:" + g.key)! } : g,
+        )
+      : local.groups,
+    removed: local.removed
+      ? local.removed.map((t) =>
+          lifted.has("t:" + t.key) ? { ...t, rev: lifted.get("t:" + t.key)! } : t,
+        )
+      : local.removed,
+  };
+}
+
 export function mergeSessions(server: ScanSession, local: ScanSession, device?: string): ScanSession {
   const piles = server.piles.map((p) => [...p]);
   const onServer = new Set(piles.flat().map((p) => p.bodyId));

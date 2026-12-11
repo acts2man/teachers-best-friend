@@ -319,13 +319,30 @@ computer can share one scan. They are separate from the workspace.
   `mergeGroups` (`lib/scan-session.ts:535`) takes, per row id, the operation with the highest
   `(rev, opId)` -- an edit (which bumps the row's rev above its creation) beats a stale copy, a
   tombstone beats a device that still holds the row, and a final pass keeps each scanned page on
-  at most one surviving row. `rev` is a Lamport clock seeded by the server `revision`
-  (`nextRowRev`, `components/teacher-class-scan.tsx`), so two devices' order is the **server's**
-  order and no wall clock is ever read. Every row change goes through one path (`editRow` /
-  `removeRow`, same file); the created-id write-back after scoring and both split halves route
-  through it, so none keeps a stale rev. A row's set-aside is a per-row flag for the same
-  reason: "Keep this group" rides the per-row merge and the other device's stale copy cannot
-  flip it back.
+  at most one surviving row. No wall clock is ever read, so clock skew between a phone and a
+  computer cannot flip an edit.
+  `rev` is stamped by `nextRowRev` (`components/teacher-class-scan.tsx`) from the highest
+  revision this device has **seen**, which on its own ranks a device by how much it has polled,
+  not by who acted last: a phone that had fallen behind stamped its edits low and the teacher's
+  **later** correction on it lost to the computer's earlier one, filing the page under the wrong
+  child (review of #225). So before either merge call site, `restampPendingOps`
+  (`lib/scan-session.ts`) lifts this device's **unsent** operations above the account's revision
+  and above every rev the account holds, and `pull` now learns the account's revision before its
+  paused check (being busy means "do not apply remote state yet", never "do not learn where the
+  account is"). The resulting rule, stated plainly: **the device whose write the server accepts
+  later wins, even where its edit was made earlier.** An operation counts as unsent by comparison
+  with the last *agreed* state, not the account's current one -- that is the only way to tell "this
+  device edited this row" from "this device holds an old copy and the account moved on", and
+  promoting the second would let a stale row beat the other device's newer edit.
+  Where two devices are level and both edit the same row, `rev` ties and the higher `opId` (a
+  uuid) wins: deterministic and the same whichever side is compared first, but **arbitrary** --
+  one of the two teacher actions is discarded with nothing said. That is a known limit, not a
+  guarantee.
+  Row changes are stamped through `editRow` (same file); the created-id write-back after scoring
+  routes through it, while **both split paths build their rows inline and stamp by hand** -- so
+  the stamping holds by discipline, not by construction, and a new row-changing path has to
+  remember. A row's set-aside is a per-row flag for the same reason: "Keep this group" rides the
+  per-row merge and the other device's stale copy cannot flip it back.
 - **API.** `app/api/scans/session/route.ts`:
   - PUT is revision-checked (`:111`), **except the first write**, which is an unconditional
     upsert (`:90`).
