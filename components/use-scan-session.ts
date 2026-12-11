@@ -115,12 +115,11 @@ export function useScanSession({
   const [errorState, setErrorState] = useState(false);
   // What this device was last told by, or last told, the server.
   const revision = useRef(0);
-  // The revision whose state this device has actually APPLIED. Separate from
-  // `revision` because a busy (paused) device now learns the account's revision
-  // without applying it, and the "nothing new since last time" shortcut below
-  // must key off what was applied -- otherwise a device that learned a revision
-  // while paused would skip that state forever and never pick up the other
-  // device's work (review of #225).
+  // The revision whose state this device has actually APPLIED. The
+  // "nothing new since last time" shortcut keys off this rather than off
+  // `revision`, which is also the `baseRevision` of a PUT: the two mean
+  // different things, and tying the shortcut to what was applied keeps it
+  // honest if they ever diverge (review of #225).
   const appliedRevision = useRef(-1);
   const agreed = useRef<string | null>(null);
   // The last state this device and the account agreed on, kept whole and not
@@ -260,14 +259,18 @@ export function useScanSession({
         }
         return;
       }
-      // Learn the account's revision BEFORE the paused check. `paused` is
-      // adding || scanning || saving || cameraOpen || pendingUploads > 0, so a
-      // device that is simply busy used to keep polling and keep throwing the
-      // revision away -- for minutes -- which left its own edits stamped low
-      // and losing. Being busy means "do not APPLY remote state yet", never
-      // "do not learn where the account is" (review of #225).
-      revision.current = remote.revision;
+      // A paused device must NOT advance `revision` here. `revision.current` is
+      // the `baseRevision` of every PUT, so advertising a revision for state
+      // this device never applied makes the route accept its next save
+      // UNCONDITIONALLY -- no 409, no merge, no restamp -- and the other
+      // device's correction is replaced with nothing said. An earlier attempt
+      // at the lagging-device fix moved this line above the paused check and
+      // did exactly that: a page the teacher had just moved to Amelia R. went
+      // back to Ethan W. in the account and on both screens. The lagging device
+      // is fixed by restampPendingOps below, which needs no change here
+      // (review of #225, round 2).
       if (pausedRef.current) return;
+      revision.current = remote.revision;
       appliedRevision.current = remote.revision;
       markSynced(assessmentId, true);
       const mineChanged =

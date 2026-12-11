@@ -89,11 +89,17 @@ test("(b) merging keeps the other device's count and this device's own", () => {
   // both lift this device's unsent operations above the account's revision
   // first, so a device that had fallen behind does not lose the teacher's later
   // correction. Matched across lines because the calls are no longer one-liners.
+  // The local side is still pinned to `state`/`mine` -- without that, replacing
+  // it with `theirs` would pass this guard while quietly dropping this device's
+  // work (review of #225, round 2).
   assert.equal(
-    (hook.match(/mergeSessions\(\s*theirs,\s*restampPendingOps\([^)]*\),\s*failedKey \?\? device,?\s*\)/g) ?? [])
-      .length,
+    (
+      hook.match(
+        /mergeSessions\(\s*theirs,\s*restampPendingOps\([^)]*\b(?:state|mine)\b[^)]*\),\s*failedKey \?\? device,?\s*\)/g,
+      ) ?? []
+    ).length,
     2,
-    "both merges lift this tab's unsent ops and pass its key",
+    "both merges lift this tab's own unsent ops and pass its key",
   );
 });
 

@@ -327,9 +327,12 @@ computer can share one scan. They are separate from the workspace.
   **later** correction on it lost to the computer's earlier one, filing the page under the wrong
   child (review of #225). So before either merge call site, `restampPendingOps`
   (`lib/scan-session.ts`) lifts this device's **unsent** operations above the account's revision
-  and above every rev the account holds, and `pull` now learns the account's revision before its
-  paused check (being busy means "do not apply remote state yet", never "do not learn where the
-  account is"). The resulting rule, stated plainly: **the device whose write the server accepts
+  and above every rev the account holds. That lifting alone fixes it; a paused device deliberately
+  does **not** advance `revision`, because that value is the `baseRevision` of every PUT, and
+  advertising a revision for state it never applied would make the route accept its next save
+  unconditionally -- no 409, no merge, no restamp -- replacing the other device's correction with
+  nothing said. An earlier attempt at this fix moved that line above the paused check and did
+  exactly that. The resulting rule, stated plainly: **the device whose write the server accepts
   later wins, even where its edit was made earlier.** An operation counts as unsent by comparison
   with the last *agreed* state, not the account's current one -- that is the only way to tell "this
   device edited this row" from "this device holds an old copy and the account moved on", and
