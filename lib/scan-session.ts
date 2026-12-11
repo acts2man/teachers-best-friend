@@ -457,10 +457,50 @@ export function gradingElsewhere(s: ScanSession | null, device: string, now: num
  * server's students. Nothing is dropped -- a lost reference is a page the
  * teacher paid to upload and can no longer reach.
  *
- * Grading progress goes to whichever side got further, and the name-matching
- * groups to whichever side has them (the server's if both do: it is the
- * version the other device has been editing).
+ * Grading progress goes to whichever side got further.
+ *
+ * The name-matching groups are merged ROW BY ROW, by `key`, not kept whole
+ * from one side (which silently misfiled papers: whenever this device held a
+ * fresh correction and the account had been rewritten since -- a save is
+ * debounced, a poll runs every 15s, so there is always a window where the
+ * local copy is newer -- the stale account copy won and the teacher's
+ * correction was dropped, and she graded a child's page under another name,
+ * #223 follow-up). The rules:
+ *   - A row only one side has is kept -- a lost row is a page the teacher paid
+ *     to upload and can no longer reach (the same rule as pages, above).
+ *   - A row both sides have: the one the teacher edited more recently wins
+ *     (`editedAt`). An unedited row loses to an edited one; a tie breaks the
+ *     same way whichever side is called "server", so two devices reach the
+ *     same answer. Two devices that corrected DIFFERENT rows keep both edits.
  */
+function newerRow(a: ResolvedGroup, b: ResolvedGroup): ResolvedGroup {
+  const ta = a.editedAt ?? 0;
+  const tb = b.editedAt ?? 0;
+  if (ta !== tb) return ta > tb ? a : b;
+  // Same stamp (usually both unedited, so identical anyway): a stable,
+  // device-independent tiebreak -- prefer the row that names a student, then
+  // the larger student id. Never depends on argument order.
+  const sa = a.studentId ?? "";
+  const sb = b.studentId ?? "";
+  if (sa !== sb) return sa >= sb ? a : b;
+  return a;
+}
+
+/** Merge two devices' matching rows by key: every row kept, newer edit wins a
+ * same-row conflict, server order first then rows only the local side has. */
+function mergeGroups(server: ScanSession, local: ScanSession): ResolvedGroup[] | null {
+  if (!server.groups) return local.groups;
+  if (!local.groups) return server.groups;
+  const localByKey = new Map(local.groups.map((g) => [g.key, g]));
+  const serverKeys = new Set(server.groups.map((g) => g.key));
+  const merged = server.groups.map((s) => {
+    const l = localByKey.get(s.key);
+    return l ? newerRow(s, l) : s;
+  });
+  for (const l of local.groups) if (!serverKeys.has(l.key)) merged.push(l);
+  return merged;
+}
+
 export function mergeSessions(server: ScanSession, local: ScanSession, device?: string): ScanSession {
   const piles = server.piles.map((p) => [...p]);
   const onServer = new Set(piles.flat().map((p) => p.bodyId));
@@ -493,7 +533,22 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
               local.progress.nextBatch > server.progress.nextBatch)
           ? local.progress
           : server.progress;
-  const groups = server.groups ?? local.groups;
+  const groups = mergeGroups(server, local);
+  // When both devices are on the matching screen, the master page list and the
+  // set-aside keys are the union of both -- so a page or a leave-aside one side
+  // added is not lost the moment the other side's copy is merged in. When only
+  // one side has groups, that side's lists stand (the other is still scanning).
+  const bothGroups = !!server.groups && !!local.groups;
+  const pageUploadIds = bothGroups
+    ? [...server.pageUploadIds, ...local.pageUploadIds.filter((id) => !server.pageUploadIds.includes(id))]
+    : server.groups
+      ? server.pageUploadIds
+      : local.pageUploadIds;
+  const mergedDiscarded = bothGroups
+    ? [...new Set([...server.discarded, ...local.discarded])]
+    : server.groups
+      ? server.discarded
+      : local.discarded;
   // Failed pages: every other device's count as the server has it, and this
   // device's own as this device knows it (it is the only one that writes it).
   // Without a device, the larger of the two for each.
@@ -511,8 +566,8 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
     piles: piles.length ? piles : [[]],
     progress: groups ? null : progress,
     groups,
-    discarded: server.groups ? server.discarded : local.discarded,
-    pageUploadIds: server.groups ? server.pageUploadIds : local.pageUploadIds,
+    discarded: mergedDiscarded,
+    pageUploadIds,
     grading: server.grading ?? local.grading,
   };
 }

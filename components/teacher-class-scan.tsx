@@ -1637,7 +1637,11 @@ export function ClassScanPanel({
   }
 
   function updateGroup(key: string, patch: Partial<ResolvedGroup>) {
-    setGroups((g) => g && g.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+    // Stamp WHEN this row was changed, so a sync can tell this fresh local
+    // correction from a stale account copy and never overwrite the newer one
+    // (mergeSessions, per-row). Every row edit a teacher makes -- picking a
+    // student, "add as new", typing a name -- flows through here.
+    setGroups((g) => g && g.map((row) => (row.key === key ? { ...row, ...patch, editedAt: Date.now() } : row)));
   }
 
   function toggleDiscard(key: string) {

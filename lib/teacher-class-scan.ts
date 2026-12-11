@@ -471,6 +471,15 @@ export type ResolvedGroup = ScannedGroup & {
    * student the roster lacks. "split": the second half of a row the teacher
    * split ("These are 2 different students"). */
   unassigned?: "repeated" | "split" | false;
+  /**
+   * When the teacher last changed which student this row's paper belongs to
+   * (ms since epoch; `updateGroup`). It is what lets a sync tell a fresh local
+   * correction from a stale account copy: in `mergeSessions`, for a row both
+   * devices have, the side with the newer `editedAt` wins, and an unedited row
+   * (none) always loses to an edited one. Absent on a row no one has corrected
+   * since the run built it. Not an answer or a grade -- purely a merge marker.
+   */
+  editedAt?: number;
 };
 
 /**

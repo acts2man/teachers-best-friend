@@ -312,9 +312,21 @@ computer can share one scan. They are separate from the workspace.
     unconditional upsert (`:193-212`).
 - **Client.** `components/use-scan-session.ts`:
   - debounced 800 ms (`:12`) and polled (`:196-218`);
-  - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
-    keeps the progress with more students graded (`mergeSessions`);
-  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`).
+  - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the same
+    merge runs on the poll path when both sides moved (`:236-243`); the merge keeps the
+    progress with more students graded (`mergeSessions`);
+  - merging is in `mergeSessions` (`lib/scan-session.ts`).
+  - **The name-matching groups merge ROW BY ROW, by `key`** — not kept whole from one
+    side. A row only one side has is kept (a lost row is a page the teacher paid to
+    upload); a row both sides have goes to whichever side the teacher edited more
+    recently (`ResolvedGroup.editedAt`, stamped by `updateGroup`), so two devices
+    correcting different rows both keep their edit and a same-row conflict is settled by
+    the newer edit. Before this, the merge kept one side's groups whole
+    (`server.groups ?? local.groups`): a fresh local correction that had not yet reached
+    the account — a save is debounced 800 ms, the poll runs every 15 s, so the window is
+    routine — was silently replaced by the stale account copy, and the teacher graded a
+    child's page under another name (gap G19). `pageUploadIds` and `discarded` are the
+    union of both sides when both are matching.
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress
   (`components/teacher-class-scan.tsx:83`, `:410-421`). Its 7-day lifetime is checked only
   when it is read.
@@ -1072,3 +1084,17 @@ reading the code, as marked. None has a test in the suite, because each test wou
   of confirmed trait scores, and keeps them unless the teacher chooses Replace (see R6). Manual
   answer entry in `components/teacher-scan.tsx` still overwrites confirmed answers with what the
   teacher types (deliberate, noted).
+
+- **G19. FIXED in code. A teacher's name-matching correction was silently replaced by a stale
+  account copy** (R3). Two devices on the matching screen: one corrects which student a page
+  belongs to, the account is rewritten by the other device's ordinary save, and the merge
+  (`mergeSessions`) kept one side's groups whole (`server.groups ?? local.groups`) — so the
+  fresh local correction lost to the stale account copy and the page was refiled under the
+  wrong child, who was then graded for it. Saves debounce 800 ms and the poll runs every 15 s,
+  so a local correction is routinely newer than the account. Now the groups merge row by row:
+  nothing one side has is dropped, two devices editing different rows both keep their edit, and
+  a same-row conflict is settled by the newer `ResolvedGroup.editedAt` (stamped by
+  `updateGroup`). Proven by `tests/scan-merge-matching.test.mjs` and the two-tab
+  `scripts/browser-check/scan-merge.mjs` (page-to-student by upload id). No migration: the scan
+  session is a JSONB `state` blob, not workspace columns, so the field needs no sync-function
+  change (§1.11).
