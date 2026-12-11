@@ -436,7 +436,35 @@ export function namePilesFor(sizes: number[], stackPile: boolean[]): number[][] 
 /** A scanned group after resolving it against the current roster, ready for
  * the teacher to confirm or correct before anything is saved. */
 export type ResolvedGroup = ScannedGroup & {
+  /**
+   * A stable, unique id for this row -- a uuid minted when the row is created,
+   * kept through every edit, and given fresh to each half of a split. It is the
+   * row's IDENTITY for sync and merge, never its position: two devices used to
+   * mint the same positional "group-0" and a merge then dropped one row's work
+   * (TASK3). The display order lives in `pageIndexes`, separate from this.
+   */
   key: string;
+  /**
+   * A logical clock for last-writer-wins merge across devices. Bumped above the
+   * row's current value on every change to it, and seeded from the server
+   * revision, so the latest edit to a row beats a stale copy and no two devices'
+   * wall clocks ever decide a conflict (that was the misfiling bug this replaces
+   * -- a later correction reverted to an earlier device's edit under clock skew).
+   */
+  rev: number;
+  /**
+   * A per-change id: the tiebreak when two devices' `rev`s are equal, so a merge
+   * picks the same winner whichever side is treated as "server" (the merge is
+   * commutative). Not a clock.
+   */
+  opId: string;
+  /**
+   * The teacher set this row aside on the matching screen (it was a session-level
+   * `discarded` set). It lives on the row so a keep/discard rides the same
+   * per-row merge as every other change and cannot be flipped back by the other
+   * device's stale copy. A set-aside row's pages are not filed on save.
+   */
+  setAside?: boolean;
   studentId: string | null;
   name: string;
   pageUploadIds: string[];
@@ -1037,7 +1065,12 @@ export function resolveScannedGroups(
         responses: gradedByGroup.get(i) ?? [],
         ...(seenByGroup.get(i) ? { seenFits: seenByGroup.get(i) } : {}),
         pageUploadIds: validPages.map((p) => pageUploadIds[p]),
-        key: "group-" + i,
+        // A stable unique id, never the position: see ResolvedGroup.key. `rev`
+        // starts a fresh matching's rows at 1; any later edit bumps it above
+        // that, and `opId` breaks ties. A split gives each half its own id.
+        key: crypto.randomUUID(),
+        rev: 1,
+        opId: crypto.randomUUID(),
         // Left unset on anything but a strong match: an ambiguous or shaky paper
         // must reach the teacher as a question, not as an answer they have to
         // notice is wrong.

@@ -305,16 +305,36 @@ computer can share one scan. They are separate from the workspace.
 - **Table.** One row per (teacher, assessment), holding `state jsonb` and `revision`, expiring
   after 7 days (`supabase/migrations/20261008170000_class_scan_sessions.sql:29-40`). It is
   purged daily at 09:30 UTC (`:59-68`).
-- **What it holds** (`lib/scan-session.ts:36-54`): piles, progress (**transcribed answers**),
-  groups (**names read**), discarded rows, upload ids, and the grading lock.
+- **What it holds** (`ScanSession`, `lib/scan-session.ts:179`): piles, progress (**transcribed
+  answers**), groups (**names read**), removed rows (tombstones), upload ids, and the grading
+  lock. `discarded` is still in the state but is now a **derived mirror** of the rows'
+  `setAside` flag, kept only so an older reader still sees it.
+- **How a matching row merges across two devices (TASK3).** The old merge guessed what changed
+  from two snapshots (`server.groups ?? local.groups`), which could not tell a row the other
+  device had not seen yet from a row deliberately removed -- so a correction reverted onto the
+  wrong child, a split's pre-split row came back, and under clock skew a later edit lost. Now
+  every row carries a stable `key` (a uuid, never its position), a logical `rev` and an `opId`
+  (`ResolvedGroup`, `lib/teacher-class-scan.ts:438`). A removal is recorded as a tombstone
+  (`ScanSession.removed`, `Tombstone` at `lib/scan-session.ts:231`), not merely an absence.
+  `mergeGroups` (`lib/scan-session.ts:535`) takes, per row id, the operation with the highest
+  `(rev, opId)` -- an edit (which bumps the row's rev above its creation) beats a stale copy, a
+  tombstone beats a device that still holds the row, and a final pass keeps each scanned page on
+  at most one surviving row. `rev` is a Lamport clock seeded by the server `revision`
+  (`nextRowRev`, `components/teacher-class-scan.tsx`), so two devices' order is the **server's**
+  order and no wall clock is ever read. Every row change goes through one path (`editRow` /
+  `removeRow`, same file); the created-id write-back after scoring and both split halves route
+  through it, so none keeps a stale rev. A row's set-aside is a per-row flag for the same
+  reason: "Keep this group" rides the per-row merge and the other device's stale copy cannot
+  flip it back.
 - **API.** `app/api/scans/session/route.ts`:
-  - PUT is revision-checked (`:214-235`), **except the first write**, which is an
-    unconditional upsert (`:193-212`).
+  - PUT is revision-checked (`:111`), **except the first write**, which is an unconditional
+    upsert (`:90`).
 - **Client.** `components/use-scan-session.ts`:
-  - debounced 800 ms (`:12`) and polled (`:196-218`);
-  - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
-    keeps the progress with more students graded (`mergeSessions`);
-  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`).
+  - debounced 800 ms (`:12`) and polled on a self-scheduling timer (`:260`, interval from
+    `scanPollMs`);
+  - on 409 it merges and retries once (`:146`), **even mid-grade** (gap G1); the merge keeps the
+    progress with more students graded and merges the rows by operation (`mergeSessions`,
+    `lib/scan-session.ts:592`).
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress
   (`components/teacher-class-scan.tsx:83`, `:410-421`). Its 7-day lifetime is checked only
   when it is read.

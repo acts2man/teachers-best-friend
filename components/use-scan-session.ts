@@ -327,5 +327,15 @@ export function useScanSession({
     }
   }, [url, available, assessmentId]);
 
-  return { clear, releaseGrading: releaseGradingNote, notice, synced: available, loaded: loadedState, error: errorState };
+  return {
+    clear,
+    releaseGrading: releaseGradingNote,
+    notice,
+    synced: available,
+    loaded: loadedState,
+    error: errorState,
+    // The last server revision this device saw, so a row operation's logical
+    // clock can be seeded by what the server has serialized -- not a wall clock.
+    revisionRef: revision,
+  };
 }

@@ -50,7 +50,9 @@ test("grading progress goes to whichever device got further", () => {
 });
 
 test("name matching on the account wins over a device still scanning", () => {
-  const groups = [{ key: "group-0", pageUploadIds: ["a"], candidateIds: [], responses: [] }];
+  // Set-aside is a per-row flag now (the `discarded` array is a derived mirror
+  // the merge recomputes from it); parseSession migrates an older session's array.
+  const groups = [{ key: "group-0", pageUploadIds: ["a"], candidateIds: [], responses: [], setAside: true }];
   const server = session({ piles: [[page("a")]], groups, pageUploadIds: ["a"], discarded: ["group-0"] });
   const local = session({ piles: [[page("a")]], progress: { graded: [], nextBatch: 1, scanId: null } });
   const merged = S.mergeSessions(server, local);

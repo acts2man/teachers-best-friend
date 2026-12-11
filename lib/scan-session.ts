@@ -181,9 +181,21 @@ export type ScanSession = {
   /** piles[i] is student i's pages in scan order; the last pile is open. */
   piles: ScanPage[][];
   progress: ScanProgress | null;
-  /** Graded students waiting for the teacher to confirm whose paper is whose. */
+  /** Graded students waiting for the teacher to confirm whose paper is whose.
+   * Each row carries a stable `key`, a logical `rev` and an `opId`: the merge
+   * orders changes by (rev, opId), which the server's revision seeds, instead
+   * of guessing what changed from two snapshots. */
   groups: ResolvedGroup[] | null;
-  /** Keys of groups the teacher set aside on the matching screen. */
+  /** Rows the teacher removed (a split's pre-split row, an undone-away row),
+   * recorded as gone rather than merely absent: a removal is an operation, so
+   * the other device -- which still has the row but never saw it go -- does not
+   * resurrect it on a merge (the split row used to come back onto one child).
+   * Each tombstone carries the removed row's `key` and the (rev, opId) of the
+   * removal, so a later re-creation of that key can still win. */
+  removed?: Tombstone[];
+  /** Keys of rows the teacher set aside on the matching screen. DERIVED from
+   * the rows' `setAside` flag and kept only so an older reader still sees it;
+   * the row flag is the source of truth, and the merge reads that. */
   discarded: string[];
   /** The graded pages' upload ids, in scan order (for the matching screen). */
   pageUploadIds: string[];
@@ -212,6 +224,11 @@ export type ScanSession = {
    */
   dismissed?: string[];
 };
+
+/** A removed row, recorded so the removal survives a merge (ScanSession.removed).
+ * `key` is the row's stable id; `rev`/`opId` order the removal against any
+ * edit or re-creation of that same id, exactly as a live row is ordered. */
+export type Tombstone = { key: string; rev: number; opId: string };
 
 /** How often a grading device refreshes its "I am grading this" note. The
  * component heartbeat; kept here so the stale window below is derived from it. */
@@ -288,32 +305,62 @@ export function parseSession(raw: unknown): ScanSession | null {
         )
     : [];
   const progress = parseProgress(r.progress);
+  // Rows saved by an older app carried their set-aside state in a separate
+  // `discarded` list and no (rev, opId): migrate both so the row is the single
+  // source of truth. A row with no rev reads as rev 0, so any edit since beats
+  // it. The new identity/operation fields (key, rev, opId, setAside) MUST ride
+  // through here or a reload would silently reset them -- tests/scan-ops.test.mjs
+  // fails if any does.
+  const wasDiscarded = new Set(
+    Array.isArray(r.discarded) ? r.discarded.filter((k): k is string => typeof k === "string") : [],
+  );
   const groups = Array.isArray(r.groups)
-    ? r.groups.filter(
-        (g): g is ResolvedGroup =>
-          !!g &&
-          typeof g.key === "string" &&
-          Array.isArray(g.pageUploadIds) &&
-          Array.isArray(g.candidateIds) &&
-          Array.isArray(g.responses),
-      )
+    ? r.groups
+        .filter(
+          (g): g is ResolvedGroup =>
+            !!g &&
+            typeof g.key === "string" &&
+            Array.isArray(g.pageUploadIds) &&
+            Array.isArray(g.candidateIds) &&
+            Array.isArray(g.responses),
+        )
+        .map((g) => {
+          const { setAside: _s, ...rest } = g as ResolvedGroup;
+          void _s;
+          const setAside = (g as ResolvedGroup).setAside === true || wasDiscarded.has(g.key);
+          return {
+            ...rest,
+            rev: typeof g.rev === "number" && Number.isFinite(g.rev) ? g.rev : 0,
+            opId: typeof g.opId === "string" ? g.opId : "",
+            ...(setAside ? { setAside: true as const } : {}),
+          } satisfies ResolvedGroup;
+        })
     : null;
+  const removed = Array.isArray(r.removed)
+    ? r.removed
+        .filter(
+          (t): t is Tombstone =>
+            !!t && typeof t.key === "string" && typeof t.rev === "number" && typeof t.opId === "string",
+        )
+        .map((t) => ({ key: t.key, rev: t.rev, opId: t.opId }))
+    : undefined;
   const grading =
     r.grading && typeof r.grading.device === "string" && typeof r.grading.at === "number"
       ? { device: r.grading.device, at: r.grading.at }
       : null;
   const failed = cleanFailed(r.failed);
   const dismissed = failed ? cleanDismissed(r.dismissed, failed) : undefined;
+  const liveGroups = groups && groups.length ? groups : null;
   const session: ScanSession = {
     v: 1,
     ...(failed ? { failed } : {}),
     ...(dismissed ? { dismissed } : {}),
+    ...(removed && removed.length ? { removed } : {}),
     piles: piles.length ? piles : [[]],
     progress,
-    groups: groups && groups.length ? groups : null,
-    discarded: Array.isArray(r.discarded)
-      ? r.discarded.filter((k): k is string => typeof k === "string")
-      : [],
+    groups: liveGroups,
+    // The mirror of the rows' set-aside flags (see ScanSession.discarded).
+    discarded: liveGroups ? liveGroups.filter((g) => g.setAside).map((g) => g.key) : [],
     pageUploadIds: Array.isArray(r.pageUploadIds)
       ? r.pageUploadIds.filter((k): k is string => typeof k === "string")
       : [],
@@ -461,6 +508,87 @@ export function gradingElsewhere(s: ScanSession | null, device: string, now: num
  * groups to whichever side has them (the server's if both do: it is the
  * version the other device has been editing).
  */
+/** Whether (aRev, aOp) is a later operation than (bRev, bOp): higher rev wins,
+ * and an equal rev is broken by the opId lexically. A total order independent
+ * of which side it is compared from, so a merge is commutative. */
+function laterOp(aRev: number, aOp: string, bRev: number, bOp: string): boolean {
+  if (aRev !== bRev) return aRev > bRev;
+  return aOp > bOp;
+}
+
+/**
+ * Merge two devices' name-matching rows by the operations recorded on them,
+ * not by guessing what changed from two snapshots.
+ *
+ * Each row and each tombstone carries (rev, opId). For every row id the latest
+ * operation wins: an edit (which bumped the row's rev above its creation) beats
+ * a stale copy of the same row, and a removal (a tombstone) beats a device that
+ * still holds the row but never saw it go -- so a split's pre-split row stays
+ * gone instead of coming back onto one child. A re-created id with a higher rev
+ * still wins over its own tombstone. Then a final pass guarantees the one
+ * invariant the matching screen and save depend on: a scanned page sits on at
+ * most one surviving row. If two rows of different ids claim the same page
+ * (two devices split the same row, say), the later row keeps it whole and the
+ * earlier is removed -- a row is never left with some of its pages. Pure and
+ * commutative in its winner selection.
+ */
+export function mergeGroups(
+  serverGroups: ResolvedGroup[] | null,
+  serverRemoved: Tombstone[] | undefined,
+  localGroups: ResolvedGroup[] | null,
+  localRemoved: Tombstone[] | undefined,
+): { groups: ResolvedGroup[] | null; removed: Tombstone[] } {
+  const best = new Map<string, { rev: number; opId: string; tomb: boolean; row?: ResolvedGroup }>();
+  const order: string[] = [];
+  const put = (key: string, rev: number, opId: string, tomb: boolean, row?: ResolvedGroup) => {
+    const cur = best.get(key);
+    if (!cur) order.push(key);
+    if (!cur || laterOp(rev, opId, cur.rev, cur.opId)) best.set(key, { rev, opId, tomb, row: tomb ? undefined : row });
+  };
+  for (const g of serverGroups ?? []) put(g.key, g.rev ?? 0, g.opId ?? "", false, g);
+  for (const g of localGroups ?? []) put(g.key, g.rev ?? 0, g.opId ?? "", false, g);
+  for (const t of serverRemoved ?? []) put(t.key, t.rev ?? 0, t.opId ?? "", true);
+  for (const t of localRemoved ?? []) put(t.key, t.rev ?? 0, t.opId ?? "", true);
+
+  const removed: Tombstone[] = [];
+  const winners: { key: string; rev: number; opId: string; row: ResolvedGroup }[] = [];
+  for (const key of order) {
+    const b = best.get(key)!;
+    if (b.tomb) removed.push({ key, rev: b.rev, opId: b.opId });
+    else if (b.row) winners.push({ key, rev: b.rev, opId: b.opId, row: b.row });
+  }
+  // One page on at most one row: hand each page to the later row, and remove
+  // (tombstone) any row that loses a page it shared, whole, so no row is left
+  // half its pages.
+  const byLatest = [...winners].sort((a, b) =>
+    a.rev !== b.rev
+      ? b.rev - a.rev
+      : a.opId !== b.opId
+        ? a.opId < b.opId
+          ? 1
+          : -1
+        : // opIds are uuids, so equal only for the same operation; the key is a
+          // last tiebreak so the order never depends on which side was passed first.
+          a.key < b.key
+          ? 1
+          : a.key > b.key
+            ? -1
+            : 0,
+  );
+  const claimed = new Set<string>();
+  const keep = new Set<string>();
+  for (const w of byLatest) {
+    if (w.row.pageUploadIds.some((u) => claimed.has(u))) {
+      removed.push({ key: w.key, rev: w.rev, opId: w.opId });
+      continue;
+    }
+    for (const u of w.row.pageUploadIds) claimed.add(u);
+    keep.add(w.key);
+  }
+  const groups = winners.filter((w) => keep.has(w.key)).map((w) => w.row);
+  return { groups: groups.length ? groups : null, removed };
+}
+
 export function mergeSessions(server: ScanSession, local: ScanSession, device?: string): ScanSession {
   const piles = server.piles.map((p) => [...p]);
   const onServer = new Set(piles.flat().map((p) => p.bodyId));
@@ -493,7 +621,10 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
               local.progress.nextBatch > server.progress.nextBatch)
           ? local.progress
           : server.progress;
-  const groups = server.groups ?? local.groups;
+  // Rows are merged by recorded operation (mergeGroups), not by taking one
+  // side's whole list: a correction on one device and a set-aside on the other
+  // both survive, and a split's removed row does not come back.
+  const { groups, removed } = mergeGroups(server.groups, server.removed, local.groups, local.removed);
   // Failed pages: every other device's count as the server has it, and this
   // device's own as this device knows it (it is the only one that writes it).
   // Without a device, the larger of the two for each.
@@ -508,11 +639,17 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
     v: 1,
     ...(failed ? { failed } : {}),
     ...(dismissed ? { dismissed } : {}),
+    ...(removed.length ? { removed } : {}),
     piles: piles.length ? piles : [[]],
     progress: groups ? null : progress,
     groups,
-    discarded: server.groups ? server.discarded : local.discarded,
-    pageUploadIds: server.groups ? server.pageUploadIds : local.pageUploadIds,
+    // The set-aside mirror follows the merged rows' own flags (the merge read
+    // each row's `setAside` with its (rev, opId), so a keep/discard cannot be
+    // flipped back by the other side).
+    discarded: groups ? groups.filter((g) => g.setAside).map((g) => g.key) : [],
+    // The scan-order upload list belongs to whichever side authored the
+    // matching; the server's when both have one, as it is the base.
+    pageUploadIds: server.groups ? server.pageUploadIds : groups ? local.pageUploadIds : [],
     grading: server.grading ?? local.grading,
   };
 }
