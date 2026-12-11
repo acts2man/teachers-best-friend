@@ -4,6 +4,7 @@ import {
   mergeSessions,
   parseSession,
   releaseGrading,
+  restampPendingOps,
   scanPollMs,
   sessionFingerprint,
   type ScanSession,
@@ -114,7 +115,17 @@ export function useScanSession({
   const [errorState, setErrorState] = useState(false);
   // What this device was last told by, or last told, the server.
   const revision = useRef(0);
+  // The revision whose state this device has actually APPLIED. The
+  // "nothing new since last time" shortcut keys off this rather than off
+  // `revision`, which is also the `baseRevision` of a PUT: the two mean
+  // different things, and tying the shortcut to what was applied keeps it
+  // honest if they ever diverge (review of #225).
+  const appliedRevision = useRef(-1);
   const agreed = useRef<string | null>(null);
+  // The last state this device and the account agreed on, kept whole and not
+  // just as a fingerprint: restampPendingOps compares against it to tell this
+  // device's own unsent edits from rows it merely adopted (review of #225).
+  const agreedSession = useRef<ScanSession | null>(null);
   const loaded = useRef(false);
   const latest = useRef(session);
   const applyRef = useRef(apply);
@@ -145,18 +156,34 @@ export function useScanSession({
           if (r.status === 503) return setAvailable(false);
           if (r.status === 409) {
             // The other device saved first. Keep both sides' work and try again.
+            // This device's unsent edits are lifted above the revision the
+            // account just reported, so the order is the order the SERVER
+            // accepted writes in -- a device that had fallen behind does not
+            // lose the teacher's later correction (review of #225).
             const remote = (await r.json()) as Remote;
             revision.current = remote.revision;
             const theirs = parseSession(remote.state);
+            const base = agreedSession.current;
             agreed.current = theirs ? sessionFingerprint(theirs) : null;
-            state = theirs ? mergeSessions(theirs, state, failedKey ?? device) : state;
+            agreedSession.current = theirs;
+            state = theirs
+              ? mergeSessions(
+                  theirs,
+                  restampPendingOps(base, theirs, state, remote.revision),
+                  failedKey ?? device,
+                )
+              : state;
             applyRef.current(state);
             continue;
           }
           if (!r.ok) return;
           const d = (await r.json()) as { revision: number };
           revision.current = d.revision;
+          // Our own write is, by definition, the state this device has applied,
+          // so the next poll has nothing new to pick up at this revision.
+          appliedRevision.current = d.revision;
           agreed.current = sessionFingerprint(state);
+          agreedSession.current = state;
           markSynced(assessmentId, true);
           return;
         }
@@ -211,10 +238,11 @@ export function useScanSession({
       loaded.current = true;
       if (first) setLoadedState(true);
       const mine = latest.current;
-      if (remote.revision === revision.current && !first) return;
+      if (remote.revision === appliedRevision.current && !first) return;
       const theirs = parseSession(remote.state);
       if (!theirs) {
         revision.current = remote.revision;
+        if (!pausedRef.current) appliedRevision.current = remote.revision;
         // Nothing on the account. If this device has a scan (an offline start,
         // or one from before this existed), put it there for the other device.
         if (first && mine) {
@@ -225,24 +253,44 @@ export function useScanSession({
         } else if (!first && remote.revision === 0 && agreed.current) {
           // The other device saved the class or started over.
           agreed.current = null;
+          agreedSession.current = null;
           markSynced(assessmentId, false);
           if (!pausedRef.current) applyRef.current(null);
         }
         return;
       }
+      // A paused device must NOT advance `revision` here. `revision.current` is
+      // the `baseRevision` of every PUT, so advertising a revision for state
+      // this device never applied makes the route accept its next save
+      // UNCONDITIONALLY -- no 409, no merge, no restamp -- and the other
+      // device's correction is replaced with nothing said. An earlier attempt
+      // at the lagging-device fix moved this line above the paused check and
+      // did exactly that: a page the teacher had just moved to Amelia R. went
+      // back to Ethan W. in the account and on both screens. The lagging device
+      // is fixed by restampPendingOps below, which needs no change here
+      // (review of #225, round 2).
       if (pausedRef.current) return;
       revision.current = remote.revision;
+      appliedRevision.current = remote.revision;
       markSynced(assessmentId, true);
       const mineChanged =
         !!mine && sessionFingerprint(mine) !== (agreed.current ?? sessionFingerprint(theirs));
       if (mine && mineChanged && (first || agreed.current)) {
-        // Both sides moved: keep everything from both, then save that.
-        const merged = mergeSessions(theirs, mine, failedKey ?? device);
+        // Both sides moved: keep everything from both, then save that. This
+        // device's unsent edits are lifted above the account's revision first,
+        // so the merge orders by the server's acceptance, not by who polled.
+        const merged = mergeSessions(
+          theirs,
+          restampPendingOps(agreedSession.current, theirs, mine, remote.revision),
+          failedKey ?? device,
+        );
         agreed.current = sessionFingerprint(theirs);
+        agreedSession.current = theirs;
         applyRef.current(merged);
         await put(merged);
       } else {
         agreed.current = sessionFingerprint(theirs);
+        agreedSession.current = theirs;
         applyRef.current(theirs);
       }
       setNotice(first && !mine ? "Picked up the scan from your other device." : "");
@@ -317,7 +365,9 @@ export function useScanSession({
   /** The class was saved or the teacher started over: clear it everywhere. */
   const clear = useCallback(async () => {
     agreed.current = null;
+    agreedSession.current = null;
     revision.current = 0;
+    appliedRevision.current = -1;
     markSynced(assessmentId, false);
     if (!available) return;
     try {
@@ -327,5 +377,15 @@ export function useScanSession({
     }
   }, [url, available, assessmentId]);
 
-  return { clear, releaseGrading: releaseGradingNote, notice, synced: available, loaded: loadedState, error: errorState };
+  return {
+    clear,
+    releaseGrading: releaseGradingNote,
+    notice,
+    synced: available,
+    loaded: loadedState,
+    error: errorState,
+    // The last server revision this device saw, so a row operation's logical
+    // clock can be seeded by what the server has serialized -- not a wall clock.
+    revisionRef: revision,
+  };
 }

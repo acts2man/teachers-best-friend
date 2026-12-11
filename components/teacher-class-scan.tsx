@@ -55,6 +55,7 @@ import {
   type ScanPage,
   type ScanProgress,
   type ScanSession,
+  type Tombstone,
 } from "@/lib/scan-session";
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
@@ -349,7 +350,16 @@ export function ClassScanPanel({
   }
   const [pageUploadIds, setPageUploadIds] = useState<string[]>([]);
   const [groups, setGroups] = useState<ResolvedGroup[] | null>(null);
-  const [discarded, setDiscarded] = useState<Set<string>>(new Set());
+  // Rows the teacher removed (a split's pre-split row), recorded so the other
+  // device does not resurrect them on a merge (lib/scan-session mergeGroups).
+  const [removed, setRemoved] = useState<Tombstone[]>([]);
+  // Set-aside is a per-row flag now (ResolvedGroup.setAside), so a keep/discard
+  // merges with the row and cannot be flipped back by the other device. This
+  // Set is just the derived view the rest of the screen reads.
+  const discarded = useMemo(
+    () => new Set((groups ?? []).filter((g) => g.setAside).map((g) => g.key)),
+    [groups],
+  );
   const [saving, setSaving] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   // Photos the teacher picked to import, waiting on the fix-the-split screen.
@@ -416,6 +426,7 @@ export function ClassScanPanel({
       piles,
       progress,
       groups,
+      ...(groups && removed.length ? { removed } : {}),
       discarded: [...discarded].sort(),
       pageUploadIds: groups ? pageUploadIds : [],
       grading: null,
@@ -426,7 +437,7 @@ export function ClassScanPanel({
     };
     if (isEmptySession(s)) return null;
     return s;
-  }, [piles, progress, groups, discarded, pageUploadIds, remoteFailed, dismissed, failedKey, ownFailed]);
+  }, [piles, progress, groups, removed, discarded, pageUploadIds, remoteFailed, dismissed, failedKey, ownFailed]);
   const otherFailed = failedElsewhere({ failed: { ...remoteFailed, [failedKey]: ownFailed }, dismissed }, failedKey);
   /** Shows what the other device saved. `null` means it saved the class or
    * started over, so this device clears too -- without releasing the pages,
@@ -438,7 +449,8 @@ export function ClassScanPanel({
     setEdited(next ? next.piles : EMPTY);
     setProgress(next?.progress ?? null);
     setGroups(next?.groups ?? null);
-    setDiscarded(new Set(next?.discarded ?? []));
+    // Set-aside rides on the rows now; tombstones come with them.
+    setRemoved(next?.removed ?? []);
     setPageUploadIds(next?.pageUploadIds ?? []);
     resumeRef.current = false;
   }
@@ -1020,7 +1032,7 @@ export function ClassScanPanel({
     setPageUploadIds([]);
     setGroups(null);
     setShownRun(null);
-    setDiscarded(new Set());
+    setRemoved([]);
     // The out-of-credits path shows one combined message instead (SF5), so it
     // keeps the pages silently to avoid two toasts that seem to disagree.
     if (opts?.silent) return;
@@ -1052,7 +1064,7 @@ export function ClassScanPanel({
     setPageUploadIds([]);
     setGroups(null);
     setShownRun(null);
-    setDiscarded(new Set());
+    setRemoved([]);
   }
 
   /**
@@ -1416,6 +1428,8 @@ export function ClassScanPanel({
     ).filter((_, i) => showAll || done.has(i));
     setPageUploadIds(ids);
     setShownRun({ names, ids, nameIds });
+    // A fresh matching starts with no leftover tombstones from a prior one.
+    setRemoved([]);
     if (!resolved.length)
       toast.error(
         "No student work could be identified on these pages. The pages are saved — try re-scanning them more clearly.",
@@ -1597,7 +1611,7 @@ export function ClassScanPanel({
     setProgress(null);
     toast.dismiss("scan-regrade-" + a.id);
     setGroups(null);
-    setDiscarded(new Set());
+    setRemoved([]);
     setStatus("Uploading " + files.length + " page" + (files.length === 1 ? "" : "s") + "…");
     try {
       const pages: Page[] = [];
@@ -1636,17 +1650,48 @@ export function ClassScanPanel({
     }
   }
 
+  // One logical clock for every row change: above the highest rev the device
+  // has seen (its own live rows and its tombstones) AND the last server
+  // revision, so an edit always outranks the row it edits, and an edit made
+  // after seeing the other device's save (a higher server revision) outranks an
+  // earlier one -- with no wall clock anywhere. Seeding by the server revision
+  // is what makes the two devices' order the SERVER's order (TASK3).
+  function nextRowRev(): number {
+    const seen = [
+      sync.revisionRef.current,
+      ...(groups ?? []).map((g) => g.rev ?? 0),
+      ...removed.map((t) => t.rev ?? 0),
+    ];
+    return Math.max(0, ...seen) + 1;
+  }
+
+  // THE one path a matching row's content or set-aside state ever changes: it
+  // stamps the row with the next rev and a fresh opId, so the change carries its
+  // order into every merge. A change that skipped this -- the created id written
+  // back after scoring, a split half built by spreading -- kept the row's old
+  // rev and lost to a stale copy on the other device. That was the misfiling.
+  function editRow(key: string, patch: Partial<ResolvedGroup>) {
+    const rev = nextRowRev();
+    const opId = crypto.randomUUID();
+    setGroups((g) => (g ? g.map((row) => (row.key === key ? { ...row, ...patch, rev, opId } : row)) : g));
+  }
+
+  // A row is removed for good by recording a tombstone at the next rev, so the
+  // other device -- which may still hold the row -- reads it as removed rather
+  // than merely missing and does not bring it back (the split's pre-split row
+  // used to reappear onto one child). The only remover today is the split,
+  // which tombstones the pre-split row inline as it inserts the two halves
+  // (splitGroup); a general remover will be wanted once undoing a student's
+  // only page keeps the matching (that lands with PR #223).
+
   function updateGroup(key: string, patch: Partial<ResolvedGroup>) {
-    setGroups((g) => g && g.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+    editRow(key, patch);
   }
 
   function toggleDiscard(key: string) {
-    setDiscarded((d) => {
-      const next = new Set(d);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    const row = (groups ?? []).find((g) => g.key === key);
+    if (!row) return;
+    editRow(key, { setAside: !row.setAside });
   }
 
   /**
@@ -1685,14 +1730,8 @@ export function ClassScanPanel({
     // scan session, the leftover-pages count and a resume all read it as
     // unmatched -- which left the session un-cleared after scoring (B1b).
     if (created.length)
-      setGroups((prev) =>
-        prev
-          ? prev.map((g) => {
-              const r = rows.find((x) => x.key === g.key);
-              return r && !g.studentId ? { ...g, studentId: r.studentId } : g;
-            })
-          : prev,
-      );
+      for (const r of rows)
+        if (!kept.find((g) => g.key === r.key)?.studentId) editRow(r.key, { studentId: r.studentId });
     // Fold one student onto the LATEST workspace. The real fold lives in
     // lib/teacher-workflow.ts (foldWritingStudent) so the component and its
     // test run the SAME code: it keeps every student already in `ws` (a rename,
@@ -2031,11 +2070,19 @@ export function ClassScanPanel({
     if (writing) {
       const firstIds = g.pageUploadIds.slice(0, at);
       const secondIds = g.pageUploadIds.slice(at);
+      // The pre-split row is removed (tombstoned) and replaced by two rows, each
+      // with its own fresh id -- never the old key with a "-1"/"-2" suffix, which
+      // two devices could both mint. The halves inherit the parent's set-aside.
+      const rev = nextRowRev();
+      const aside = g.setAside ? { setAside: true as const } : {};
       const rows: ResolvedGroup[] = [
-        { ...g, key: g.key + "-1", pageIndexes: first, pageUploadIds: firstIds, responses: [] },
+        { ...g, ...aside, key: crypto.randomUUID(), rev, opId: crypto.randomUUID(), pageIndexes: first, pageUploadIds: firstIds, responses: [] },
         {
           ...g,
-          key: g.key + "-2",
+          ...aside,
+          key: crypto.randomUUID(),
+          rev,
+          opId: crypto.randomUUID(),
           pageIndexes: second,
           pageUploadIds: secondIds,
           responses: [],
@@ -2049,13 +2096,8 @@ export function ClassScanPanel({
         },
       ];
       const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();
+      setRemoved((prev) => [...prev.filter((t) => t.key !== g.key), { key: g.key, rev, opId: crypto.randomUUID() }]);
       setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? rows : [x])) : prev));
-      setDiscarded((d) => {
-        if (!d.has(g.key)) return d;
-        const next = new Set(d);
-        next.add(g.key + "-1").add(g.key + "-2");
-        return next;
-      });
       toast.success("Split into two students. Choose who the second one is, then score.");
       return;
     }
@@ -2094,20 +2136,19 @@ export function ClassScanPanel({
       // student's paper with it: keep the row as it was instead (review).
       if (!one?.responses.length || !two?.responses.length)
         throw new Error("One of the two papers came back with no answers.");
+      // Each half its own fresh id, the parent removed (tombstoned); the halves
+      // inherit the parent's set-aside. See the writing branch above.
+      const rev = nextRowRev();
+      const aside = g.setAside ? { setAside: true as const } : {};
       const rows: ResolvedGroup[] = [
-        { ...one, key: g.key + "-1", studentId: g.studentId, name: g.name, candidateIds: g.candidateIds, suggestedId: g.suggestedId, matchConfidence: g.matchConfidence, unassigned: g.unassigned },
-        { ...two, key: g.key + "-2", studentId: null, candidateIds: [], suggestedId: null, matchConfidence: 0, unassigned: "split", name: two.detectedName || "" },
+        { ...one, ...aside, key: crypto.randomUUID(), rev, opId: crypto.randomUUID(), studentId: g.studentId, name: g.name, candidateIds: g.candidateIds, suggestedId: g.suggestedId, matchConfidence: g.matchConfidence, unassigned: g.unassigned },
+        { ...two, ...aside, key: crypto.randomUUID(), rev, opId: crypto.randomUUID(), studentId: null, candidateIds: [], suggestedId: null, matchConfidence: 0, unassigned: "split", name: two.detectedName || "" },
       ];
       // Only onto the same row: if the screen moved on while this graded (a new
       // scan, another device), nothing is replaced.
       const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();
+      setRemoved((prev) => [...prev.filter((t) => t.key !== g.key), { key: g.key, rev, opId: crypto.randomUUID() }]);
       setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? rows : [x])) : prev));
-      setDiscarded((d) => {
-        if (!d.has(g.key)) return d;
-        const next = new Set(d);
-        next.add(g.key + "-1").add(g.key + "-2");
-        return next;
-      });
       toast.success("Split into two students and graded again. Choose who the second one is.");
     } catch (e) {
       toast.error(describeFailure(e, "Couldn't grade the two papers separately. Nothing was changed — try again."));
