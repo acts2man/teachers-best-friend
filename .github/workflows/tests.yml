@@ -49,3 +49,74 @@ jobs:
         # A test with a fixed date in it passes until the calendar reaches
         # that date, then fails for a reason that is not the code's.
         run: npm run test:clock
+
+  # The browser checks in scripts/browser-check/ drive the real production build
+  # in a real browser. Until this existed none of them ran on GitHub: every one
+  # was run by hand, so a fixed bug could come back silently and only a reviewer
+  # who happened to re-run the right script would notice. Two blockers in the
+  # camera and matching work were found that way and neither would have been
+  # caught by the suite above.
+  #
+  # Not all of them run here -- the full set takes far too long for every push.
+  # This is the set that covers the paths where being wrong is SILENT: a page
+  # attached to the wrong student, work that disappears, or a button that looks
+  # like it did nothing. They assert on-screen position, not just that an
+  # element exists, because an element rendered below the fold passed a 148/148
+  # suite once.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the production target Netlify publishes
+        run: npm run build:netlify
+
+      - name: Start the production server
+        run: |
+          npx next start -p 3180 > /tmp/server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3180/login; then
+              echo "server up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "server did not come up"; cat /tmp/server.log; exit 1
+
+      - name: Fail if the server did not actually bind the port
+        # A stale process holding the port means the checks silently run against
+        # the wrong build and report a false pass. This has happened.
+        run: |
+          if grep -q EADDRINUSE /tmp/server.log; then
+            echo "EADDRINUSE: another process holds 3180"; cat /tmp/server.log; exit 1
+          fi
+
+      - name: Build the fixture
+        run: node scripts/browser-check/make-fixture.mjs
+
+      - name: Browser checks
+        env:
+          BASE_URL: http://127.0.0.1:3180
+        run: |
+          fail=0
+          for c in scan-safety add-student-work-camera add-student-work page-mixup writing-class-set confirm-matches routes; do
+            echo "::group::$c"
+            if node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; fail=1; fi
+            echo "::endgroup::"
+          done
+          exit $fail
+
+      - name: Server log on failure
+        if: failure()
+        run: cat /tmp/server.log
