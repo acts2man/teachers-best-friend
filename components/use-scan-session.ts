@@ -10,13 +10,6 @@ import {
 } from "@/lib/scan-session";
 /** How long after the last change a save waits, so a burst of edits is one save. */
 const SAVE_DELAY_MS = 800;
-/**
- * How long a read of the account may hang before this device treats it as a
- * failure. Generous on purpose -- a slow classroom connection should be waited
- * for, not given up on -- but finite, because an unanswered request used to
- * leave the panel in "loading" with no way out.
- */
-const PULL_TIMEOUT_MS = 15000;
 
 /** This browser's id, so a device can tell its own grading lock from another's. */
 /** This tab's id, kept across its reloads (sessionStorage) and different in
@@ -192,14 +185,18 @@ export function useScanSession({
     // success (review of #222).
     let r: Response;
     try {
-      // A request that never ANSWERS is none of the three failures above: the
-      // fetch does not throw, there is no status and there is no body, so
-      // without a deadline `await fetch` stays pending and the panel sits in
-      // "loading" forever -- on a phone that has dropped to one bar, which is a
-      // classroom, not an edge case. The timeout turns that into the thrown
-      // case below, which settles the flag and lets the header fall back to
-      // navigating.
-      r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(PULL_TIMEOUT_MS) });
+      // NOT given a deadline, deliberately. A read that never answers does
+      // leave the panel in "loading" -- but a deadline aborts a slow-but-REAL
+      // read too, and the abort lands in the catch below, which settles
+      // `loaded`. That makes `cameraControlState` report "ready" while the
+      // session has not in fact reported back, so the header opens the shutter
+      // over a saved matching screen the teacher cannot see, and nothing is
+      // ever written to the account. Measured: with a 16s read, main renders
+      // the matching screen and saves; a 15s deadline renders nothing, saves
+      // nothing, and opens the camera. The hang is the lesser harm, and fixing
+      // it properly means an errored session must NAVIGATE rather than report
+      // ready -- which is a change to the camera gate, not to this fetch.
+      r = await fetch(url, { cache: "no-store" });
     } catch {
       setLoadedState(true);
       setErrorState(true);

@@ -11,10 +11,14 @@
 //      lib/navigate.ts). Four taps meant four Back presses that each landed on
 //      the same screen -- and on Android, Back is how you leave a page, so that
 //      reads as the button having broken it.
-//   3. A read of the account that never ANSWERS is not a thrown fetch, not a
-//      status and not a bad body, so without a deadline the panel sat in
-//      "loading" forever and the header could never open the camera in one tap
-//      -- on a phone that has dropped to one bar, which is a classroom.
+// A third defect -- a read that never answers leaves the panel in "loading" --
+// is NOT covered here and is NOT fixed. The obvious fix, a deadline on the
+// fetch, aborts a slow-but-real read too, and the abort makes the app believe
+// the session reported back: measured, a 16s read then rendered no matching
+// screen, saved nothing, and let the header open the camera over work the
+// teacher could not see. Fixing it means making an errored session navigate
+// rather than report ready, which is a change to the camera gate (review
+// of #226).
 //
 // At 412x915 (Android-sized, touch, a Brave/Android UA -- Michael's phone) and
 // 1366x768, with /api/* mocked: no AI spend, no real camera, no database.
@@ -127,7 +131,6 @@ function makeContext(browser, { W, H, mobile, ua }, sessions = {}) {
 }
 
 const headerAdd = (page) => page.getByRole("button", { name: /Add student work/ });
-const shutter = (page) => page.locator("button.scan-camera-shutter");
 const panel = (page) => page.locator(".class-scan-panel");
 const dialog = (page) => page.locator('[role="alertdialog"], [role="dialog"]').filter({ hasText: /Start over and clear/ });
 
@@ -136,6 +139,13 @@ async function openMoreOptions(page) {
   const more = panel(page).locator("details.more-options, details").first();
   await more.evaluate((d) => (d.open = true)).catch(() => {});
   await sleep(250);
+}
+
+/** Collect page errors from the moment the page exists, not after the fact. */
+function watchErrors(page) {
+  const errs = [];
+  page.on("pageerror", (e) => errs.push(String(e)));
+  return errs;
 }
 
 async function gotoResponses(page, id) {
@@ -157,6 +167,7 @@ async function run(view) {
       "writing-demo": { state: savedSession() },
     });
     const page = await ctx.newPage();
+    const errs = watchErrors(page);
     await gotoResponses(page, "writing-demo");
     await openMoreOptions(page);
 
@@ -180,11 +191,25 @@ async function run(view) {
           !/session|revision|payload|endpoint|sync\b/i.test(text),
           `${label} 1: no jargon a grade-4 teacher would not use`,
         );
+        // The WHOLE dialog, and both footer buttons, must be on screen -- not
+        // just its top edge. A message rendered 431px below the fold passed a
+        // 60/60 existence suite in this repo once; asserting only `top` would
+        // let a dialog whose "Keep my pages" sat off screen pass this one.
         const box = await dialog(page).boundingBox();
         check(
-          !!box && box.y >= 0 && box.y < view.H,
-          `${label} 1: the dialog is inside the viewport (top=${box ? Math.round(box.y) : "none"}, h=${view.H})`,
+          !!box && box.y >= 0 && box.y + box.height <= view.H,
+          `${label} 1: the whole dialog is inside the viewport (top=${box ? Math.round(box.y) : "none"}, bottom=${box ? Math.round(box.y + box.height) : "none"}, h=${view.H})`,
         );
+        for (const [name, re] of [["Keep my pages", /Keep my pages/], ["Start over", /^Start over$/]]) {
+          const b = await dialog(page).getByRole("button", { name: re }).boundingBox();
+          check(
+            !!b && b.y >= 0 && b.y + b.height <= view.H,
+            `${label} 1: "${name}" is fully on screen (top=${b ? Math.round(b.y) : "none"}, bottom=${b ? Math.round(b.y + b.height) : "none"})`,
+          );
+        }
+        // "Keep my pages" must be what a stray Enter does.
+        const focused = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+        check(/Keep my pages/.test(focused), `${label} 1: the safe choice has focus on open (got "${focused}")`);
 
         // Cancel: the pages stay, and nothing is written to the account.
         await page.getByRole("button", { name: /Keep my pages/ }).click();
@@ -204,6 +229,11 @@ async function run(view) {
         await sleep(1500);
         const gone = await panel(page).getByText(/No pages scanned yet|Scan student work/).first().isVisible().catch(() => false);
         check(gone, `${label} 1: confirming DOES clear the pages`);
+        check(
+          sessionWrites.includes("DELETE"),
+          `${label} 1: confirming DELETEs the account copy, so the other device really does clear (${sessionWrites.join(",") || "none"})`,
+        );
+        check(errs.length === 0, `${label} 1: no page errors (${errs.join(" | ") || "none"})`);
       }
     }
     await ctx.close();
@@ -213,6 +243,7 @@ async function run(view) {
   {
     const { ctx } = await makeContext(browser, view, { "writing-demo": { hang: true } });
     const page = await ctx.newPage();
+    const errs2 = watchErrors(page);
     // Start on the rubric step so the first tap legitimately changes the tab.
     await page.goto(`${BASE}/assessments?id=writing-demo`, { waitUntil: "domcontentloaded" });
     await sleep(1500);
@@ -233,26 +264,14 @@ async function run(view) {
       afterAll - start <= 1,
       `${label} 2: four taps cost at most one Back press in total (grew ${afterAll - start})`,
     );
-    await ctx.close();
-  }
-
-  // ---- 3. a read that never answers settles, so one tap still opens ----
-  {
-    const { ctx } = await makeContext(browser, view, { "writing-demo": { hang: true } });
-    const page = await ctx.newPage();
-    await gotoResponses(page, "writing-demo");
-    // Wait out the deadline (PULL_TIMEOUT_MS = 15s) plus a poll.
-    await sleep(22000);
-    await headerAdd(page).click();
-    await sleep(2500);
-    const opened = await shutter(page).isVisible().catch(() => false);
+    // Back must still get her out of the test, not land on the same screen.
+    await page.goBack();
+    await sleep(900);
     check(
-      opened,
-      `${label} 3: with the account unreachable, the header still opens the camera in ONE tap once the read has given up`,
+      !/tab=responses/.test(page.url()),
+      `${label} 2: one Back leaves the student-work tab (${new URL(page.url()).search})`,
     );
-    const errs = [];
-    page.on("pageerror", (e) => errs.push(String(e)));
-    check(errs.length === 0, `${label} 3: no page errors (${errs.length})`);
+    check(errs2.length === 0, `${label} 2: no page errors (${errs2.join(" | ") || "none"})`);
     await ctx.close();
   }
 
@@ -261,6 +280,10 @@ async function run(view) {
 
 for (const view of [
   { W: 412, H: 915, mobile: true, ua: BRAVE_ANDROID },
+  // Brave's toolbars take 100px+ of Michael's 915, so the dialog is checked at
+  // the heights he actually has, not only the nominal one.
+  { W: 412, H: 780, mobile: true, ua: BRAVE_ANDROID },
+  { W: 412, H: 700, mobile: true, ua: BRAVE_ANDROID },
   { W: 1366, H: 768, mobile: false },
 ]) {
   await run(view);

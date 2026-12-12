@@ -318,7 +318,12 @@ computer can share one scan. They are separate from the workspace.
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress
   (`components/teacher-class-scan.tsx:83`, `:410-421`). Its 7-day lifetime is checked only
   when it is read.
-- **Cleared on save or Start over**: `reset()` → `sync.clear()` (`:586-600`).
+- **Cleared on save or Start over**: `reset()` → `sync.clear()` (`:586-600`). Both teacher-facing
+  "Start over" buttons ask first (`confirmingReset`, an `AlertDialog`): it names how many pages
+  go, says the other devices clear too, and offers "Keep my pages" as the focused default, so a
+  stray Enter keeps the work. Cancelling writes nothing to the account. The three post-grading
+  callers of `reset()` do NOT ask -- they run only after a successful save, where clearing is the
+  point.
 
 ### 1.12 Retention and purge
 
@@ -529,9 +534,10 @@ unassigned is always allowed.
     the session is still loading (`loading`), or a saved matching screen is up (`blocked`), the tap
     navigates to the Student-work tab and brings that screen into view — **no advice, nothing
     destructive to tap**: the teacher sees her own matched pages and decides (an earlier draft
-    disabled the button with a "tap Start over" line, but `reset()` wipes the saved matching screen
-    with no confirmation, and More options → "Scan a page" opens the same camera anyway, so that line
-    was both dangerous and false — removed). The **only** disabled state is `unready`
+    disabled the button with a "tap Start over" line; More options → "Scan a page" opens the same
+    camera anyway, so that line was false, and at the time `reset()` also cleared with no
+    confirmation, so it was dangerous — removed. "Start over" now asks first, but pointing a teacher
+    at it to solve a problem she does not have would still be wrong). The **only** disabled state is `unready`
     (`!preparationGaps(a).ready`), main's pre-existing behaviour. Nothing survives to fire later on a
     different screen or the wrong test. This is the opposite of the old "a tap is never dropped": here
     an un-actionable tap IS dropped, on purpose, because navigating is always safe and replay never was.

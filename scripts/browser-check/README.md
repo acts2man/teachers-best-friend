@@ -5,7 +5,9 @@ the checks in this repo (typecheck, lint, the module tests) all pass on code
 that renders a blank screen -- "it compiles" and "the teacher can use it" are
 different claims, and only one of them was ever being verified.
 
-Nothing here runs in CI yet. It is a harness you point at a running build when
+A subset runs in CI: the `browser` job in .github/workflows/tests.yml
+builds the production target, serves it and runs the checks covering the paths
+where being wrong is silent. The rest are still run by hand. It is a harness you point at a running build when
 you want to answer "does the thing I just changed still work when clicked".
 
 ## Running it

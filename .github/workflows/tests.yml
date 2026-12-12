@@ -110,7 +110,7 @@ jobs:
           BASE_URL: http://127.0.0.1:3180
         run: |
           fail=0
-          for c in scan-safety add-student-work-camera add-student-work page-mixup writing-class-set confirm-matches routes; do
+          for c in scan-safety add-student-work-camera add-student-work upload-reload page-mixup writing-class-set confirm-matches routes; do
             echo "::group::$c"
             if node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; fail=1; fi
             echo "::endgroup::"
