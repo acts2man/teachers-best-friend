@@ -185,6 +185,17 @@ export function useScanSession({
     // success (review of #222).
     let r: Response;
     try {
+      // NOT given a deadline, deliberately. A read that never answers does
+      // leave the panel in "loading" -- but a deadline aborts a slow-but-REAL
+      // read too, and the abort lands in the catch below, which settles
+      // `loaded`. That makes `cameraControlState` report "ready" while the
+      // session has not in fact reported back, so the header opens the shutter
+      // over a saved matching screen the teacher cannot see, and nothing is
+      // ever written to the account. Measured: with a 16s read, main renders
+      // the matching screen and saves; a 15s deadline renders nothing, saves
+      // nothing, and opens the camera. The hang is the lesser harm, and fixing
+      // it properly means an errored session must NAVIGATE rather than report
+      // ready -- which is a change to the camera gate, not to this fetch.
       r = await fetch(url, { cache: "no-store" });
     } catch {
       setLoadedState(true);

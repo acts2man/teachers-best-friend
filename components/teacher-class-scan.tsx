@@ -381,6 +381,10 @@ export function ClassScanPanel({
   // one device never overwrite each other's (review of #194).
   const [failedKey] = useState(() => device + "/" + tabId());
   const [dismissing, setDismissing] = useState(false);
+  // "Start over" throws away every scanned page, the names matched to them, and
+  // the copy on the account -- so it clears on the teacher's other devices too.
+  // It used to do all of that from a single tap with nothing asked.
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const [remoteGrading, setRemoteGrading] = useState<ScanSession["grading"]>(null);
   // Pages that did not upload on the teacher's other devices (review of
   // #188): grading waits on them as on this device's own.
@@ -2336,7 +2340,11 @@ export function ClassScanPanel({
                     ")"}
               </p>
               {restored && captured.length > 0 && (
-                <Action variant="secondary small" disabled={busyScanning || busy} onClick={reset}>
+                <Action
+                  variant="secondary small"
+                  disabled={busyScanning || busy}
+                  onClick={() => setConfirmingReset(true)}
+                >
                   <X size={15} />
                   Start over
                 </Action>
@@ -2414,6 +2422,27 @@ export function ClassScanPanel({
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep waiting</AlertDialogCancel>
                 <AlertDialogAction onClick={() => setDismissed(dismissFailed({ failed: { ...remoteFailed, [failedKey]: ownFailed }, dismissed }, failedKey))}>Leave {otherFailed === 1 ? "it" : "them"} out</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <AlertDialog open={confirmingReset} onOpenChange={setConfirmingReset}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Start over and clear{" "}
+                  {captured.length === 1 ? "1 page" : "all " + captured.length + " pages"}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes{" "}
+                  {captured.length === 1 ? "the page you have scanned" : "all " + captured.length + " pages you have scanned"}
+                  {groups ? ", along with the names you have matched," : ""} and cannot be undone. If
+                  you are signed in on another phone or computer, it clears there too. Nothing you
+                  have already graded and saved is affected.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep my pages</AlertDialogCancel>
+                <AlertDialogAction onClick={reset}>Start over</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -2495,7 +2524,7 @@ export function ClassScanPanel({
                 <Action
                   variant="secondary small"
                   disabled={busyScanning || busy}
-                  onClick={reset}
+                  onClick={() => setConfirmingReset(true)}
                 >
                   <X size={15} />
                   Start over

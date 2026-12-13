@@ -783,7 +783,16 @@ export function AssessmentView() {
                 }
                 const u = new URL(window.location.href);
                 u.searchParams.set("tab", "responses");
-                go(u.pathname + u.search + u.hash);
+                // Only navigate if this actually changes the address. `go` to
+                // the same path is a history pushState (lib/navigate.ts), so a
+                // teacher who taps this twice -- or taps it while already on
+                // the Student-work tab -- used to stack up Back presses that
+                // each land on the same screen. On Android, Back is how you
+                // leave a page, so that reads as this button having broken it.
+                const here =
+                  window.location.pathname + window.location.search + window.location.hash;
+                const target = u.pathname + u.search + u.hash;
+                if (target !== here) go(target);
                 // Bring the panel into view (it mounts a frame later when
                 // switching tabs, so retry briefly): the in-panel camera button
                 // when the panel is on its scan step, otherwise the matching
