@@ -318,7 +318,7 @@ computer can share one scan. They are separate from the workspace.
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress
   (`components/teacher-class-scan.tsx:83`, `:410-421`). Its 7-day lifetime is checked only
   when it is read.
-- **Cleared on save or Start over**: `reset()` → `sync.clear()` (`:586-600`). Both teacher-facing
+- **Cleared on save or Start over**: `reset()` (`:1042`) → `sync.clear()` (`:1017`, `:1051`). Both teacher-facing
   "Start over" buttons ask first (`confirmingReset`, an `AlertDialog`): it names how many pages
   go, says the other devices clear too, and offers "Keep my pages" as the focused default, so a
   stray Enter keeps the work. Cancelling writes nothing to the account. The three post-grading
@@ -532,7 +532,10 @@ unassigned is always allowed.
   - **A tap that cannot be honoured the instant it happens is deliberately dropped in favour of
     navigating.** It is never queued, deferred, retried, or replayed. If the panel isn't mounted, or
     the session is still loading (`loading`), or a saved matching screen is up (`blocked`), the tap
-    navigates to the Student-work tab and brings that screen into view — **no advice, nothing
+    navigates to the Student-work tab and brings that screen into view — and only navigates when
+    that actually changes the address, because `go` to the same path is a `pushState`
+    (`lib/navigate.ts:25-27`), so repeated taps used to cost a Back press each, every one landing on
+    the same screen; the scroll still runs when the navigation is skipped — **no advice, nothing
     destructive to tap**: the teacher sees her own matched pages and decides (an earlier draft
     disabled the button with a "tap Start over" line; More options → "Scan a page" opens the same
     camera anyway, so that line was false, and at the time `reset()` also cleared with no
