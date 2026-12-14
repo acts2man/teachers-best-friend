@@ -16,11 +16,17 @@ const { safeNext, authMessage } = m.exports;
 test("safeNext keeps same-site paths and refuses every off-site form", () => {
   assert.equal(safeNext("/reset-password"), "/reset-password");
   assert.equal(safeNext("/billing?plan=pro"), "/billing?plan=pro");
-  for (const bad of [null, "", "https://evil.example", "//evil.example", "/\\evil.example", "/\\/evil.example", "evil"])
+  // Tabs and line breaks are stripped by the parser first ("/\t/x" is "//x"):
+  // the second review's bypass of a string-only check.
+  for (const bad of [null, "", "https://evil.example", "//evil.example", "/\\evil.example", "/\\/evil.example", "evil", "/\t/evil.example", "/\n/evil.example", "/\r/evil.example"])
     assert.equal(safeNext(bad), "/app", String(bad));
   // The reason for the backslash rule, shown on the URL parser itself.
   assert.equal(new URL("/\\evil.example", "https://app.example").host, "evil.example");
   assert.equal(new URL(safeNext("/\\evil.example"), "https://app.example").host, "app.example");
+  assert.equal(new URL("/\t/evil.example", "https://app.example").host, "evil.example");
+  for (const v of ["/\t/evil.example", "/\n/evil.example", "/%2F/evil.example", "/\\evil.example"])
+    assert.equal(new URL(safeNext(v), "https://app.example").host, "app.example", JSON.stringify(v));
+  assert.equal(safeNext("/billing?plan=pro#top"), "/billing?plan=pro#top");
 });
 
 test("authMessage: known codes in plain English, unknown kept, non-errors fall back", () => {
@@ -30,6 +36,8 @@ test("authMessage: known codes in plain English, unknown kept, non-errors fall b
   assert.match(authMessage(err("Password update requires reauthentication.", "reauthentication_needed"), "x"), /fresh reset link/);
   assert.match(authMessage(err("For security purposes, you can only request this after 42 seconds."), "x"), /Wait a minute/);
   assert.match(authMessage(err("Failed to fetch"), "x"), /internet connection/);
+  assert.match(authMessage(Object.assign(new Error("Load failed"), { name: "AuthRetryableFetchError" }), "x"), /internet connection/);
+  assert.match(authMessage(Object.assign(new Error("Auth session missing!"), { name: "AuthSessionMissingError" }), "x"), /reset link has expired/);
   assert.equal(authMessage(err("Something new from Supabase"), "x"), "Something new from Supabase");
   assert.equal(authMessage("not an error", "fallback"), "fallback");
 });

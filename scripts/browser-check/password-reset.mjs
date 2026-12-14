@@ -11,8 +11,11 @@
 //   - the browser keeps its half of the link (the PKCE verifier cookie), and
 //     the button rests on "Link sent" so a second click can't replace it and
 //     break the first email's link; asking again is a deliberate tap;
-//   - /auth/callback with no usable code lands on that explained error;
-//   - the admin variant's version points somewhere that exists;
+//   - /auth/callback with a code that can't be exchanged lands on that
+//     explained error (the exchange runs on the server, which these mocks
+//     can't reach: it fails however example.supabase.co answers, or doesn't);
+//   - the admin variant's version points to a "Forgot your password?" that is
+//     on that card;
 //   - /reset-password with a session (a cookie made here, standing in for the
 //     one /auth/callback sets -- the server's own code exchange can't be
 //     mocked from the browser) refuses two different passwords, puts
@@ -20,7 +23,8 @@
 //     one and opens the app;
 //   - /reset-password when Supabase can't be reached says so, not "expired".
 // Needs a build made with NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co
-// (any key): every Supabase call is answered here, nothing leaves the machine.
+// (any key). Every Supabase call the BROWSER makes is answered here; the one
+// the server makes in /auth/callback goes out and fails.
 import { chromium } from "playwright";
 import { chromiumPath } from "./chromium.mjs";
 
@@ -88,7 +92,10 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(/\/login\?error=confirmation$/.test(page.url()), `${tag}: /auth/callback with an unusable code lands on /login?error=confirmation (${page.url().replace(BASE, "")})`);
     await page.goto(`${BASE}/login?next=/admin&error=confirmation`, { waitUntil: "networkidle" });
     const adminMsg = (await page.locator(".auth-message.error").innerText()).replace(/\s+/g, " ");
-    check(/Not an administrator\?/.test(adminMsg) && (await page.getByRole("button", { name: "Not an administrator? Sign in to your classroom" }).count()) === 1, `${tag}: the admin variant's message points to a button that exists`);
+    check(/Forgot your password\?/.test(adminMsg), `${tag}: the admin variant's message points to "Forgot your password?"`);
+    await page.getByRole("button", { name: "Forgot your password?" }).click();
+    await page.getByRole("heading", { name: "Reset your password" }).waitFor({ timeout: 5000 });
+    check(page.url().endsWith("/login?mode=reset"), `${tag}: which is on the admin card and opens the reset form`);
     // 3. /reset-password with no session.
     await page.goto(`${BASE}/reset-password`, { waitUntil: "networkidle" });
     await page.getByText(/This reset link has expired/).waitFor({ timeout: 8000 });

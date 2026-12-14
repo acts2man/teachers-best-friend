@@ -1047,10 +1047,13 @@ Where a small change has the widest effect, roughly in order.
   `resetPasswordForEmail` with `redirectTo` = `/auth/callback?next=/reset-password` and shows the
   same message whether or not the address has an account. After a send the button rests on "Link
   sent": each request replaces the browser's PKCE verifier, so a second click broke the first email's
-  link (and opening that one first then broke the second); asking again is a deliberate tap.
-- `safeNext` (`lib/auth-messages.ts`, used by `/login` and `/auth/callback`) refuses `//host` and any
-  backslash (`/\host` is read as another host); before, `/login?next=/%5Cevil.example` sent a teacher
-  off-site after signing in. `authMessage` puts the Supabase errors a teacher can meet in plain English.
+  link (and opening that one first then broke the second). A reload, a second tab or "Send another
+  link" can still replace it, so the message says only the newest email's link will work. The admin
+  card has its own "Forgot your password?" (to the teacher form; same account).
+- `safeNext` (`lib/auth-messages.ts`, used by `/login` and `/auth/callback`) parses `next` and keeps it
+  only if it resolves on this site, returning that resolution (path, query, hash). A string check let
+  `/\host` and `/<tab>/host` through, both read as another host: `/login?next=/%5Cevil.example` sent a
+  teacher off-site after signing in. `authMessage` puts the Supabase errors a teacher can meet in plain English.
 - Every email link (sign-up confirmation, password reset) returns through `/auth/callback`, which
   trades the code for a session (`exchangeCodeForSession`) and redirects to `next`. The code can
   only be traded in the browser that asked for it (PKCE), so a link opened on another device fails.

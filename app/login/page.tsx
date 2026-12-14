@@ -35,10 +35,12 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  // A reset link was just sent. The button rests until the teacher asks
-  // again on purpose: each request replaces the browser's half of the link,
-  // so a second click made the first email's link fail -- and opening that
-  // one first then broke the second too.
+  // A reset link was just sent. The button rests so a second click can't
+  // send another by accident: each request replaces the browser's half of the
+  // link, so the first email's link then fails -- and opening that one first
+  // breaks the second too. Only this page's state: a reload, another tab or
+  // "Send another link" can still send a second one, which is why the message
+  // says to use only the newest email.
   const [sent, setSent] = useState(false);
 
   // The admin variant is chosen by the URL (?next=/admin) so the landing
@@ -60,7 +62,7 @@ export default function LoginPage() {
     if (params.get("error") === "confirmation")
       setError(
         wantsAdmin(search)
-          ? "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. Try signing in. To reset your password, choose “Not an administrator?” below, then “Forgot your password?”."
+          ? "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. Try signing in, or choose “Forgot your password?” below for a new link."
           : "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. If you were confirming a new account, try signing in — it may already be confirmed. If you were resetting your password, choose “Forgot your password?” below for a new link.",
       );
   }, []);
@@ -98,7 +100,7 @@ export default function LoginPage() {
         // The same words whether or not the address has an account, so the
         // form does not tell a stranger who has one.
         setMessage(
-          "If an account uses that email, a link to choose a new password is on its way. Open it in this same browser. If you ask for another, use only the newest email.",
+          "If an account uses that email, a link to choose a new password is on its way. Open it in this same browser. If you ask for another, only the newest email’s link will work.",
         );
         setSent(true);
         return;
@@ -288,6 +290,22 @@ export default function LoginPage() {
                   AI pipeline
                 </li>
               </ul>
+              {/* An admin account is a teacher account, so its password resets
+                  through the teacher form. */}
+              <button
+                className="auth-switch"
+                type="button"
+                onClick={() => {
+                  setAdmin(false);
+                  setMode("reset");
+                  setSent(false);
+                  setError("");
+                  setMessage("");
+                  window.history.replaceState(null, "", "/login?mode=reset");
+                }}
+              >
+                Forgot your password?
+              </button>
               <button
                 className="auth-switch"
                 type="button"
