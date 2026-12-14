@@ -50,6 +50,37 @@ so the remote has no record of it. It is kept here because it is the only
 written account of how they were made. Do not expect
 `supabase migration list` to show it.
 
+**Drift against production, re-measured 2026-12-14 (read-only).** 111 `.sql` files here,
+109 rows in `schema_migrations` (105 until the four below were recorded on 14 Dec). What does
+not line up, and why:
+
+- *Four files are live on production but were applied outside migration tracking*, so they
+  had no row: `20261012190000_app_events_and_regression_replay`,
+  `20261012200000_question_answer_parts`, `20261013120000_response_graded_alone` and
+  `20261013130000_question_second_choice`. Their objects were checked on production: the
+  `app_events` and six `regression_*` tables, the `app_events_rate_limit` trigger, the
+  `purge-app-events` cron job, the `answer_parts` / `second_choice` / `graded_alone` columns,
+  and both `sync_workspace` and `get_workspace_json` naming all three fields. On Troy's go they were
+  recorded on 2026-12-14 (rows only, none of their SQL re-run); each row's `statements[1]`
+  has the same MD5 as its file here, and `created_by` says it was recorded after the fact.
+- *`20260930170000_grading_verdicts_reasoning_none.sql` has never been applied.* Production
+  still runs `responses` at reasoning `low` and `class_scan` at `medium` (the latter set on
+  13 Oct, after this file was written). Applying it changes how grading runs, so it is a
+  founder decision, not a cleanup. Until that decision is made, do not apply it and do not
+  record it.
+- *28 files from 23 Sep on carry a hand-picked timestamp, not the version production
+  recorded* (for example `20261214120000_photo_retention_14_days.sql` is
+  `20261214205924` on the server). The name after the timestamp matches in every case. This
+  breaks the naming rule above; renaming them also touches tests and docs that cite the
+  timestamps, so it is a separate change.
+- *Seven of those 28 ran on production as a narrower or patched version of the file*
+  (`persist_ela_area`, `persist_student_order`, `answer_key_check`,
+  `points_final_answers_stable_order`, `atomic_workspace_revision`,
+  `custom_standards_per_framework`, `provider_deleted_at`): the recorded SQL differs from the
+  file even with comments and whitespace stripped. The ones read so far carry a header saying
+  they are the schema part or an in-place patch of the file. The end state was not compared
+  object by object.
+
 **The history is not a clean linear design.** Several migrations replace
 functions defined a few files earlier — `get_workspace_json` is defined four
 times, `upsert_global_standards` three, `create_scan` four. That is what was
