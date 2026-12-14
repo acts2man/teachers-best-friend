@@ -253,7 +253,7 @@ test("every caller tells the teacher about pages a scan kept", () => {
     "components/teacher-assessments.tsx": 3,
     "components/teacher-classes.tsx": 2,
     "components/teacher-insights.tsx": 1,
-    "components/teacher-review.tsx": 1,
+    // teacher-review.tsx: none since confirming stopped deleting (photo retention, #133).
     "components/teacher-scan.tsx": 2,
   };
   for (const [f, n] of Object.entries(files)) {

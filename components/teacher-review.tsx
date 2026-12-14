@@ -27,7 +27,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { toast } from "sonner";
-import { describeFailure, deleteUploads, keptInScanMessage } from "@/lib/connection";
+import { describeFailure } from "@/lib/connection";
 import { useTeacher } from "./teacher-context";
 import {
   Action,
@@ -54,11 +54,9 @@ import {
   questionSummary,
   setGroupErrorType,
   assignmentNextStep,
-  forgetUploads,
   groupAnswers,
   parseAnswerKey,
   preparationGaps,
-  releasedStudentUploads,
   responseFlag,
   gradebookCsv,
   reteachGroup,
@@ -72,7 +70,7 @@ import {
   type AnswerGroup,
 } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
-import { compareByLastName, uploadsNoLongerUsed } from "@/lib/teacher-classes";
+import { compareByLastName } from "@/lib/teacher-classes";
 import { withDateGiven } from "@/lib/school-year";
 import {
   OTHER_ERROR_TYPE,
@@ -587,7 +585,7 @@ function GradeByQuestion({
                 <p>
                   {autoConfirmIds.length} answer
                   {autoConfirmIds.length === 1 ? "" : "s"} match your key and are already counted —
-                  no need to confirm them. Confirm only to lock them in and free up the photos.
+                  no need to confirm them. Confirm only to lock them in.
                 </p>
               ) : (
                 <p>Every answer is decided and confirmed. Results are ready below.</p>
@@ -1522,7 +1520,7 @@ export function StudentResponseReview({
     control: { state: "ready" | "blocked" | "unready" | "loading"; open: () => void } | null,
   ) => void;
 }) {
-  const { w, students, busy, aiReady, go } = useTeacher();
+  const { students, busy, aiReady, go } = useTeacher();
   const params = useSearchParams();
   const [selected, setSelected] = useState(params.get("student") || "");
   const [perStudentOpen, setPerStudentOpen] = useState(!!params.get("student"));
@@ -1619,44 +1617,12 @@ export function StudentResponseReview({
         ids.has(r.id) ? { ...r, verified: true } : r,
       ),
     };
-    // Both pilot teachers asked for student work photos to go once the class
-    // analysis is in. Confirming the last question of a student's work is that
-    // moment for that student: the grades no longer need the photograph.
-    const released = releasedStudentUploads(confirmed);
-    const saved = await onSave(
-      forgetUploads(confirmed, released),
-      summary.clear.length +
-        " clear answers confirmed" +
-        (released.length
-          ? " · " +
-            released.length +
-            " scanned page" +
-            (released.length === 1 ? "" : "s") +
-            " deleted"
-          : ""),
-    );
-    // Unlinked first, deleted second: a failed delete leaves a file the nightly
-    // purge still collects, where the reverse would leave a live thumbnail
-    // pointing at nothing.
-    if (saved !== false) {
-      // Only pages nothing else uses: one upload row is shared by identical
-      // files (#176), so the same photo may be another student's, another
-      // test's, or this test's own document.
-      const forgotten = forgetUploads(confirmed, released);
-      const { failed: kept, keptInScan } = await deleteUploads(
-        uploadsNoLongerUsed(
-          { ...w, assessments: w.assessments.map((x) => (x.id === a.id ? forgotten : x)) },
-          released,
-        ),
-      );
-      if (kept)
-        toast.error(
-          kept +
-            (kept === 1 ? " scanned page" : " scanned pages") +
-            " couldn't be deleted just now. They'll be removed automatically — tell us if you need them gone sooner.",
-        );
-      if (keptInScan) toast.warning(keptInScanMessage(keptInScan));
-    }
+    // Confirming deletes no photos. Student work photos are deleted 14 days
+    // after upload by the nightly purge, whichever way the grading was
+    // confirmed -- the one rule the privacy pages state. Deleting here used to
+    // happen on this button only, and took away a photo the teacher could
+    // still need to check a "Change" or re-read the test.
+    await onSave(confirmed, summary.clear.length + " clear answers confirmed");
   }
 
   /** `replaceConfirmed`: the teacher's answer when this student already has
