@@ -28,10 +28,10 @@ test("a spare copy the phone would not keep is said once, and logged", () => {
   assert.match(cam, /couldn&rsquo;t keep a spare copy of your photos\. Keep this page open until\s*they&rsquo;ve uploaded\./);
 });
 
-test("the new notices never sit on top of each other or the page-limit notice", () => {
-  assert.match(cam, /\{!starting && !shotLost && noBackup && \(/);
+test("the new notices never sit on top of each other, and the page-limit notice keeps its place", () => {
+  assert.match(cam, /\{!starting && !shotLost && !atCap && noBackup && \(/);
   assert.match(cam, /\{!starting && settled && !shotLost && !noBackup && tooBlurry && \(/);
-  assert.match(cam, /\{!starting && atCap && !shotLost && !noBackup && \(/);
+  assert.match(cam, /\{!starting && atCap && \(/, "the cap banner is never hidden by these");
 });
 
 test("the notice timers are cleared when the camera closes", () => {

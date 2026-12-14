@@ -1015,7 +1015,7 @@ export function ScanCamera({
           That photo didn&rsquo;t save. Please take it again.
         </div>
       )}
-      {!starting && !shotLost && noBackup && (
+      {!starting && !shotLost && !atCap && noBackup && (
         <div className="scan-camera-hint cap" role="alert">
           This phone couldn&rsquo;t keep a spare copy of your photos. Keep this page open until
           they&rsquo;ve uploaded.
@@ -1032,7 +1032,7 @@ export function ScanCamera({
           Hold steady or tap the shutter
         </div>
       )}
-      {!starting && atCap && !shotLost && !noBackup && (
+      {!starting && atCap && (
         <div className="scan-camera-hint cap" role="status">
           That&rsquo;s the most pages you can scan in one batch. Tap{" "}
           <strong>{mode === "class" ? "Finished" : "Done"}</strong> to grade these, then scan the
