@@ -40,7 +40,7 @@ const ws = () => ({
   assessments: [{
     id: "t1", classId: "A", classIds: ["B"], title: "T", subject: "Math", grade: 7, framework: "Common Core", createdAt: "", status: "Ready",
     questions: [{ id: "q1" }], source: "ai", targetStandards: [],
-    uploadIds: ["blank", "pa1", "pa1b", "pa2", "pb1", "pb2", "shared"],
+    uploadIds: ["blank", "pa1", "pa1b", "pa2", "pb1", "pb2", "shared", "cropB"],
     assignmentUploadIds: ["blank"],
     answerKeyUploadIds: ["key"],
     responses: [
@@ -60,7 +60,7 @@ test("removing class A from a class-scanned shared test deletes A's pages and on
   assert.ok(out);
   assert.deepEqual([...out.uploadIds].sort(), ["pa1", "pa1b", "pa2"], "A's own pages are deleted");
   const t = out.workspace.assessments[0];
-  assert.deepEqual([...t.uploadIds].sort(), ["blank", "pb1", "pb2", "shared"], "A's pages are unlinked from uploadIds; the shared page stays for b1");
+  assert.deepEqual([...t.uploadIds].sort(), ["blank", "cropB", "pb1", "pb2", "shared"], "A's pages are unlinked from uploadIds; the shared page stays for b1 and the crop page for b2's answer");
   assert.deepEqual(t.studentUploadIds, { b1: ["pb1", "shared"], b2: ["pb2"] });
   assert.deepEqual(t.answerKeyUploadIds, ["key"]);
   assert.deepEqual(t.assignmentUploadIds, ["blank"]);
@@ -72,7 +72,7 @@ test("removing class B deletes B's pages, keeps A's, the key, the blank test and
   const out = C.removeFromClass(ws(), "t1", "B");
   assert.deepEqual([...out.uploadIds].sort(), ["pb1", "pb2"]);
   const t = out.workspace.assessments[0];
-  assert.deepEqual([...t.uploadIds].sort(), ["blank", "pa1", "pa1b", "pa2", "shared"]);
+  assert.deepEqual([...t.uploadIds].sort(), ["blank", "cropB", "pa1", "pa1b", "pa2", "shared"]);
   assert.deepEqual(t.studentUploadIds, { a1: ["pa1", "pa1b"], a2: ["pa2", "shared", "cropB"] });
   // cropB leaves with b2's answer, but a2 still lists it, so it is kept.
   assert.ok(!out.uploadIds.includes("cropB"));
@@ -90,7 +90,31 @@ test("every page returned for deletion belonged to the removed class and nothing
   }
 });
 
-test("a test from before pages were listed in uploadIds still works", () => {
+test("a page whose bytes match the blank test, the key or a remaining answer's crop is never unlinked or deleted", () => {
+  const w = ws();
+  const t = w.assessments[0];
+  // Identical files are one upload: a1 "scanned" the blank and the key, and
+  // a2's page is the one b2's answer crop points at.
+  t.uploadIds = ["blank", "key", "pa1", "cropB", "pb1", "pb2", "shared", "pa2"];
+  t.studentUploadIds = { a1: ["pa1", "blank", "key"], a2: ["pa2", "cropB"], b1: ["pb1", "shared"], b2: ["pb2"] };
+  const out = C.removeFromClass(w, "t1", "A");
+  assert.deepEqual([...out.uploadIds].sort(), ["pa1", "pa2"]);
+  const left = out.workspace.assessments[0].uploadIds;
+  for (const id of ["blank", "key", "cropB", "pb1", "pb2", "shared"]) assert.ok(left.includes(id), id + " stays linked");
+});
+
+test("a test made before assignmentUploadIds existed unlinks and deletes nothing (its blank pages can't be told apart)", () => {
+  const w = ws();
+  const t = w.assessments[0];
+  delete t.assignmentUploadIds;
+  t.studentUploadIds.a1 = ["pa1", "blank"];
+  const out = C.removeFromClass(w, "t1", "A");
+  assert.deepEqual(out.uploadIds, [], "the old behaviour: nothing deleted, never the blank test");
+  assert.ok(out.workspace.assessments[0].uploadIds.includes("blank"));
+  assert.deepEqual(out.workspace.assessments[0].studentUploadIds, { b1: ["pb1", "shared"], b2: ["pb2"] }, "the students' answers and page lists still go");
+});
+
+test("a test with no student pages listed in uploadIds still deletes the removed class's pages", () => {
   const w = ws();
   w.assessments[0].uploadIds = ["blank"];
   const out = C.removeFromClass(w, "t1", "A");

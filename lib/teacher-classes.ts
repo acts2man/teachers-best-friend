@@ -393,17 +393,31 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
     if (leaving.has(id)) for (const u of list || []) pages.add(u);
     else studentUploadIds[id] = list;
   }
+  const responses = a.responses.filter((r) => !leaving.has(r.studentId));
   // A class scan (and the one-student scan and writing upload) also lists each
   // student's pages in uploadIds. Unlink the leaving students' pages there too,
-  // or the test keeps naming them and none is ever deleted. A page a staying
-  // student also lists (the same bytes are one upload) stays linked.
-  const kept = new Set(Object.values(studentUploadIds).flatMap((list) => list || []));
-  const unlinked = new Set([...pages].filter((u) => !kept.has(u)));
+  // or the test keeps naming them and none is ever deleted. The same bytes are
+  // one upload, so a leaving student's page can also be a staying student's
+  // page, the blank test, a key page or a remaining answer's crop: those stay
+  // linked (and so are never deleted).
+  const kept = new Set<string>([
+    ...Object.values(studentUploadIds).flatMap((list) => list || []),
+    ...(a.assignmentUploadIds || []),
+    ...(a.answerKeyUploadIds || []),
+    ...responses.flatMap((r) => (r.answerRegion?.uploadId ? [r.answerRegion.uploadId] : [])),
+  ]);
+  // A test made before 13 Oct 2026 has no assignmentUploadIds: its blank pages
+  // sit only in uploadIds, mixed with the students' pages, and a leaving
+  // student's page with the blank's bytes cannot be told from the blank. Unlink
+  // nothing there (the old behaviour: those pages wait for the retention
+  // purge) rather than risk deleting the blank test.
+  const legacy = a.assignmentUploadIds === undefined;
+  const unlinked = new Set(legacy ? [] : [...pages].filter((u) => !kept.has(u)));
   const next: Assessment = {
     ...a,
     classId: rest[0],
     classIds: rest.slice(1),
-    responses: a.responses.filter((r) => !leaving.has(r.studentId)),
+    responses,
     uploadIds: (a.uploadIds || []).filter((u) => !unlinked.has(u)),
     ...(a.studentUploadIds ? { studentUploadIds } : {}),
     ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => !leaving.has(id)) } : {}),
