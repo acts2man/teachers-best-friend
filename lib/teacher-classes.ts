@@ -375,8 +375,9 @@ export function uploadsNoLongerUsed(
  * class, take it out of one class and keep it -- and every other class's
  * work -- for the rest. Only that class's students lose their answers, their
  * scanned pages, their place in the pile and the evidence the test gave them;
- * the questions and key stay. If it is the class the test was made in, the
- * next class it is used in becomes its home. Null when the test is in only
+ * the questions and key stay. Those pages are unlinked from `uploadIds` too,
+ * where a class scan also lists them (else nothing was ever deleted). If it is
+ * the class the test was made in, the next class it is used in becomes its home. Null when the test is in only
  * this class (that is Delete) or not in it at all. Returns the upload ids the
  * caller must delete from storage: only pages nothing else uses.
  */
@@ -392,11 +393,18 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
     if (leaving.has(id)) for (const u of list || []) pages.add(u);
     else studentUploadIds[id] = list;
   }
+  // A class scan (and the one-student scan and writing upload) also lists each
+  // student's pages in uploadIds. Unlink the leaving students' pages there too,
+  // or the test keeps naming them and none is ever deleted. A page a staying
+  // student also lists (the same bytes are one upload) stays linked.
+  const kept = new Set(Object.values(studentUploadIds).flatMap((list) => list || []));
+  const unlinked = new Set([...pages].filter((u) => !kept.has(u)));
   const next: Assessment = {
     ...a,
     classId: rest[0],
     classIds: rest.slice(1),
     responses: a.responses.filter((r) => !leaving.has(r.studentId)),
+    uploadIds: (a.uploadIds || []).filter((u) => !unlinked.has(u)),
     ...(a.studentUploadIds ? { studentUploadIds } : {}),
     ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => !leaving.has(id)) } : {}),
   };
