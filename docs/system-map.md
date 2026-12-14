@@ -14,7 +14,7 @@ Migrations listed here are the repo's copies; production is applied **by hand**
 Every "applied on production" note below was re-checked read-only on 2026-12-14 against the
 live schema (columns, indexes and the bodies of `sync_workspace` / `get_workspace_json`); the
 same day `main` at `0d7195d` was confirmed serving by the Deployed version workflow
-(run 49391309841, 15/15 smoke checks).
+(run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged.
 
 Contents:
 
@@ -157,7 +157,12 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     order; the run then uses the **saved** grouping, never one re-derived from the piles,
     plans only the students not yet graded (`planRemainingBatches`, whole-scan numbering),
     and waits on an in-flight job only if it was sent for exactly those students
-    (`inFlightMatches`);
+    (`inFlightMatches`). A waited-on job that fails is sent again at once. Since 14 Dec 2026
+    (`storedScanReply`, `lib/scan-poll.ts`) that includes a job whose result the 48-hour
+    `purge_scan_payloads` cleared: the poll route answers a `complete` row with no result as
+    `failed` with a plain sentence, where it used to answer `analyzing` until the browser's
+    13-minute deadline -- what a class set scanned on Friday and resumed on Monday hit
+    (`tests/scan-poll.test.mjs`);
   - `changed` (pages added, removed, reordered, merged in, or progress saved before layouts
     existed) stops and asks the teacher to grade again (`askToRegrade`). Nothing is
     guessed; already-paid pages cost nothing the second time.

@@ -1,4 +1,5 @@
 import { withoutNameSeen } from "@/lib/name-seen";
+import { storedScanReply } from "@/lib/scan-poll";
 import { incompleteMessage, lessonPartIsFree } from "@/lib/lesson-billing";
 import { buildStamp } from "@/lib/build-info";
 import {
@@ -62,7 +63,7 @@ export async function GET(
     const { data: scan, error } = await svc
       .from("scans")
       .select(
-        "id, status, error, provider_response_id, provider_model, params, result",
+        "id, status, error, provider_response_id, provider_model, params, result, completed_at",
       )
       .eq("id", scanId)
       .eq("teacher_id", user)
@@ -73,17 +74,11 @@ export async function GET(
     }
     if (!scan) throw new HttpError(404, "This analysis could not be found.");
 
-    if (scan.status === "complete" && scan.result)
-      return Response.json({ status: "complete", result: scan.result });
-    if (scan.status === "failed")
-      return Response.json({
-        status: "failed",
-        error:
-          scan.error ||
-          "The analysis couldn’t be completed. Your documents are saved.",
-      });
-    if (scan.status !== "analyzing" || !scan.provider_response_id)
-      return Response.json({ status: "analyzing" });
+    // A settled row answers for itself. A `complete` row whose result the
+    // 48-hour purge cleared is a failure the teacher is told about at once,
+    // not "analyzing" until the browser's 13-minute deadline (lib/scan-poll.ts).
+    const stored = storedScanReply(scan);
+    if (stored) return Response.json(stored);
 
     const providerId = scan.provider_response_id as string;
     const model = (scan.provider_model as string) || "";
