@@ -333,8 +333,8 @@ computer can share one scan. They are separate from the workspace.
     see the latest pages and that they are still on this device. Before, every one of these
     returned in silence, and the save was not tried again until something else changed, so
     after "Finished" the computer could keep showing an older scan. Now a passing fault
-    (5xx, 408, 429, 401, network, or a second 409 in a row, which is retried without a red
-    line) is sent again on the next poll even with nothing new; a 413 or other 4xx waits for the next change (the same scan gets the same answer).
+    (5xx, 408, 429, 401, network, or a second 409 in a row: retried quietly the first time,
+    with the red line if the retry loses the race too) is sent again on the next poll even with nothing new; a 413 or other 4xx waits for the next change (the same scan gets the same answer).
     The line clears when a save lands, or on Start over (`clear`)
     (`tests/scan-sync-notice.test.mjs`, which drives the real hook).
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress

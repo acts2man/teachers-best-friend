@@ -191,8 +191,8 @@ test("two conflicts in a row are retried on the next check without a red line", 
 
 test("Start over clears the notice and the pending retry", async () => {
   const h = harness({
-    GET: [{ status: 200, body: { state: null, revision: 0 } }],
-    PUT: [{ status: 500, body: {} }],
+    GET: [{ status: 200, body: { state: null, revision: 0 } }, { status: 200, body: { state: null, revision: 0 } }],
+    PUT: [{ status: 500, body: {} }, { status: 200, body: { revision: 1 } }],
     DELETE: [{ status: 200, body: {} }],
   });
   const props = { assessmentId: "a5", device: "d1", session, apply() {}, paused: false };
@@ -203,6 +203,29 @@ test("Start over clears the notice and the pending retry", async () => {
   await out.clear();
   out = h.react.render(h.H.useScanSession, props);
   assert.equal(out.saveProblem, "");
+  // The account is empty after Start over; the old failure must not send the
+  // cleared scan back up on the next check.
+  h.calls.length = 0;
+  await runTimers(h);
+  h.react.render(h.H.useScanSession, props);
+  assert.deepEqual(h.calls.filter((c) => c === "PUT"), [], "no retry of the scan that was cleared");
+});
+
+test("a device that keeps losing the conflict race is told on the second round", async () => {
+  const c = { status: 409, body: { state: null, revision: 2 } };
+  const h = harness({
+    GET: [{ status: 200, body: { state: null, revision: 0 } }, { status: 200, body: { state: null, revision: 2 } }],
+    PUT: [c, c, c, c],
+  });
+  const props = { assessmentId: "a6", device: "d1", session, apply() {}, paused: false };
+  h.react.render(h.H.useScanSession, props);
+  await runTimers(h);
+  let out = h.react.render(h.H.useScanSession, props);
+  assert.equal(out.saveProblem, "", "first round: quiet");
+  await runTimers(h);
+  out = h.react.render(h.H.useScanSession, props);
+  assert.deepEqual(h.calls, ["GET", "PUT", "PUT", "GET", "PUT", "PUT"]);
+  assert.match(out.saveProblem, /isn’t reaching your account/, "second round: said");
 });
 
 test("the class-scan panel shows the save problem as an alert", () => {

@@ -131,13 +131,15 @@ export function useScanSession({
   // next save that lands.
   const [saveProblem, setSaveProblem] = useState("");
   const retrySave = useRef(false);
+  // Conflict rounds (two 409s each) since a save last landed.
+  const conflicts = useRef(0);
   const failed = useCallback((f: SyncFailure) => {
     const p = syncProblem(f);
     retrySave.current = p.retry;
     // Two 409s in a row is both devices saving at once: the merge was just
-    // applied and goes up on the next check. Not worth a red line unless that
-    // save fails too (independent review).
-    if (f.kind === "conflict") return;
+    // applied and goes up on the next check. Not worth a red line unless the
+    // retry loses the race too (independent review).
+    if (f.kind === "conflict" && ++conflicts.current < 2) return;
     // Offline already has its own line on the panel.
     if (f.kind === "network" && typeof navigator !== "undefined" && navigator.onLine === false) return;
     setSaveProblem(p.message);
@@ -184,6 +186,7 @@ export function useScanSession({
           agreed.current = sessionFingerprint(state);
           markSynced(assessmentId, true);
           retrySave.current = false;
+          conflicts.current = 0;
           setSaveProblem("");
           return;
         }
@@ -367,6 +370,7 @@ export function useScanSession({
     agreed.current = null;
     // A problem with the scan just cleared is not this new one's.
     retrySave.current = false;
+    conflicts.current = 0;
     setSaveProblem("");
     revision.current = 0;
     markSynced(assessmentId, false);
