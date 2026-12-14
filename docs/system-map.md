@@ -1049,7 +1049,7 @@ Where a small change has the widest effect, roughly in order.
   sent": each request replaces the browser's PKCE verifier, so a second click broke the first email's
   link (and opening that one first then broke the second); asking again is a deliberate tap.
 - `safeNext` (`lib/auth-messages.ts`, used by `/login` and `/auth/callback`) refuses `//host` and any
-  backslash (`/\\host` is read as another host); before, `/login?next=/%5Cevil.example` sent a teacher
+  backslash (`/\host` is read as another host); before, `/login?next=/%5Cevil.example` sent a teacher
   off-site after signing in. `authMessage` puts the Supabase errors a teacher can meet in plain English.
 - Every email link (sign-up confirmation, password reset) returns through `/auth/callback`, which
   trades the code for a session (`exchangeCodeForSession`) and redirects to `next`. The code can
