@@ -1040,6 +1040,24 @@ Where a small change has the widest effect, roughly in order.
   "Your lesson is still being written" — switching classes mid-generate spent the credit and
   dropped the lesson.
 
+## Sign-in, email links and password reset (14 Dec 2026)
+
+- `/login` (`app/login/page.tsx`) has three teacher modes: sign in, create account (`?mode=signup`),
+  and **forgot password** (`?mode=reset`, or "Forgot your password?"). The reset form calls
+  `resetPasswordForEmail` with `redirectTo` = `/auth/callback?next=/reset-password` and shows the
+  same message whether or not the address has an account.
+- Every email link (sign-up confirmation, password reset) returns through `/auth/callback`, which
+  trades the code for a session (`exchangeCodeForSession`) and redirects to `next`. The code can
+  only be traded in the browser that asked for it (PKCE), so a link opened on another device fails.
+  A failure redirects to `/login?error=confirmation`, which now shows what went wrong (before, no
+  screen read it: a blank sign-in form).
+- `/reset-password` (`app/reset-password/page.tsx`) checks for a session; without one it offers a
+  new link, with one it sets the password (`updateUser`) and opens `/app`. Browser check:
+  `scripts/browser-check/password-reset.mjs` (needs a build with
+  `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co`; every Supabase call is mocked).
+- Not checked in this repo: the Supabase dashboard's redirect allow list must accept
+  `/auth/callback?next=...` (sign-up already relies on it), and the recovery email template.
+
 ---
 
 ## 4. Open gaps

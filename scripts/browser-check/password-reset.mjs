@@ -1,0 +1,102 @@
+// Forgot password, and an email link that fails. Before this there was no way
+// back into an account whose password was forgotten, and /auth/callback's
+// ?error=confirmation was read by nothing, so a teacher whose link had expired
+// landed on a blank sign-in form. Proven when, at 390x844 and 1366x768:
+//   - "Forgot your password?" on sign-in shows an email-only form, and sending
+//     it asks Supabase for a recovery email whose link returns through
+//     /auth/callback to /reset-password, then says to open it in this browser;
+//   - /login?error=confirmation explains the link failed;
+//   - /reset-password with no session says the link is no good and offers a
+//     new one (no form that would fail);
+//   - /reset-password with the session the link gives refuses two different
+//     passwords, then saves the new one and opens the app.
+// Needs a build made with NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co
+// (any key): every Supabase call is answered here, nothing leaves the machine.
+import { chromium } from "playwright";
+import { chromiumPath } from "./chromium.mjs";
+
+const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
+const CHROMIUM = chromiumPath();
+const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const pass = [];
+const fail = [];
+const check = (c, m) => (c ? pass : fail).push(m);
+const user = { id: "00000000-0000-0000-0000-000000000001", aud: "authenticated", role: "authenticated", email: "teacher@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-12-01T00:00:00Z" };
+const session = () => ({ access_token: "fake-access", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "fake-refresh", user });
+
+const browser = await chromium.launch({ executablePath: CHROMIUM });
+for (const [W, H] of [[390, 844], [1366, 768]]) {
+  const tag = `${W}x${H}`;
+  const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+  const calls = [];
+  await ctx.route("https://example.supabase.co/**", (r) => {
+    const u = new URL(r.request().url());
+    calls.push({ method: r.request().method(), path: u.pathname, search: u.search, body: r.request().postData() });
+    if (u.pathname === "/auth/v1/recover") return r.fulfill(json({}));
+    if (u.pathname === "/auth/v1/user" && r.request().method() === "GET") {
+      const auth = r.request().headers()["authorization"] || "";
+      return auth.includes("fake-access") ? r.fulfill(json(user)) : r.fulfill(json({ msg: "no session" }, 401));
+    }
+    if (u.pathname === "/auth/v1/user" && r.request().method() === "PUT") return r.fulfill(json(user));
+    return r.fulfill(json({}, 404));
+  });
+  await ctx.route("**/api/**", (r) => r.fulfill(json({ error: "not in this check" }, 401)));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  try {
+    // 1. Forgot password.
+    await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Forgot your password?" }).click();
+    await page.getByRole("heading", { name: "Reset your password" }).waitFor({ timeout: 5000 });
+    check((await page.locator('input[type="password"]').count()) === 0, `${tag}: the reset form asks for the email only`);
+    await page.getByLabel("Email").fill("teacher@example.com");
+    await page.getByRole("button", { name: "Send reset link" }).click();
+    await page.getByText(/a link to choose a new password is on its way/).waitFor({ timeout: 5000 });
+    const rec = calls.find((c) => c.path === "/auth/v1/recover");
+    const redirect = rec ? new URL("http://x" + rec.path + rec.search).searchParams.get("redirect_to") : "";
+    check(!!rec && JSON.parse(rec.body || "{}").email === "teacher@example.com", `${tag}: it asks Supabase for a recovery email`);
+    check(redirect === `${BASE}/auth/callback?next=%2Freset-password`, `${tag}: whose link returns through /auth/callback to /reset-password (${redirect})`);
+    check(await page.getByText(/Open it in this same browser/).isVisible(), `${tag}: and says to open it in this same browser`);
+    await page.getByRole("button", { name: "Remembered it? Sign in" }).click();
+    check((await page.locator('input[type="password"]').count()) === 1, `${tag}: "Remembered it? Sign in" goes back to sign-in`);
+    // 2. A link that failed at /auth/callback.
+    await page.goto(`${BASE}/login?error=confirmation`, { waitUntil: "networkidle" });
+    check(await page.getByText(/That email link didn’t work/).isVisible(), `${tag}: ?error=confirmation explains the link failed`);
+    // 3. /reset-password with no session.
+    await page.goto(`${BASE}/reset-password`, { waitUntil: "networkidle" });
+    await page.getByText(/This reset link has expired/).waitFor({ timeout: 8000 });
+    check((await page.locator('input[type="password"]').count()) === 0, `${tag}: no session: no form`);
+    const again = page.getByRole("link", { name: "Send a new link" });
+    check((await again.getAttribute("href")) === "/login?mode=reset", `${tag}: and a link to a new reset email`);
+    await again.click();
+    await page.getByRole("heading", { name: "Reset your password" }).waitFor({ timeout: 5000 });
+    check(true, `${tag}: which opens the reset form`);
+    // 4. With the session the email link gives.
+    const value = "base64-" + Buffer.from(JSON.stringify(session())).toString("base64url");
+    await ctx.addCookies([{ name: "sb-example-auth-token", value, url: BASE }]);
+    await page.goto(`${BASE}/reset-password`, { waitUntil: "networkidle" });
+    await page.getByLabel("New password", { exact: true }).waitFor({ timeout: 8000 });
+    await page.getByLabel("New password", { exact: true }).fill("a-new-password-1");
+    await page.getByLabel("New password again").fill("a-new-password-2");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    check(await page.getByText(/two passwords don’t match/).isVisible(), `${tag}: two different passwords are refused`);
+    check(!calls.some((c) => c.path === "/auth/v1/user" && c.method === "PUT"), `${tag}: and nothing is sent`);
+    await page.getByLabel("New password again").fill("a-new-password-1");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await page.waitForURL(/\/app/, { timeout: 8000 });
+    const put = calls.find((c) => c.path === "/auth/v1/user" && c.method === "PUT");
+    check(!!put && JSON.parse(put.body || "{}").password === "a-new-password-1", `${tag}: the new password is saved`);
+    check(true, `${tag}: and the app opens`);
+    check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
+  } catch (e) {
+    fail.push(`${tag}: stopped -- ${String(e.message || e).split("\n")[0]}`);
+    await page.screenshot({ path: `scripts/browser-check/out/password-reset-FAILED-${W}.png` });
+  }
+  await ctx.close();
+}
+await browser.close();
+for (const m of pass) console.log("PASS", m);
+for (const m of fail) console.log("FAIL", m);
+console.log(`${pass.length}/${pass.length + fail.length}`);
+process.exit(fail.length ? 1 : 0);
