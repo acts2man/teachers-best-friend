@@ -110,3 +110,30 @@ test("an old test as the database returns it (assignmentUploadIds: []) never del
   assert.ok(out.workspace.assessments[0].uploadIds.includes("blank"));
   assert.ok(out.workspace.assessments[0].uploadIds.includes("p1a"), "waits for the retention purge");
 });
+
+// Second review of #235: `!assignmentUploadIds?.length` alone made every
+// writing test "old" (a writing test never has assignment pages), so deleting
+// a student deleted none of their essay photos. Only a test made before
+// assignment pages were recorded (15 Oct 2026) can hide its blank in uploadIds.
+const writing = (createdAt) => {
+  const w = ws();
+  const a = w.assessments[0];
+  Object.assign(a, { subject: "ELA", elaArea: "writing", rubric: [{ id: "t1" }], createdAt, assignmentUploadIds: [], answerKeyUploadIds: [] });
+  a.uploadIds = ["p1a", "p1b", "shared", "crop3", "p2", "p3"];
+  return w;
+};
+test("a writing test made after 15 Oct, as the database returns it: the student's essay pages are deleted", () => {
+  const out = C.removeStudentAndPages(writing("2026-11-26T09:00:00.000Z"), "s1");
+  assert.deepEqual(out.uploadIds.sort(), ["p1a", "p1b"]);
+  assert.deepEqual(out.workspace.assessments[0].uploadIds, ["shared", "crop3", "p2", "p3"]);
+});
+test("a writing test made before 15 Oct is treated as old: nothing unlinked, nothing deleted", () => {
+  const out = C.removeStudentAndPages(writing("2026-10-01T09:00:00.000Z"), "s1");
+  assert.deepEqual(out.uploadIds, []);
+});
+test("blankMayHideInUploadIds: assignment pages, date, and a missing date", () => {
+  assert.equal(C.blankMayHideInUploadIds({ assignmentUploadIds: ["b"], createdAt: "" }), false);
+  assert.equal(C.blankMayHideInUploadIds({ assignmentUploadIds: [], createdAt: "2026-10-15T00:00:00.000Z" }), false);
+  assert.equal(C.blankMayHideInUploadIds({ assignmentUploadIds: [], createdAt: "2026-10-14T23:59:59.000Z" }), true);
+  assert.equal(C.blankMayHideInUploadIds({ assignmentUploadIds: undefined, createdAt: undefined }), true);
+});

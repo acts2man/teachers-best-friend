@@ -205,3 +205,20 @@ test("the screen deletes exactly what removeClass returns", () => {
   assert.match(fn, /await deleteUploads\(out\.uploadIds\)/);
   assert.doesNotMatch(fn, /uploadsNoLongerUsed/, "no second, hand-rolled list of pages");
 });
+
+// Second review of #235: a writing test (and any test made since assignment
+// pages were recorded, 14 Oct 2026) with no assignment pages has no blank test
+// hiding in uploadIds, so a removed class's essays on a shared writing test are
+// unlinked and deleted; a test from before then keeps them for the purge.
+test("a shared writing test (no assignment pages, made after 15 Oct) deletes the removed class's essays", () => {
+  const w = { ...t("essay", "B", ["A"]), subject: "ELA", elaArea: "writing", createdAt: "2026-11-20T10:00:00.000Z", assignmentUploadIds: [], uploadIds: ["essay-pa", "essay-pb"] };
+  const out = removeClass(ws([w]), "A");
+  assert.deepEqual(sorted(out.uploadIds).filter((u) => u.startsWith("essay")), ["essay-pa"]);
+  assert.deepEqual(out.workspace.assessments[0].uploadIds, ["essay-pb"]);
+});
+test("a shared test from before 15 Oct with no assignment pages keeps the removed class's pages for the purge", () => {
+  const old = { ...t("old", "B", ["A"]), createdAt: "2026-10-01T10:00:00.000Z", assignmentUploadIds: [] };
+  const out = removeClass(ws([old]), "A");
+  assert.deepEqual(out.uploadIds.filter((u) => u.startsWith("old")), []);
+  assert.ok(out.workspace.assessments[0].uploadIds.includes("old-pa"));
+});
