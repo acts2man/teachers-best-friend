@@ -10,7 +10,7 @@
 --   1. no live duplicate is left: every (owner, hash) has at most one row that
 --      is neither purged nor superseded;
 --   2. inserting a row for bytes the teacher already has adds no row, and the
---      existing row's retention is at least 30 days from now;
+--      existing row's retention is at least 14 days from now (14 since 20261214120000; it was 30);
 --   3. a purged row does not block a fresh upload of the same bytes;
 --   4. the unique index that refuses a second live row (two inserts at once
 --      both passing the trigger) exists and is unique and partial. Forcing
@@ -41,10 +41,10 @@ begin
 
   -- 2. The same bytes twice: one row; its retention renewed.
   insert into public.teacher_uploads (id, owner_id, name, object_path, mime, size, page_count, content_sha256, created_at, expires_at)
-  values (first_id, tid, 'check.jpg', tid || '/' || first_id, 'image/jpeg', 1, 1, probe, now() - interval '29 days', now() + interval '1 day');
+  values (first_id, tid, 'check.jpg', tid || '/' || first_id, 'image/jpeg', 1, 1, probe, now() - interval '13 days', now() + interval '1 day');
   insert into public.teacher_uploads (id, owner_id, name, object_path, mime, size, page_count, content_sha256)
   values (gen_random_uuid(), tid, 'check.jpg', tid || '/' || gen_random_uuid(), 'image/jpeg', 1, 1, probe);
-  select count(*), bool_and(expires_at >= now() + interval '29 days')
+  select count(*), bool_and(expires_at >= now() + interval '13 days')
     into rows_after_reuse, expiry_ok
     from public.teacher_uploads where owner_id = tid and content_sha256 = probe;
 

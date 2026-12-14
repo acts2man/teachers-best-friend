@@ -130,7 +130,7 @@ rather than claiming any of it is anonymous.
 
 | Data | Retention |
 |---|---|
-| Uploaded images of student work | Deleted automatically 14 days after upload. Deleting the account deletes them all straight away; deleting an assessment deletes the pages recorded against it |
+| Uploaded images of student work | Deleted automatically 14 days after upload. Deleting the account deletes them all straight away; deleting an assessment deletes the pages recorded against it, unless another assessment still uses the same page |
 | Grading results held for delivery | Cleared 48 hours after the scan |
 | Derived results and mastery records | Retained while the account is active |
 | Teacher notes about a student | Retained while the account is active, or until a teacher-set expiry |

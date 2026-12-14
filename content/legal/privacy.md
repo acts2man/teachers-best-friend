@@ -159,7 +159,7 @@ We use the information described above only to:
 
 | Data | Retention |
 |---|---|
-| Uploaded worksheet images | Deleted automatically 14 days after upload. Deleting your account deletes them all straight away; deleting an assessment deletes the pages recorded against it |
+| Uploaded worksheet images | Deleted automatically 14 days after upload. Deleting your account deletes them all straight away; deleting an assessment deletes the pages recorded against it, unless another assessment still uses the same page |
 | Roster photographs | Deleted immediately after names are read |
 | Grading results held for delivery | Cleared 48 hours after the scan |
 | Extracted answer text, scores, misconception records | Kept while the account is active |

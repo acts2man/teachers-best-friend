@@ -109,7 +109,8 @@ Uploaded images go to private storage that only your account can reach. Photos o
 student work are **deleted automatically 14 days after upload**. Confirming a student's
 grading does not delete them sooner: for those two weeks you can still open the photo to
 check a score or change one. Deleting your account deletes every photo straight away;
-deleting an assessment deletes the pages recorded against it.
+deleting an assessment deletes the pages recorded against it, unless another assessment
+still uses the same page.
 
 The results — the extracted answers, the scores, the mastery records — stay as long as
 your account is active, because that's the part you actually need. The photograph is

@@ -151,7 +151,7 @@ agency's retention of ownership and control of pupil records.
 
 | Data | Retention |
 |---|---|
-| Uploaded worksheet images | Deleted automatically 14 days after upload. Deleting the account deletes them all straight away; deleting an assessment deletes the pages recorded against it |
+| Uploaded worksheet images | Deleted automatically 14 days after upload. Deleting the account deletes them all straight away; deleting an assessment deletes the pages recorded against it, unless another assessment still uses the same page |
 | Roster photographs | Deleted immediately after processing |
 | Grading results held for delivery | Cleared 48 hours after the scan |
 | Extracted answers, scores, misconception records | Held while the account is active |

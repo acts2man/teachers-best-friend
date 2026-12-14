@@ -1,5 +1,5 @@
 // Student work photos are kept 14 days after upload, then deleted (decided by
-// both pilot founders, 14 Oct 2026; it was 30). Confirming grading deletes
+// both pilot founders in October 2026, PR #133; it was 30). Confirming grading deletes
 // nothing early. This file proves the three things that have to agree:
 //
 //   1. the database: new uploads get 14 days, live ones are pulled in to 14
@@ -51,12 +51,32 @@ test("the 14-day migration pulls live uploads in to 14 days and never lengthens 
   const sql = readFileSync(`${MIGRATIONS}/${f}`, "utf8");
   assert.match(sql, /^set lock_timeout = '5s';/);
   assert.doesNotMatch(sql, /\bdrop\b/i);
-  for (const table of ["teacher_uploads", "uploads"]) {
-    const backfill = new RegExp(
-      `update public\\.${table}\\s+set expires_at = created_at \\+ interval '${DAYS} days'\\s+where purged_at is null\\s+and expires_at > created_at \\+ interval '${DAYS} days';`,
-    );
-    assert.match(sql, backfill, table);
+  // teacher_uploads: 14 days from the LAST upload (expires_at - 30 days under
+  // the old rule, which the re-upload trigger renewed), never lengthened.
+  assert.match(
+    sql,
+    /update public\.teacher_uploads\s+set expires_at = least\(expires_at, greatest\(created_at, expires_at - interval '30 days'\) \+ interval '14 days'\)\s+where purged_at is null\s+and expires_at > greatest\(created_at, expires_at - interval '30 days'\) \+ interval '14 days';/,
+  );
+  // The legacy table has no re-upload trigger: 14 days from its one upload.
+  assert.match(
+    sql,
+    /update public\.uploads\s+set expires_at = created_at \+ interval '14 days'\s+where purged_at is null\s+and expires_at > created_at \+ interval '14 days';/,
+  );
+});
+
+test("re-uploading the same file renews it to 14 days, not 30: the latest reuse trigger", () => {
+  // The one-row-per-hash trigger (20261026120000) renews a reused row. The
+  // last migration that defines it is the one production runs.
+  let body = null;
+  for (const f of migrations) {
+    const sql = readFileSync(`${MIGRATIONS}/${f}`, "utf8");
+    const i = sql.indexOf("function public.teacher_uploads_reuse_live_row()");
+    if (i >= 0) body = sql.slice(i, sql.indexOf("$function$;", i));
   }
+  assert.ok(body, "trigger function defined");
+  const renew = body.match(/set expires_at = greatest\(expires_at, now\(\) \+ interval '(\d+) days'\)/);
+  assert.ok(renew, "renews expires_at");
+  assert.equal(Number(renew[1]), DAYS);
 });
 
 // ---- 2. the purge ---------------------------------------------------------
