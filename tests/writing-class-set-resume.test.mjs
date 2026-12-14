@@ -174,8 +174,10 @@ test("B3: every new student is saved before any scoring call, and the ids are wr
   assert.ok(createdSave > -1, "there is a pre-save guarded by created.length");
   assert.ok(loop > -1 && createdSave < loop, "it runs before the scoring loop");
   // The created ids are written back onto the matching-screen rows (B1b), so a
-  // "new" row stops reading as studentId: null in `groups`.
-  assert.match(GRADE, /setGroups\(\(prev\) =>[\s\S]*?\.\.\.g, studentId: r\.studentId/);
+  // "new" row stops reading as studentId: null in `groups`. The write-back goes
+  // through the single editRow op path (TASK3), not a bare setGroups: so the
+  // id change is recorded as an operation like every other row change.
+  assert.match(GRADE, /editRow\(r\.key, \{ studentId: r\.studentId \}\)/);
 });
 
 test("B1/B2: the resume-skip judges from the workspace the loop just saved, not the render's assessment", () => {
