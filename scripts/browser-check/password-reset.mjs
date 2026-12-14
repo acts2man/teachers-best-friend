@@ -8,8 +8,17 @@
 //   - /login?error=confirmation explains the link failed;
 //   - /reset-password with no session says the link is no good and offers a
 //     new one (no form that would fail);
-//   - /reset-password with the session the link gives refuses two different
-//     passwords, then saves the new one and opens the app.
+//   - the browser keeps its half of the link (the PKCE verifier cookie), and
+//     the button rests on "Link sent" so a second click can't replace it and
+//     break the first email's link; asking again is a deliberate tap;
+//   - /auth/callback with no usable code lands on that explained error;
+//   - the admin variant's version points somewhere that exists;
+//   - /reset-password with a session (a cookie made here, standing in for the
+//     one /auth/callback sets -- the server's own code exchange can't be
+//     mocked from the browser) refuses two different passwords, puts
+//     Supabase's "same password" error in plain English, then saves the new
+//     one and opens the app;
+//   - /reset-password when Supabase can't be reached says so, not "expired".
 // Needs a build made with NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co
 // (any key): every Supabase call is answered here, nothing leaves the machine.
 import { chromium } from "playwright";
@@ -29,15 +38,21 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   const tag = `${W}x${H}`;
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
   const calls = [];
+  let samePassword = false;
+  let offline = false;
   await ctx.route("https://example.supabase.co/**", (r) => {
     const u = new URL(r.request().url());
     calls.push({ method: r.request().method(), path: u.pathname, search: u.search, body: r.request().postData() });
+    if (u.pathname === "/auth/v1/user" && offline) return r.abort("failed");
     if (u.pathname === "/auth/v1/recover") return r.fulfill(json({}));
     if (u.pathname === "/auth/v1/user" && r.request().method() === "GET") {
       const auth = r.request().headers()["authorization"] || "";
       return auth.includes("fake-access") ? r.fulfill(json(user)) : r.fulfill(json({ msg: "no session" }, 401));
     }
-    if (u.pathname === "/auth/v1/user" && r.request().method() === "PUT") return r.fulfill(json(user));
+    if (u.pathname === "/auth/v1/user" && r.request().method() === "PUT")
+      return samePassword
+        ? r.fulfill(json({ code: 422, error_code: "same_password", msg: "New password should be different from the old password." }, 422))
+        : r.fulfill(json(user));
     return r.fulfill(json({}, 404));
   });
   await ctx.route("**/api/**", (r) => r.fulfill(json({ error: "not in this check" }, 401)));
@@ -58,11 +73,22 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(!!rec && JSON.parse(rec.body || "{}").email === "teacher@example.com", `${tag}: it asks Supabase for a recovery email`);
     check(redirect === `${BASE}/auth/callback?next=%2Freset-password`, `${tag}: whose link returns through /auth/callback to /reset-password (${redirect})`);
     check(await page.getByText(/Open it in this same browser/).isVisible(), `${tag}: and says to open it in this same browser`);
+    const verifier = (await ctx.cookies()).find((c) => c.name === "sb-example-auth-token-code-verifier");
+    check(!!verifier, `${tag}: the browser keeps its half of the link (verifier cookie)`);
+    const send = page.getByRole("button", { name: "Link sent" });
+    check(await send.isDisabled(), `${tag}: the button rests on "Link sent" (a second click can't break the first link)`);
+    await page.getByRole("button", { name: "Didn’t get it? Send another link" }).click();
+    check(await page.getByRole("button", { name: "Send reset link" }).isEnabled(), `${tag}: asking again is a deliberate tap`);
     await page.getByRole("button", { name: "Remembered it? Sign in" }).click();
     check((await page.locator('input[type="password"]').count()) === 1, `${tag}: "Remembered it? Sign in" goes back to sign-in`);
     // 2. A link that failed at /auth/callback.
     await page.goto(`${BASE}/login?error=confirmation`, { waitUntil: "networkidle" });
     check(await page.getByText(/That email link didn’t work/).isVisible(), `${tag}: ?error=confirmation explains the link failed`);
+    await page.goto(`${BASE}/auth/callback?code=not-a-real-code&next=%2Freset-password`, { waitUntil: "networkidle" });
+    check(/\/login\?error=confirmation$/.test(page.url()), `${tag}: /auth/callback with an unusable code lands on /login?error=confirmation (${page.url().replace(BASE, "")})`);
+    await page.goto(`${BASE}/login?next=/admin&error=confirmation`, { waitUntil: "networkidle" });
+    const adminMsg = (await page.locator(".auth-message.error").innerText()).replace(/\s+/g, " ");
+    check(/Not an administrator\?/.test(adminMsg) && (await page.getByRole("button", { name: "Not an administrator? Sign in to your classroom" }).count()) === 1, `${tag}: the admin variant's message points to a button that exists`);
     // 3. /reset-password with no session.
     await page.goto(`${BASE}/reset-password`, { waitUntil: "networkidle" });
     await page.getByText(/This reset link has expired/).waitFor({ timeout: 8000 });
@@ -82,12 +108,23 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await page.getByRole("button", { name: "Save new password" }).click();
     check(await page.getByText(/two passwords don’t match/).isVisible(), `${tag}: two different passwords are refused`);
     check(!calls.some((c) => c.path === "/auth/v1/user" && c.method === "PUT"), `${tag}: and nothing is sent`);
+    samePassword = true;
     await page.getByLabel("New password again").fill("a-new-password-1");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await page.getByText(/That’s the password you already have/).waitFor({ timeout: 5000 });
+    check(true, `${tag}: Supabase's "same password" error reads in plain English`);
+    samePassword = false;
     await page.getByRole("button", { name: "Save new password" }).click();
     await page.waitForURL(/\/app/, { timeout: 8000 });
     const put = calls.find((c) => c.path === "/auth/v1/user" && c.method === "PUT");
     check(!!put && JSON.parse(put.body || "{}").password === "a-new-password-1", `${tag}: the new password is saved`);
     check(true, `${tag}: and the app opens`);
+    // 5. Supabase out of reach: not an "expired link".
+    offline = true;
+    await page.goto(`${BASE}/reset-password`, { waitUntil: "domcontentloaded" });
+    await page.getByText(/couldn’t check your reset link/).waitFor({ timeout: 20000 });
+    check((await page.getByText(/This reset link has expired/).count()) === 0, `${tag}: Supabase out of reach says so, not "expired"`);
+    offline = false;
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
   } catch (e) {
     fail.push(`${tag}: stopped -- ${String(e.message || e).split("\n")[0]}`);

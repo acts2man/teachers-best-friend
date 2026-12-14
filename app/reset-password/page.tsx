@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpen, LoaderCircle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { authMessage } from "@/lib/auth-messages";
 
 /**
  * Where a password-reset email lands. The link goes through /auth/callback,
@@ -16,7 +17,9 @@ import { createClient } from "@/lib/supabase/client";
  * offers a new link instead of a form that would fail.
  */
 export default function ResetPasswordPage() {
-  const [ready, setReady] = useState<"checking" | "yes" | "no">("checking");
+  // "error": the check itself failed (offline, a server hiccup) -- not the
+  // same as an expired link, so not worded as one.
+  const [ready, setReady] = useState<"checking" | "yes" | "no" | "error">("checking");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,8 +29,19 @@ export default function ResetPasswordPage() {
     let live = true;
     createClient()
       .auth.getUser()
-      .then(({ data }) => live && setReady(data.user ? "yes" : "no"))
-      .catch(() => live && setReady("no"));
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (data.user) setReady("yes");
+        // No session, or one Supabase refuses: the link is no good here.
+        else if (
+          !error ||
+          error.name === "AuthSessionMissingError" ||
+          ((error.status ?? 0) >= 400 && (error.status ?? 0) < 500)
+        )
+          setReady("no");
+        else setReady("error");
+      })
+      .catch(() => live && setReady("error"));
     return () => {
       live = false;
     };
@@ -46,11 +60,7 @@ export default function ResetPasswordPage() {
       if (authError) throw authError;
       window.location.assign("/app");
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "We couldn’t change your password. Please try again.",
-      );
+      setError(authMessage(caught, "We couldn’t change your password. Please try again."));
       setBusy(false);
     }
   }
@@ -87,6 +97,17 @@ export default function ResetPasswordPage() {
             <p className="auth-intro" role="status">
               <LoaderCircle className="spin" size={16} /> Checking your link…
             </p>
+          )}
+          {ready === "error" && (
+            <>
+              <p className="auth-message error" role="alert">
+                We couldn’t check your reset link just now. Check your internet connection, then
+                reload this page.
+              </p>
+              <button className="action auth-submit" type="button" onClick={() => window.location.reload()}>
+                Try again
+              </button>
+            </>
           )}
           {ready === "no" && (
             <>

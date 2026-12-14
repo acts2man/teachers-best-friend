@@ -1045,7 +1045,12 @@ Where a small change has the widest effect, roughly in order.
 - `/login` (`app/login/page.tsx`) has three teacher modes: sign in, create account (`?mode=signup`),
   and **forgot password** (`?mode=reset`, or "Forgot your password?"). The reset form calls
   `resetPasswordForEmail` with `redirectTo` = `/auth/callback?next=/reset-password` and shows the
-  same message whether or not the address has an account.
+  same message whether or not the address has an account. After a send the button rests on "Link
+  sent": each request replaces the browser's PKCE verifier, so a second click broke the first email's
+  link (and opening that one first then broke the second); asking again is a deliberate tap.
+- `safeNext` (`lib/auth-messages.ts`, used by `/login` and `/auth/callback`) refuses `//host` and any
+  backslash (`/\\host` is read as another host); before, `/login?next=/%5Cevil.example` sent a teacher
+  off-site after signing in. `authMessage` puts the Supabase errors a teacher can meet in plain English.
 - Every email link (sign-up confirmation, password reset) returns through `/auth/callback`, which
   trades the code for a session (`exchangeCodeForSession`) and redirects to `next`. The code can
   only be traded in the browser that asked for it (PKCE), so a link opened on another device fails.

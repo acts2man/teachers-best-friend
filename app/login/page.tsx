@@ -12,13 +12,11 @@ import {
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { authMessage, safeNext } from "@/lib/auth-messages";
 import { currentSchoolYear, schoolYearLabel, schoolYearOptions } from "@/lib/school-year";
 
 const ADMIN_HOME = "/admin";
 
-function safeNext(value: string | null) {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/app";
-}
 
 function wantsAdmin(search: string) {
   const next = new URLSearchParams(search).get("next") ?? "";
@@ -37,6 +35,11 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // A reset link was just sent. The button rests until the teacher asks
+  // again on purpose: each request replaces the browser's half of the link,
+  // so a second click made the first email's link fail -- and opening that
+  // one first then broke the second too.
+  const [sent, setSent] = useState(false);
 
   // The admin variant is chosen by the URL (?next=/admin) so the landing
   // page and the admin gate can both deep-link straight to it.
@@ -56,7 +59,9 @@ export default function LoginPage() {
     // they signed up in -- landed on a blank sign-in form with no idea why.
     if (params.get("error") === "confirmation")
       setError(
-        "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. If you were confirming a new account, try signing in — it may already be confirmed. If you were resetting your password, ask for a new link below.",
+        wantsAdmin(search)
+          ? "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. Try signing in. To reset your password, choose “Not an administrator?” below, then “Forgot your password?”."
+          : "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. If you were confirming a new account, try signing in — it may already be confirmed. If you were resetting your password, choose “Forgot your password?” below for a new link.",
       );
   }, []);
 
@@ -93,8 +98,9 @@ export default function LoginPage() {
         // The same words whether or not the address has an account, so the
         // form does not tell a stranger who has one.
         setMessage(
-          "If an account uses that email, a link to choose a new password is on its way. Open it in this same browser.",
+          "If an account uses that email, a link to choose a new password is on its way. Open it in this same browser. If you ask for another, use only the newest email.",
         );
+        setSent(true);
         return;
       }
       if (admin || mode === "signin") {
@@ -123,11 +129,7 @@ export default function LoginPage() {
           "Check your email to confirm your account, then return here to sign in.",
         );
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "We couldn’t complete that sign-in request.",
-      );
+      setError(authMessage(caught, "We couldn’t complete that sign-in request."));
     } finally {
       setBusy(false);
     }
@@ -255,7 +257,7 @@ export default function LoginPage() {
             {message && <p className="auth-message success">{message}</p>}
             <button
               className="action auth-submit"
-              disabled={busy}
+              disabled={busy || (!admin && mode === "reset" && sent)}
               type="submit"
             >
               {busy && <LoaderCircle className="spin" size={16} />}
@@ -264,7 +266,9 @@ export default function LoginPage() {
                 : mode === "signin"
                   ? "Sign in"
                   : mode === "reset"
-                    ? "Send reset link"
+                    ? sent
+                      ? "Link sent"
+                      : "Send reset link"
                     : "Create account"}
             </button>
           </form>
@@ -294,12 +298,25 @@ export default function LoginPage() {
             </>
           ) : (
             <>
+              {mode === "reset" && sent && (
+                <button
+                  className="auth-switch"
+                  type="button"
+                  onClick={() => {
+                    setSent(false);
+                    setMessage("");
+                  }}
+                >
+                  Didn’t get it? Send another link
+                </button>
+              )}
               {mode === "signin" && (
                 <button
                   className="auth-switch"
                   type="button"
                   onClick={() => {
                     setMode("reset");
+                    setSent(false);
                     setError("");
                     setMessage("");
                   }}
