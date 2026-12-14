@@ -105,3 +105,48 @@ test("POST answered with a gateway page is a retryable AnalyzeError, not a plain
     globalThis.fetch = realFetch;
   }
 });
+
+// Independent review of #233.
+test("a 503 (AI account out of credit or not set up) ends the wait at once, not after 8 polls", async () => {
+  const s = server([json(503, { error: "The AI service is unavailable." })]);
+  await assert.rejects(pollScan("s", { ...fast, fetchImpl: s.fetchImpl }), (e) => e.reason === 503 && !isRetryableAnalyzeError(e));
+  assert.equal(s.polls(), 1);
+  const page = server([html(503)]);
+  await assert.rejects(pollScan("s", { ...fast, fetchImpl: page.fetchImpl }), (e) => e.reason === 503);
+  assert.equal(page.polls(), 1);
+});
+
+test("a refusal that comes back as an HTML page keeps its status and is never retried", async () => {
+  for (const status of [404, 413, 429]) {
+    const s = server([html(status)]);
+    await assert.rejects(pollScan("s", { ...fast, fetchImpl: s.fetchImpl }), (e) => e.reason === status && !isRetryableAnalyzeError(e));
+    assert.equal(s.polls(), 1, String(status));
+  }
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => html(429);
+  try {
+    await assert.rejects(m.exports.analyzeRequest({ mode: "name_strip" }), (e) => e.reason === 429 && !isRetryableAnalyzeError(e));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("an unreadable 200 is a gateway fault; a JSON null body is not mistaken for a lost connection", async () => {
+  const garbled = server([new Response("<html>", { status: 200 }), json(200, { status: "complete", result: 1 })]);
+  assert.equal((await pollScan("s", { ...fast, fetchImpl: garbled.fetchImpl })).result, 1);
+
+  const nul = server([json(500, null)]);
+  await assert.rejects(pollScan("s", { ...fast, fetchImpl: nul.fetchImpl }), (e) => e instanceof AnalyzeError && e.reason === 500);
+  assert.equal(nul.polls(), POLL_FAILURES_TOLERATED, "retried as a server fault, never thrown as a TypeError");
+});
+
+test("the deadline still applies while polls keep failing in passing", async () => {
+  let t = 0;
+  let k = 0;
+  // Fails 7 in a row, then one "analyzing", forever: never reaches 8 in a row.
+  const fetchImpl = async () => (++k % 8 === 0 ? json(200, { status: "analyzing" }) : html(502));
+  await assert.rejects(
+    pollScan("s", { fetchImpl, wait: async (ms) => { t += ms; }, now: () => t }),
+    (e) => e.reason === "deadline",
+  );
+});

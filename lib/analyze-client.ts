@@ -131,8 +131,26 @@ async function readJsonOrGatewayError(r: Response) {
     return await readJson(r);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    throw new AnalyzeError(message, r.status >= 500 ? r.status : 502);
+    // A refusal keeps its own status (an HTML 429 or 413 page is still a
+    // refusal, never retried); only an answer that claimed success, or none,
+    // but could not be read is counted as a gateway fault.
+    throw new AnalyzeError(message, r.status >= 400 ? r.status : 502);
   }
+}
+
+/**
+ * A server fault that a later poll may not see again: a 5xx other than 503.
+ * 503 is how the server says the AI account is out of credit or not set up
+ * (aiHttpError), which half a minute will not change, so it ends the wait at
+ * once, as isRetryableAnalyzeError never retries it either.
+ */
+function passingServerFault(e: unknown) {
+  return (
+    e instanceof AnalyzeError &&
+    typeof e.reason === "number" &&
+    e.reason >= 500 &&
+    e.reason !== 503
+  );
 }
 
 /** Seams for tests; the app always uses the defaults. */
@@ -146,7 +164,7 @@ export type PollOptions = {
  * Waits for a background job, polling /api/analyze/{id}.
  *
  * A passing failure of the poll itself -- no connection, a host gateway page,
- * any 5xx -- is not the job failing, so the wait carries on, up to
+ * a 5xx other than 503 -- is not the job failing, so the wait carries on, up to
  * POLL_FAILURES_TOLERATED polls in a row. Only then is the last failure thrown,
  * still retryable, so a caller that resumes by scan id can pick the same job
  * up. A refusal (a 4xx: not signed in, not this teacher's scan) and a job the
@@ -162,17 +180,23 @@ export async function pollScan(
   while (now() < deadline) {
     await wait(delay);
     delay = Math.min(Math.round(delay * 1.3), 5000);
-    let d;
+    // Only the request itself failing counts as "no connection": a TypeError
+    // thrown by our own handling of a reply is a bug, and is not retried.
+    let r: Response;
     try {
-      const r = await fetchImpl("/api/analyze/" + encodeURIComponent(scanId), {
+      r = await fetchImpl("/api/analyze/" + encodeURIComponent(scanId), {
         cache: "no-store",
       });
-      d = await readJsonOrGatewayError(r);
-      if (!r.ok) throw new AnalyzeError(d.error, r.status);
     } catch (e) {
-      const passing =
-        e instanceof TypeError || (e instanceof AnalyzeError && typeof e.reason === "number" && e.reason >= 500);
-      if (!passing || ++failures >= POLL_FAILURES_TOLERATED) throw e;
+      if (!(e instanceof TypeError) || ++failures >= POLL_FAILURES_TOLERATED) throw e;
+      continue;
+    }
+    let d;
+    try {
+      d = await readJsonOrGatewayError(r);
+      if (!r.ok) throw new AnalyzeError(d?.error, r.status);
+    } catch (e) {
+      if (!passingServerFault(e) || ++failures >= POLL_FAILURES_TOLERATED) throw e;
       continue;
     }
     failures = 0;

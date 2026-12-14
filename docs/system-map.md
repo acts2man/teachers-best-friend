@@ -149,10 +149,11 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - **Waiting on a background job** (`pollScan`, `lib/analyze-client.ts`, 14 Dec 2026). Every
   background request (grading, names, lessons, reads) is collected by polling
   `/api/analyze/{id}`. A poll that fails in passing -- no connection, the host's own gateway
-  page instead of our JSON, any 5xx -- is not the job failing, so the wait carries on, up to
-  `POLL_FAILURES_TOLERATED` (8) polls in a row; a good poll resets the count. Only then is the
-  last failure thrown, still retryable. A 4xx, a job the server reports failed, and the
-  13-minute deadline end the wait at once, as before. Before this, one bad poll out of the
+  page instead of our JSON, a 5xx other than 503 -- is not the job failing, so the wait carries
+  on, up to `POLL_FAILURES_TOLERATED` (8) polls in a row; a good poll resets the count. Only
+  then is the last failure thrown, still retryable. A 4xx (even as an HTML page: it keeps its
+  status), a 503 (the AI account out of credit or not set up), a job the server reports failed,
+  and the 13-minute deadline end the wait at once, as before. Before this, one bad poll out of the
   hundred or so a class set makes stopped grading mid-run. A gateway page on the POST itself
   is now an `AnalyzeError` carrying its status (it was a plain `Error`, which no caller
   retries). Guarded by `tests/analyze-poll-resilience.test.mjs`.
