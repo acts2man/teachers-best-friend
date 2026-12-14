@@ -1,0 +1,56 @@
+# Is the live site healthy right now? Runs on a schedule and opens a GitHub
+# issue, assigned to the repository owner, when it is not.
+#
+# "Deployed version" answers "did this push go live?" once, after a push. This
+# answers "is it still working?" every 30 minutes, including the parts no page
+# shows: the nightly photo cleanup, failed or stuck AI runs, and errors the app
+# logged. What each check means, and the one-time setup the database checks
+# need: docs/production-monitor.md. The work is in scripts/production-monitor.mjs.
+#
+# Runs on GitHub's network, which can reach the site; the sessions that build
+# this app cannot.
+
+name: Production monitor
+
+on:
+  schedule:
+    # GitHub may start a scheduled run several minutes late; that is fine here.
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Check and report, but do not open, update or close the alert issue."
+        required: false
+        default: "false"
+
+# Never two at once: a slow run must not race the next one over the issue.
+concurrency:
+  group: production-monitor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Check the live site and the database
+        env:
+          SITE_URL: https://teachersbestfriend.netlify.app
+          MAIN_SHA: ${{ github.sha }}
+          MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALERT_ASSIGNEE: ${{ github.repository_owner }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          export MAIN_COMMIT_EPOCH="$(git log -1 --format=%ct)"
+          node scripts/production-monitor.mjs

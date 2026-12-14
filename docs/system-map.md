@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- built, not yet live. "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- built, not yet live. The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- built, not yet live. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- built, not yet live. §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- built, not yet live. Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- built, not yet live. "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- built, not yet live. The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- built, not yet live. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- built, not yet live. §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- built, not yet live. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -353,6 +353,33 @@ computer can share one scan. They are separate from the workspace.
 | Split helper data (`shownRun`) | **React state only**: lost on reload, so the split button disappears (`components/teacher-class-scan.tsx:399`, `:1161`) | — |
 | AI request/response payloads | — | `scans.params/result` (48 hours) |
 | "Grade on their own" | — | `student_responses.graded_alone` (since `20261013120000`) |
+
+### 1.14 Production monitoring (built 2026-12-14, not yet live)
+
+Nothing alerted anyone when production broke before this. `.github/workflows/production-monitor.yml`
+runs `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network and checks:
+
+- **Site up and current:** `GET /api/version` answers with a commit, and that commit is `main`
+  once `main` is 30 minutes old (`checkSite`).
+- **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
+  version" runs after a push).
+- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`, bearer
+  `MONITOR_TOKEN`; 503 until that is set on Netlify, 401 on a wrong token) and
+  `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
+  not purged (both upload tables), scan payloads left > 74h (catalog excluded, NULL stage
+  counted), `app_events` > 32 days, `scans` failed in the last 24h, `scans` still `analyzing`
+  1h-7d after they started (the three October name-pass orphans are older and ignored), and
+  non-`forced_test` `app_events` in the last 24h. These look at outcomes, not at
+  `cron.job_run_details`, because the photo purge is a pg_net call and cron records it as
+  succeeded whatever the edge function does. Counts only; no ids or event text leave the
+  database, because the alert lands in a public repository.
+
+A failure must still fail on a second look ~75s later. Then one issue titled "Production alert:
+the live site needs attention" is opened and assigned to the repository owner; it is refreshed
+silently while the same checks fail, commented on when the set of failing checks changes, and
+closed when all pass. Until the `MONITOR_TOKEN` secret exists on GitHub **and** Netlify, the
+database checks report "not set up", which is itself an alert. Setup and what each alert
+means: `docs/production-monitor.md`. Tests: `tests/production-monitor.test.mjs`.
 
 ---
 

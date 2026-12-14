@@ -1,0 +1,240 @@
+// The production monitor (14 Dec 2026). Proven when:
+//   - each database check passes on a clean modelled database and fails when
+//     the thing a working cleanup job would have removed is still there, with
+//     the right time windows (a photo 25h past its date is fine, 27h is not;
+//     catalog scans keep payloads; NULL-stage scans are still counted; old
+//     stuck scans from before the lookback do not alert);
+//   - a query error is a failed check, never a crash;
+//   - the report carries counts only, never row ids or app_events text;
+//   - the token gate refuses missing, wrong and too-short tokens;
+//   - the site check flags down, unversioned and stale (only after 30 min);
+//   - a failure must be seen twice to be reported;
+//   - the issue logic opens once, stays quiet while the same things fail,
+//     comments when what fails changes, and closes on recovery.
+// Modelled tables and fetches; no real database or network.
+import test from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { buildSync } from "esbuild";
+import {
+  checkSite,
+  checkSmoke,
+  checkDatabase,
+  confirmed,
+  decide,
+  issueBody,
+  fingerprint,
+} from "../scripts/production-monitor.mjs";
+
+const ROOT = process.cwd();
+const require = createRequire(import.meta.url);
+function bundle(entry) {
+  const r = buildSync({
+    entryPoints: [entry], bundle: true, platform: "node", format: "cjs", write: false, absWorkingDir: ROOT,
+    alias: { "server-only": path.join(ROOT, "tests/fixtures/empty-module.cjs") },
+  });
+  const m = { exports: {} };
+  new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
+  return m.exports;
+}
+const { runHealthChecks, monitorTokenState } = bundle("lib/production-health.ts");
+
+const NOW = new Date("2026-12-14T21:00:00Z");
+const ago = (h) => new Date(NOW.getTime() - h * 3600_000).toISOString();
+
+// A PostgREST-shaped stub over arrays, honouring the filters the checks use.
+// `or` is the comma list of `col.not.is.null` the payload check sends.
+function modelDb(tables, { failTable } = {}) {
+  return {
+    from(table) {
+      return {
+        select(cols, opts) {
+          let rows = (tables[table] ?? []).slice();
+          const q = {
+            is: (c, v) => ((rows = rows.filter((r) => (r[c] ?? null) === v)), q),
+            eq: (c, v) => ((rows = rows.filter((r) => r[c] === v)), q),
+            // SQL semantics: NULL <> 'x' is not true, so NULL rows drop out.
+            neq: (c, v) => ((rows = rows.filter((r) => r[c] != null && r[c] !== v)), q),
+            not: () => q,
+            lt: (c, v) => ((rows = rows.filter((r) => r[c] != null && r[c] < v)), q),
+            gte: (c, v) => ((rows = rows.filter((r) => r[c] != null && r[c] >= v)), q),
+            or: (f) => {
+              const cs = f.split(",").map((p) => p.split(".")[0]);
+              rows = rows.filter((r) => cs.some((c) => r[c] != null));
+              return q;
+            },
+            limit: (n) => ((rows = rows.slice(0, n)), q),
+            then(res, rej) {
+              if (failTable === table) return Promise.resolve({ data: null, count: null, error: { message: "boom" } }).then(res, rej);
+              const out = opts?.head
+                ? { data: null, count: rows.length, error: null }
+                : { data: rows.map((r) => Object.fromEntries(cols.split(",").map((c) => [c.trim(), r[c.trim()]]))), count: null, error: null };
+              return Promise.resolve(out).then(res, rej);
+            },
+          };
+          return q;
+        },
+      };
+    },
+  };
+}
+
+const byKey = (report) => Object.fromEntries(report.checks.map((c) => [c.key, c]));
+
+test("a clean database passes every check", async () => {
+  const db = modelDb({
+    teacher_uploads: [{ id: "u1", purged_at: null, expires_at: ago(-24) }, { id: "u2", purged_at: ago(1), expires_at: ago(48) }],
+    uploads: [],
+    scans: [
+      { id: "s1", status: "complete", stage: "class_scan", created_at: ago(100), params: null, result: null, error: null },
+      { id: "s2", status: "complete", stage: "catalog", created_at: ago(500), params: {}, result: {}, error: null },
+      { id: "s3", status: "analyzing", stage: "name_strip", created_at: ago(24 * 60), params: null, result: null, error: null },
+    ],
+    app_events: [{ id: 1, event_type: "forced_test", created_at: ago(2) }],
+  });
+  const r = await runHealthChecks(db, NOW);
+  assert.equal(r.ok, true, JSON.stringify(r.checks, null, 1));
+  assert.equal(r.checks.length, 6);
+});
+
+test("photo cleanup: 25h past the date is fine, 27h is overdue, either table", async () => {
+  const ok = await runHealthChecks(modelDb({ teacher_uploads: [{ id: "a", purged_at: null, expires_at: ago(25) }] }), NOW);
+  assert.equal(byKey(ok).photo_cleanup.ok, true);
+  const bad = await runHealthChecks(
+    modelDb({ teacher_uploads: [{ id: "a", purged_at: null, expires_at: ago(27) }], uploads: [{ id: "b", purged_at: null, expires_at: ago(200) }] }),
+    NOW,
+  );
+  assert.equal(byKey(bad).photo_cleanup.ok, false);
+  assert.equal(byKey(bad).photo_cleanup.count, 2);
+});
+
+test("scan payload cleanup counts NULL-stage rows and skips catalog", async () => {
+  const r = await runHealthChecks(
+    modelDb({
+      scans: [
+        { id: "old-null-stage", stage: null, status: "complete", created_at: ago(80), params: null, result: { x: 1 }, error: null },
+        { id: "old-graded", stage: "class_scan", status: "complete", created_at: ago(80), params: { y: 1 }, result: null, error: null },
+        { id: "catalog", stage: "catalog", status: "complete", created_at: ago(800), params: {}, result: {}, error: null },
+        { id: "fresh", stage: "class_scan", status: "complete", created_at: ago(50), params: {}, result: {}, error: null },
+      ],
+    }),
+    NOW,
+  );
+  assert.equal(byKey(r).scan_payload_cleanup.count, 2);
+  assert.equal(byKey(r).scan_payload_cleanup.ok, false);
+});
+
+test("error log older than 32 days is flagged", async () => {
+  const r = await runHealthChecks(modelDb({ app_events: [{ id: 1, event_type: "forced_test", created_at: ago(33 * 24) }] }), NOW);
+  assert.equal(byKey(r).event_log_cleanup.ok, false);
+});
+
+test("failed and stuck runs: recent ones alert, by stage; old stuck ones do not", async () => {
+  const r = await runHealthChecks(
+    modelDb({
+      scans: [
+        { id: "f1", status: "failed", stage: "lesson", created_at: ago(3) },
+        { id: "f2", status: "failed", stage: "lesson", created_at: ago(5) },
+        { id: "f-old", status: "failed", stage: "name_strip", created_at: ago(30) },
+        { id: "stuck", status: "analyzing", stage: "class_scan", created_at: ago(2) },
+        { id: "running", status: "analyzing", stage: "class_scan", created_at: ago(0.5) },
+        { id: "ancient", status: "analyzing", stage: "name_strip", created_at: ago(24 * 70) },
+      ],
+    }),
+    NOW,
+  );
+  const c = byKey(r);
+  assert.equal(c.failed_scans.count, 2);
+  assert.match(c.failed_scans.detail, /lesson=2/);
+  assert.equal(c.stuck_scans.count, 1);
+  assert.match(c.stuck_scans.detail, /class_scan=1/);
+});
+
+test("app errors alert, never repeat the event text, ignore forced_test", async () => {
+  const r = await runHealthChecks(
+    modelDb({
+      app_events: [
+        { id: 1, event_type: "ai_failure", created_at: ago(1), message: "Student Maria Lopez" },
+        { id: 2, event_type: "forced_test", created_at: ago(1), message: "x" },
+      ],
+    }),
+    NOW,
+  );
+  const c = byKey(r).app_errors;
+  assert.equal(c.count, 1);
+  assert.match(c.detail, /ai_failure=1/);
+  assert.doesNotMatch(JSON.stringify(r), /Maria|"id"\s*:\s*1/);
+});
+
+test("a query error is a failed check, not a crash", async () => {
+  const r = await runHealthChecks(modelDb({}, { failTable: "scans" }), NOW);
+  assert.equal(r.ok, false);
+  assert.match(byKey(r).failed_scans.detail, /could not read: boom/);
+  assert.equal(byKey(r).photo_cleanup.ok, true);
+});
+
+test("token gate", () => {
+  const t = "x".repeat(40);
+  assert.equal(monitorTokenState(undefined, `Bearer ${t}`), "unconfigured");
+  assert.equal(monitorTokenState("short", "Bearer short"), "unconfigured");
+  assert.equal(monitorTokenState(t, null), "denied");
+  assert.equal(monitorTokenState(t, `Bearer ${"y".repeat(40)}`), "denied");
+  assert.equal(monitorTokenState(t, `Bearer ${t}x`), "denied");
+  assert.equal(monitorTokenState(t, `Bearer ${t}`), "allowed");
+});
+
+// ---------------------------------------------------------------- the runner
+
+const sha = "a".repeat(40);
+const fakeFetch = (status, body) => async () => ({ status, body: typeof body === "string" ? body : JSON.stringify(body) });
+
+test("site check: down, unversioned, stale only after 30 minutes", async () => {
+  const now = 1_800_000_000_000;
+  assert.equal((await checkSite({ base: "b", mainSha: sha, fetcher: fakeFetch(0, "") }))[0].key, "site_down");
+  assert.equal((await checkSite({ base: "b", mainSha: sha, fetcher: fakeFetch(502, "") }))[0].key, "site_down");
+  assert.equal((await checkSite({ base: "b", mainSha: sha, fetcher: fakeFetch(200, { commit: null }) }))[0].key, "site_version_unknown");
+  assert.deepEqual(await checkSite({ base: "b", mainSha: sha, fetcher: fakeFetch(200, { commit: sha }) }), []);
+  const other = { commit: "b".repeat(40) };
+  assert.deepEqual(await checkSite({ base: "b", mainSha: sha, mainCommitEpoch: now / 1000 - 600, now, fetcher: fakeFetch(200, other) }), []);
+  const stale = await checkSite({ base: "b", mainSha: sha, mainCommitEpoch: now / 1000 - 3600, now, fetcher: fakeFetch(200, other) });
+  assert.equal(stale[0].key, "site_stale");
+});
+
+test("smoke check reports the FAIL lines", () => {
+  assert.deepEqual(checkSmoke({ base: "b", run: () => ({ status: 0, stdout: "PASS  x" }) }), []);
+  const f = checkSmoke({ base: "b", run: () => ({ status: 1, stdout: "PASS  a\nFAIL  GET /login is 200 — 500\n" }) });
+  assert.match(f[0].detail, /GET \/login is 200/);
+});
+
+test("database check: unset, unconfigured site, wrong token, failing checks", async () => {
+  assert.equal((await checkDatabase({ base: "b", token: "" }))[0].key, "db_not_set_up");
+  assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(503, { error: "Monitoring is not configured on this site." }) }))[0].key, "db_not_set_up");
+  assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(401, {}) }))[0].key, "db_token_mismatch");
+  assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(503, { error: "We couldn't" }) }))[0].key, "db_unreachable");
+  const f = await checkDatabase({
+    base: "b",
+    token: "t",
+    fetcher: fakeFetch(200, { ok: false, checks: [{ key: "photo_cleanup", ok: false, label: "L", detail: "D" }, { key: "app_errors", ok: true }] }),
+  });
+  assert.deepEqual(f, [{ key: "db_photo_cleanup", label: "L", detail: "D" }]);
+});
+
+test("only failures seen on both looks are reported", () => {
+  const a = [{ key: "smoke" }, { key: "site_down" }];
+  const b = [{ key: "smoke", detail: "second" }];
+  assert.deepEqual(confirmed(a, b), [{ key: "smoke", detail: "second" }]);
+  assert.deepEqual(confirmed([], b), []);
+});
+
+test("issue decisions: open once, quiet while unchanged, comment on change, close on recovery", () => {
+  const f1 = [{ key: "smoke", label: "S", detail: "d" }];
+  const f2 = [...f1, { key: "db_failed_scans", label: "F", detail: "2" }];
+  assert.deepEqual(decide([], null), { action: "none" });
+  assert.deepEqual(decide(f1, null), { action: "open" });
+  const open = { body: issueBody(f1, { runUrl: "", checkedAt: "t" }) };
+  assert.deepEqual(decide(f1, open), { action: "refresh" });
+  assert.deepEqual(decide(f2, open), { action: "update" });
+  assert.deepEqual(decide([], open), { action: "close" });
+  assert.equal(fingerprint(f2), "db_failed_scans,smoke");
+});
