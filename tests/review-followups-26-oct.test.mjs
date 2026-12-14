@@ -71,9 +71,12 @@ test("b: clearing a class keeps a page another class's student still uses", () =
 });
 
 test("b: removing a class keeps the pages of a test it shares with another class", () => {
+  // The rule itself lives in removeClass (issue #146); tests/remove-class.test.mjs
+  // covers it in full. Here: the screen deletes only what removeClass returns.
   const src = readFileSync("components/teacher-classes.tsx", "utf8");
-  assert.match(src, /if \(await save\(next, "Class removed"\)\)/);
-  assert.match(src, /deleteUploads\(uploadsNoLongerUsed\(next, uploads\)\)/);
+  assert.match(src, /const out = removeClass\(w, removeId\);/);
+  assert.match(src, /if \(await save\(out\.workspace, "Class removed"\)\)/);
+  assert.match(src, /deleteUploads\(out\.uploadIds\)/);
 });
 
 test("c: an extension pitched at DOK 3 aims at the DOK 2 cell's errors", () => {

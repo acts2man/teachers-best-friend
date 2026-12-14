@@ -32,7 +32,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { describeFailure, deleteUploads, keptInScanMessage } from "@/lib/connection";
+import { clearClassScanSession, describeFailure, deleteUploads, keptInScanMessage } from "@/lib/connection";
 import { ScanCamera } from "./scan-camera";
 import { ClassGradingModeField } from "./grading-mode-choice";
 import { classGradingMode, gradingModeName, type GradingMode } from "@/lib/grading-mode";
@@ -43,6 +43,7 @@ import {
   assignShortNames,
   classSummary,
   namesFromText,
+  removeClass,
   shortenName,
   uploadsNoLongerUsed,
 } from "@/lib/teacher-classes";
@@ -123,42 +124,17 @@ export function ClassesView() {
       setEdit(null);
   }
   async function remove() {
-    if (!removeId || w.classes.length < 2) return;
-    const id = removeId;
-    const remaining = w.classes.filter((c) => c.id !== id);
-    const uploads = new Set([
-      ...w.assessments
-        .filter((a) => a.classId === id)
-        .flatMap((a) => a.uploadIds),
-      ...w.resources
-        .filter((r) => r.classId === id)
-        .map((r) => r.uploadId)
-        .filter((x): x is string => !!x),
-    ]);
-    const next = {
-          ...w,
-          classes: remaining,
-          activeClassId:
-            w.activeClassId === id ? remaining[0].id : w.activeClassId,
-          students: w.students.filter((s) => s.classId !== id),
-          // Shared assessments stay with the classes that still use them.
-          assessments: w.assessments
-            .filter((a) => a.classId !== id || (a.classIds || []).some((c) => c !== id))
-            .map((a) =>
-              a.classId === id
-                ? { ...a, classId: (a.classIds || []).find((c) => c !== id)!, classIds: (a.classIds || []).filter((c) => c !== id) }
-                : { ...a, classIds: (a.classIds || []).filter((c) => c !== id) },
-            ),
-          lessons: w.lessons.filter((l) => l.classId !== id),
-          groups: w.groups.filter((g) => g.classId !== id),
-          resources: w.resources.filter((r) => r.classId !== id),
-    };
-    if (await save(next, "Class removed")) {
+    if (!removeId) return;
+    // What goes and which pages are deleted: see removeClass (issue #146).
+    const out = removeClass(w, removeId);
+    if (!out) return;
+    if (await save(out.workspace, "Class removed")) {
       setRemoveId(null);
-      // Not a page a test still in use keeps: a shared assessment stays with
-      // its other classes (and, since 20261026120000, the same bytes are one
-      // upload) -- it used to lose its pages here.
-      const { failed: kept, keptInScan } = await deleteUploads(uploadsNoLongerUsed(next, uploads));
+      // A test that left with the class takes its scan in progress with it,
+      // as Delete on the test does (review of #189); a shared test's scan is
+      // the other classes' and is never touched.
+      for (const id of out.deletedAssessmentIds) await clearClassScanSession(id);
+      const { failed: kept, keptInScan } = await deleteUploads(out.uploadIds);
       if (kept)
         toast.error(
           kept +
@@ -377,8 +353,10 @@ export function ClassesView() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove this class?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes its students, evidence, groups, and lesson plans.
-              Assessments shared with another class stay with that class.
+              This removes its students, evidence, groups, and lesson plans,
+              and deletes the assessments used only by this class with their
+              scanned pages. Assessments shared with another class stay with
+              that class; only this class&apos;s students&apos; work on them is deleted.
               Export a copy from Settings first if you need one.
             </AlertDialogDescription>
           </AlertDialogHeader>
