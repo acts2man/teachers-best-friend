@@ -266,7 +266,7 @@ export function namesFromText(text: string) {
  * the blank test -- in which case no student page may be unlinked from
  * `uploadIds` (it waits for the retention purge instead).
  *
- * Since 14 Oct 2026 (#154) every read of a blank test records its pages in
+ * In all the code since it was imported to this repo (#154, 14 Oct 2026) every read of a blank test records its pages in
  * `assignmentUploadIds`; the answer key's in `answerKeyUploadIds`; every
  * student path in `studentUploadIds`. So a test made after that with no
  * assignment pages HAS no blank test (a writing test, a typed key). Only a
