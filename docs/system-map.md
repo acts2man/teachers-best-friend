@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- built, not yet live. Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- built, not yet live. §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
