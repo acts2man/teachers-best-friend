@@ -375,8 +375,9 @@ export function uploadsNoLongerUsed(
  * class, take it out of one class and keep it -- and every other class's
  * work -- for the rest. Only that class's students lose their answers, their
  * scanned pages, their place in the pile and the evidence the test gave them;
- * the questions and key stay. If it is the class the test was made in, the
- * next class it is used in becomes its home. Null when the test is in only
+ * the questions and key stay. Those pages are unlinked from `uploadIds` too,
+ * where a class scan also lists them (else nothing was ever deleted). If it is
+ * the class the test was made in, the next class it is used in becomes its home. Null when the test is in only
  * this class (that is Delete) or not in it at all. Returns the upload ids the
  * caller must delete from storage: only pages nothing else uses.
  */
@@ -392,11 +393,32 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
     if (leaving.has(id)) for (const u of list || []) pages.add(u);
     else studentUploadIds[id] = list;
   }
+  const responses = a.responses.filter((r) => !leaving.has(r.studentId));
+  // A class scan (and the one-student scan and writing upload) also lists each
+  // student's pages in uploadIds. Unlink the leaving students' pages there too,
+  // or the test keeps naming them and none is ever deleted. The same bytes are
+  // one upload, so a leaving student's page can also be a staying student's
+  // page, the blank test, a key page or a remaining answer's crop: those stay
+  // linked (and so are never deleted).
+  const kept = new Set<string>([
+    ...Object.values(studentUploadIds).flatMap((list) => list || []),
+    ...(a.assignmentUploadIds || []),
+    ...(a.answerKeyUploadIds || []),
+    ...responses.flatMap((r) => (r.answerRegion?.uploadId ? [r.answerRegion.uploadId] : [])),
+  ]);
+  // A test made before 13 Oct 2026 has no assignmentUploadIds: its blank pages
+  // sit only in uploadIds, mixed with the students' pages, and a leaving
+  // student's page with the blank's bytes cannot be told from the blank. Unlink
+  // nothing there (the old behaviour: those pages wait for the retention
+  // purge) rather than risk deleting the blank test.
+  const legacy = a.assignmentUploadIds === undefined;
+  const unlinked = new Set(legacy ? [] : [...pages].filter((u) => !kept.has(u)));
   const next: Assessment = {
     ...a,
     classId: rest[0],
     classIds: rest.slice(1),
-    responses: a.responses.filter((r) => !leaving.has(r.studentId)),
+    responses,
+    uploadIds: (a.uploadIds || []).filter((u) => !unlinked.has(u)),
     ...(a.studentUploadIds ? { studentUploadIds } : {}),
     ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => !leaving.has(id)) } : {}),
   };
@@ -413,6 +435,113 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
     workspace,
     uploadIds: uploadsNoLongerUsed(workspace, pages),
     answersRemoved: a.responses.length - next.responses.length,
+  };
+}
+
+/**
+ * Everything that goes when a teacher deletes a whole class (issue #146): its
+ * students, lessons, groups and resources, every test used only by this class
+ * (with all of its pages: blank test, answer key, students' work), and -- on a
+ * test it shares with another class -- only this class's students' answers,
+ * scanned pages and place in the pile. A shared test, its questions, its key
+ * and every other class's work stay; if it was made in this class, the next
+ * class it is used in becomes its home. A removed student's work on any other
+ * test goes the same way. A page another student still lists, or that may be
+ * the blank test (a test with no assignment pages keeps its blank test in
+ * uploadIds), is never deleted (independent review of #228).
+ *
+ * Returns the workspace, the upload ids the caller must delete from storage
+ * (only pages nothing left in the workspace still uses), and the ids of the
+ * tests that left with the class, whose scans in progress the caller clears.
+ * Null when the class does not exist or is the teacher's last one.
+ *
+ * Pure; the caller persists the workspace and then deletes the upload ids.
+ */
+export function removeClass(w: Workspace, classId: string) {
+  if (!w.classes.some((c) => c.id === classId) || w.classes.length < 2) return null;
+  const remaining = w.classes.filter((c) => c.id !== classId);
+  const leaving = new Set(w.students.filter((s) => s.classId === classId).map((s) => s.id));
+  const pages = new Set<string>();
+  const deletedAssessmentIds: string[] = [];
+  const assessments: Assessment[] = [];
+  const stays = new Set(remaining.map((c) => c.id));
+  for (const a of w.assessments) {
+    const inClass = assessmentInClass(a, classId);
+    // Only classes that still exist count: a test whose other "class" is gone
+    // already would otherwise move somewhere no teacher can see it.
+    const rest = assessmentClassIds(a).filter((id) => id !== classId && stays.has(id));
+    if (inClass && !rest.length) {
+      // Used only by this class: it goes, with every page it holds.
+      deletedAssessmentIds.push(a.id);
+      for (const id of a.uploadIds || []) pages.add(id);
+      for (const id of a.assignmentUploadIds || []) pages.add(id);
+      for (const id of a.answerKeyUploadIds || []) pages.add(id);
+      for (const list of Object.values(a.studentUploadIds || {}))
+        for (const id of list || []) pages.add(id);
+      for (const r of a.responses || []) if (r.answerRegion?.uploadId) pages.add(r.answerRegion.uploadId);
+      continue;
+    }
+    const touched =
+      a.responses.some((r) => leaving.has(r.studentId)) ||
+      Object.keys(a.studentUploadIds || {}).some((id) => leaving.has(id)) ||
+      (a.studentOrder || []).some((id) => leaving.has(id));
+    if (!inClass && !touched) {
+      assessments.push(a);
+      continue;
+    }
+    // It stays for the other classes. Only this class's students' work goes
+    // (on any test that holds some, not only the ones shared with this class).
+    const own = new Set<string>();
+    const studentUploadIds: Record<string, string[]> = {};
+    for (const [id, list] of Object.entries(a.studentUploadIds || {})) {
+      if (leaving.has(id)) for (const u of list || []) own.add(u);
+      else studentUploadIds[id] = list;
+    }
+    for (const list of Object.values(studentUploadIds)) for (const u of list || []) own.delete(u);
+    for (const u of own) pages.add(u);
+    // A class scan also lists a student's pages in uploadIds, so unlink them
+    // there too or the test would keep them forever. Not on a test with no
+    // assignment pages of its own: there uploadIds IS the blank test (the test
+    // page falls back to it), and a student's page with the same bytes is the
+    // same upload id, so stripping it could delete the blank test. Such a
+    // test keeps the id, and its file waits for the retention purge.
+    const blankInUploads = !a.assignmentUploadIds?.length;
+    assessments.push({
+      ...a,
+      ...(inClass ? { classId: rest[0], classIds: rest.slice(1) } : {}),
+      responses: a.responses.filter((r) => !leaving.has(r.studentId)),
+      uploadIds: blankInUploads ? a.uploadIds : (a.uploadIds || []).filter((u) => !own.has(u)),
+      ...(a.studentUploadIds ? { studentUploadIds } : {}),
+      ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => !leaving.has(id)) } : {}),
+    });
+  }
+  const gone = new Set(deletedAssessmentIds);
+  for (const r of w.resources || [])
+    if (r.classId === classId && r.uploadId) pages.add(r.uploadId);
+  const workspace: Workspace = {
+    ...w,
+    classes: remaining,
+    activeClassId: w.activeClassId === classId ? remaining[0].id : w.activeClassId,
+    students: w.students
+      .filter((s) => !leaving.has(s.id))
+      .map((s) =>
+        s.evidence.some((e) => e.assessmentId && gone.has(e.assessmentId))
+          ? { ...s, evidence: s.evidence.filter((e) => !e.assessmentId || !gone.has(e.assessmentId)) }
+          : s,
+      ),
+    assessments,
+    lessons: (w.lessons || [])
+      .filter((l) => l.classId !== classId)
+      .map((l) => (l.assessmentId && gone.has(l.assessmentId) ? { ...l, assessmentId: undefined } : l)),
+    groups: (w.groups || []).filter((g) => g.classId !== classId),
+    resources: (w.resources || []).filter((r) => r.classId !== classId),
+  };
+  return {
+    workspace,
+    // Not a page another test or class still uses (the same bytes are one
+    // upload).
+    uploadIds: uploadsNoLongerUsed(workspace, pages),
+    deletedAssessmentIds,
   };
 }
 
