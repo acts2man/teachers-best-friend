@@ -49,3 +49,26 @@ test("a restored row with a non-integer index is caught after parseSession drops
   assert.ok(s && s.groups && s.groups.length === 1);
   assert.equal(rowLinesUpWith(s.groups[0], s.pageUploadIds), false);
 });
+
+// addOpensNewPile: pages added over a matching are a new student only when
+// the open pile is wholly a matched student's (review of #227).
+const { addOpensNewPile } = bundle("lib/scan-session.ts");
+const P = (...ids) => ids.map((bodyId) => ({ bodyId }));
+
+test("no matching up: pages join the open pile as always", () => {
+  assert.equal(addOpensNewPile([P("a"), P("b")], null), false);
+  assert.equal(addOpensNewPile([P("a"), P("b")], []), false);
+});
+
+test("open pile fully held by a row: a new pile", () => {
+  assert.equal(addOpensNewPile([P("a"), P("b", "c")], [{ pageUploadIds: ["a"] }, { pageUploadIds: ["b", "c"] }]), true);
+});
+
+test("open pile has a page outside the matching (an undone row's rest): join it", () => {
+  assert.equal(addOpensNewPile([P("a"), P("b")], [{ pageUploadIds: ["a"] }]), false);
+  assert.equal(addOpensNewPile([P("a"), P("b", "c")], [{ pageUploadIds: ["a"] }, { pageUploadIds: ["b"] }]), false);
+});
+
+test("open pile empty: use it", () => {
+  assert.equal(addOpensNewPile([P("a"), []], [{ pageUploadIds: ["a"] }]), false);
+});

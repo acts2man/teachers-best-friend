@@ -52,6 +52,7 @@ import {
   pileForNewStudent,
   placeRetriedPage,
   rowLinesUpWith,
+  addOpensNewPile,
   type FailedPage,
   type ScanPage,
   type ScanProgress,
@@ -752,7 +753,10 @@ export function ClassScanPanel({
 
   /** Try a failed page again; on success it goes back where it was. */
   async function retryPage(failed: FailedPage) {
-    if (busyScanning) return;
+    // Not during a save: the save keeps what it read from the piles as it
+    // started and then replaces them, so a page retried in meanwhile landed
+    // and was wiped (second review of #227). The button is disabled too.
+    if (busyScanning || savingRef.current) return;
     setAdding(true);
     setStatus("Uploading " + failed.label + "…");
     try {
@@ -839,13 +843,15 @@ export function ClassScanPanel({
     if (!list?.length || busyScanning) return;
     const files = Array.from(list);
     if (!ready() || !canAccept(files.length)) return;
-    // Over a finished matching the open pile is the LAST MATCHED student's.
-    // Pages added there are a new student (a new row, or -- on a questions
-    // set -- pages waiting for the next grade), so they go in a pile of their
-    // own: left in that student's pile, a later re-grade would read them as
-    // one more page of that student's work (review of #227).
-    const onMatching = !!groups?.length;
-    const intoNewPile = onMatching && piles[piles.length - 1].length > 0;
+    // Over a finished matching the open pile is usually the LAST MATCHED
+    // student's. Pages added there are a new student (a new row, or -- on a
+    // questions set -- pages waiting for the next grade), so they go in a pile
+    // of their own: left in that student's pile, a later re-grade would read
+    // them as one more page of that student's work (review of #227). Unless
+    // the open pile has a page outside the matching (the rest of a student
+    // whose row an undo removed): then this may be a retake of that student,
+    // and it joins the pile as before (addOpensNewPile).
+    const intoNewPile = addOpensNewPile(piles, groups);
     const openLen = intoNewPile ? 0 : piles[piles.length - 1].length;
     if (writing && openLen + files.length > WRITING_PAGES_PER_STUDENT) {
       toast.error(
@@ -927,7 +933,7 @@ export function ClassScanPanel({
       // The first group continues the open pile; each later one opens the next.
       // Over a finished matching the open pile is the last matched student's,
       // so the first group opens a pile of its own too (review of #227).
-      const intoNewPile = !!groupsListRef.current?.length && piles[piles.length - 1].length > 0;
+      const intoNewPile = addOpensNewPile(piles, groupsListRef.current);
       const first = intoNewPile ? piles.length : piles.length - 1;
       for (let g = 0; g < groups.length; g++) {
         if (g > 0 || intoNewPile) setPiles((p) => [...p, []]);
@@ -1028,7 +1034,7 @@ export function ClassScanPanel({
     // camera student handed over onto it starts a pile of its own, as every
     // later camera student already does (review of #227).
     const lastPile = pilesNow.current[pilesNow.current.length - 1];
-    const ontoMatching = cameraPile.current === null && !!groupsListRef.current?.length && !!lastPile?.length;
+    const ontoMatching = cameraPile.current === null && addOpensNewPile(pilesNow.current, groupsListRef.current);
     if (writing) {
       const openLen =
         cameraPile.current === null && !ontoMatching ? (lastPile?.length ?? 0) : 0;
@@ -1165,6 +1171,10 @@ export function ClassScanPanel({
 
   /** Undo the last page, or close an empty pile that was opened by mistake. */
   function undoLast() {
+    // Not during a save: the save has already taken the rows it is scoring,
+    // so a page undone now would leave the screen and still be scored to its
+    // student (second review of #227). The button is disabled too.
+    if (savingRef.current) return;
     // Which page is going: the open pile's last page, unless this tap is only
     // closing an empty pile opened by mistake (then no page leaves).
     const last = piles[piles.length - 1];
@@ -2183,6 +2193,18 @@ export function ClassScanPanel({
     // from the piles as it starts, and then replaces them, so a page that
     // landed mid-save vanished with no message (review of #227).
     if (!groups || saving || splitting || busyScanning) return;
+    // A page that did not upload waits with Retry / Leave it out. The save
+    // ends by starting the next scan fresh, which clears that list -- and the
+    // camera's saved copy of the photo with it -- so saving now lost the page
+    // with no message (second review of #227). The teacher decides first.
+    if (failedPages.length) {
+      toast.error(
+        failedPages.length +
+          (failedPages.length === 1 ? " page has" : " pages have") +
+          " not uploaded yet. Tap Retry, or Leave it out, before saving.",
+      );
+      return;
+    }
     const kept = groups.filter((g) => !discarded.has(g.key) && g.name.trim());
     if (!kept.length) {
       toast.error("Nothing to save — every group was discarded.");
@@ -2604,7 +2626,7 @@ export function ClassScanPanel({
               <Action
                 className="guided-primary"
                 variant={captured.length ? "secondary" : ""}
-                disabled={busyScanning || busy}
+                disabled={busyScanning || busy || saving}
                 onClick={() => setCameraOpen(true)}
               >
                 {adding ? <LoaderCircle className="spin" size={20} /> : <Camera size={20} />}
@@ -2632,7 +2654,7 @@ export function ClassScanPanel({
               {restored && captured.length > 0 && (
                 <Action
                   variant="secondary small"
-                  disabled={busyScanning || busy}
+                  disabled={busyScanning || busy || saving}
                   onClick={() => setConfirmingReset(true)}
                 >
                   <X size={15} />
@@ -2659,7 +2681,7 @@ export function ClassScanPanel({
                       </span>
                       <Action
                         variant="secondary small"
-                        disabled={busyScanning || busy}
+                        disabled={busyScanning || busy || saving}
                         onClick={() => void retryPage(f)}
                       >
                         <RotateCw size={15} />
@@ -2667,7 +2689,7 @@ export function ClassScanPanel({
                       </Action>
                       <button
                         className="text-link"
-                        disabled={busyScanning || busy}
+                        disabled={busyScanning || busy || saving}
                         onClick={() => dropFailed(f)}
                       >
                         Leave it out
@@ -2690,7 +2712,7 @@ export function ClassScanPanel({
                 </p>
                 {/* A device never opened again must not block grading for
                     ever (review of #194): leave its pages out from here. */}
-                <button className="text-link" disabled={busyScanning || busy} onClick={() => setDismissing(true)}>
+                <button className="text-link" disabled={busyScanning || busy || saving} onClick={() => setDismissing(true)}>
                   Leave {otherFailed === 1 ? "it" : "them"} out
                 </button>
               </div>
@@ -2770,7 +2792,7 @@ export function ClassScanPanel({
             <div className="review-heading-actions">
               <Action
                 variant="secondary small"
-                disabled={busyScanning || busy}
+                disabled={busyScanning || busy || saving}
                 onClick={() => setCameraOpen(true)}
               >
                 <Camera size={15} />
@@ -2778,7 +2800,7 @@ export function ClassScanPanel({
               </Action>
               <Action
                 variant="secondary small"
-                disabled={busyScanning || busy}
+                disabled={busyScanning || busy || saving}
                 onClick={() => input.current?.click()}
               >
                 <ScanLine size={15} />
@@ -2786,7 +2808,7 @@ export function ClassScanPanel({
               </Action>
               <Action
                 variant="secondary small"
-                disabled={busyScanning || busy}
+                disabled={busyScanning || busy || saving}
                 onClick={() => photos.current?.click()}
               >
                 <Images size={15} />
@@ -2803,7 +2825,7 @@ export function ClassScanPanel({
               {captured.length > 0 && (
                 <Action
                   variant="secondary small"
-                  disabled={busyScanning || busy}
+                  disabled={busyScanning || busy || saving}
                   onClick={undoLast}
                 >
                   <Undo2 size={15} />
@@ -2813,7 +2835,7 @@ export function ClassScanPanel({
               {captured.length > 0 && (
                 <Action
                   variant="secondary small"
-                  disabled={busyScanning || busy}
+                  disabled={busyScanning || busy || saving}
                   onClick={() => setConfirmingReset(true)}
                 >
                   <X size={15} />
@@ -2836,7 +2858,7 @@ export function ClassScanPanel({
                 // Full height, not "small": this is the only route into the
                 // one-student writing flow, so it stays a comfortable tap
                 // target (review of #222 -- "small" had dropped it to 37px).
-                <Action variant="secondary" className="use-single" disabled={busyScanning || busy} onClick={onUseSingle}>
+                <Action variant="secondary" className="use-single" disabled={busyScanning || busy || saving} onClick={onUseSingle}>
                   <Upload size={15} />
                   One student at a time
                 </Action>

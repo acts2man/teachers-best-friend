@@ -148,7 +148,7 @@ function savedMatchingSession({ graded = false, lastHasTwo = false } = {}) {
 }
 
 // A context whose scan session is stateful, seeded with the matching above.
-function makeContext(browser, { W, H, mobile, ua }, { hang = false, math = false, lastHasTwo = false, uploadDelay = 0, misaligned = false } = {}) {
+function makeContext(browser, { W, H, mobile, ua }, { hang = false, math = false, lastHasTwo = false, uploadDelay = 0, misaligned = false, ctl = {} } = {}) {
   const base = JSON.parse(readFileSync(join(OUT, "fixture.json"), "utf8"));
   base.classes = base.classes.map((c) => ({ ...c, demo: false, gradingMode: "percentage" }));
   base.assessments = [
@@ -222,6 +222,7 @@ function makeContext(browser, { W, H, mobile, ua }, { hang = false, math = false
       await ctx.route("**/api/uploads**", async (r) => {
         if (r.request().method() !== "POST") return r.fulfill(json({}, 404));
         if (uploadDelay) await sleep(uploadDelay);
+        if (ctl.failUploads) return r.fulfill(json({ error: "storage unavailable" }, 500));
         return r.fulfill(json({ id: "new-" + ++uploads, name: "page.jpg", size: 90000, mime: "image/jpeg", pages: 1 }));
       });
       await ctx.route("**/api/analyze", (r) => {
@@ -634,6 +635,12 @@ for (const [W, H, mobile, ua] of [
     check(saved10 && !pinned(acc10, [0, 1]) && !acc10.some((r) => r.ids.includes("u2") || r.ids.includes("u3")), `${tag} 10 math undo: the account copy agrees`);
     const piles10 = (remote.state?.piles ?? []).flat().map((p) => p.bodyId);
     check(piles10.includes("u2") && !piles10.includes("u3"), `${tag} 10 math undo: u2 is still in the scan, u3 is not (${piles10.join(",")})`);
+    // The teacher retakes the undone page: it joins u2's pile (u2 is outside
+    // the matching, so this may be more of the same student), not a pile of
+    // its own that the next grade would read as another student.
+    await page.locator('input[aria-label="Choose pages of this student\'s work"]').setInputFiles({ name: "retake.jpg", mimeType: "image/jpeg", buffer: ONE_PX_JPEG });
+    const joined = await accountSettles(remote, () => accountPiles(remote).some((p) => p.includes("u2") && p.some((id) => !/^u\d$/.test(id))));
+    check(joined, `${tag} 10 math undo: the retaken page joins u2's pile (${JSON.stringify(accountPiles(remote))})`);
     await ctx.close();
     check(errors.length === 0, `${tag} 10 math undo: no page errors${errors.length ? " -- " + errors[0] : ""}`);
   } catch (e) {
@@ -691,6 +698,37 @@ for (const [W, H, mobile, ua] of [
     check(errors.length === 0, `${tag} 12 misaligned undo: no page errors${errors.length ? " -- " + errors[0] : ""}`);
   } catch (e) {
     fail.push(`${tag} 12 misaligned undo: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
+
+  // 13. NO SAVE WHILE A PAGE WAITS TO BE RETRIED. An added page fails to
+  //     upload and waits with Retry. Score is refused with a message, the page
+  //     stays listed, and nothing is scored or cleared. (Saving used to start
+  //     the next scan fresh, which cleared the failed page and its camera copy.)
+  try {
+    const ctl = { failUploads: true };
+    const { ctx, remote } = await makeContext(browser, view, { ctl });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    page.on("request", (r) => { if (r.url().includes("/api/analyze") && /"mode":"writing/.test(r.postData() || "")) ctl.scored = (ctl.scored || 0) + 1; });
+    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    await matchingUp(page);
+    await page.locator('input[aria-label="Choose pages of this student\'s work"]').setInputFiles({ name: "extra.jpg", mimeType: "image/jpeg", buffer: ONE_PX_JPEG });
+    const failedBox = page.locator(".failed-pages");
+    await failedBox.waitFor({ timeout: 60000 });
+    ctl.failUploads = false;
+    const score = page.getByRole("button", { name: /^Score \d+ student/ });
+    for (let t = 0; t < 50 && (await score.isDisabled()); t++) await sleep(200);
+    await score.click();
+    const toastSeen = await page.getByText(/not uploaded yet\. Tap Retry, or Leave it out/).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check(toastSeen, `${tag} 13 failed-page save: Score says to Retry or Leave it out first`);
+    await sleep(1500);
+    check(await failedBox.isVisible(), `${tag} 13 failed-page save: the failed page is still listed`);
+    check(!ctl.scored && (await matchingUp(page)) && accountRows(remote).length === 3, `${tag} 13 failed-page save: nothing was scored or cleared (scored=${ctl.scored || 0}, rows=${accountRows(remote).length})`);
+    await ctx.close();
+    check(errors.length === 0, `${tag} 13 failed-page save: no page errors${errors.length ? " -- " + errors[0] : ""}`);
+  } catch (e) {
+    fail.push(`${tag} 13 failed-page save: stopped -- ${String(e.message || e).split("\n")[0]}`);
   }
 }
 

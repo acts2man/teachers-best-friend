@@ -617,9 +617,12 @@ unassigned is always allowed.
     page — matched by upload id — so the page is never left on a row and saved to that student. The
     same whole-row removal applies, with a run, to a row holding the page that does not line up with
     the run (rows the other device wrote).
-  - **Added pages go in a pile of their own.** Over a matching the open pile is the last matched
-    student's, so `addPages`, `addCameraGroups` and the first camera student in `landCameraStudent`
-    open a new pile first (`pileForNewStudent`). Left in that pile, a later re-grade (after a failed
+  - **Added pages go in a pile of their own.** Over a matching the open pile is usually the last
+    matched student's, so `addPages`, `addCameraGroups` and the first camera student in
+    `landCameraStudent` open a new pile first when `addOpensNewPile(piles, groups)` says so: a
+    matching is up and **every** page of the open pile is held by a row. If the open pile has a page
+    outside the matching (the rest of a student whose row a questions-set undo removed), the added
+    page may be a retake of that student and joins the pile as before. Left in that pile, a later re-grade (after a failed
     score, out of credits) would read them as one more page of that student's work, and the writing
     12-page cap counted that student's pages against the new one.
   - **Nothing is added during a save, and nothing is saved during an add.** The save works out what to
@@ -627,7 +630,16 @@ unassigned is always allowed.
     wiped with no message. "Score"/"Confirm & save" is disabled and `saveAll` returns while
     `busyScanning` (an add, a photo import, a camera student uploading in the background); and
     `ready()` refuses an add while a save runs — a file pick is not taken, camera pages stay in the
-    camera's saved copy with the "kept in the camera" message.
+    camera's saved copy with the "kept in the camera" message. Every page control in the panel
+    (Scan a page, choose files, Retry, Leave it out, Undo last, Next student, Start over, One student
+    at a time) is disabled while `saving`, and `retryPage`/`undoLast` return during a save: the save
+    has already taken the rows it is scoring, so a page undone mid-save left the screen and was still
+    scored to its student, and a page retried mid-save landed and was wiped. `saveAll` also refuses
+    while a page of this device's is waiting to be retried: the save ends by starting the next scan
+    fresh, which cleared that page and its camera copy with no message.
+  - Known gaps (not fixed here): over a matching each separate file pick is its own student, so a
+    two-page student added one photo at a time becomes two rows (on writing, the save then asks for
+    one paper per student); and a retried page that lands is not added to the matching.
   - **Not covered: two devices.** With the matching up on two devices at once, an added row can vanish
     about 15 s later and the shorter matching be written back, because the scan-session merge still
     takes the account's `groups` whole (`mergeSessions`, `server.groups ?? local.groups`). That is the
@@ -654,7 +666,8 @@ unassigned is always allowed.
     its whole row; Start over asks first, cancel keeps, confirm clears; the header opens the camera in
     one tap over a saved matching; a stuck session's repeated taps don't grow history —
     added pages sit in a pile of their own; Score is disabled while an added page is still uploading;
-    undo on a misaligned restored matching takes the page off every row — position-asserting,
+    undo on a misaligned restored matching takes the page off every row; a questions-set retake joins
+    the undone student's pile; Score is refused while a failed page waits — position-asserting,
     412×915 Brave/Android and 1366×768). Every "still matched" assertion pins
     each page **by upload id** to its student, on screen (`data-upload-ids` / `data-student-id` on
     each `.name-match-row`) and in the account copy — never a search of the screen for names, which

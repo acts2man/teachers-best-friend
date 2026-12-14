@@ -561,6 +561,26 @@ export function sessionFingerprint(s: ScanSession): string {
 }
 
 /**
+ * Whether pages added now must open a pile of their own rather than join the
+ * open (last) pile: when a matching is up and every page in that pile is
+ * already held by one of its rows -- the pile is a matched student's, and the
+ * new pages are another student. If any page in it is outside the matching
+ * (a questions-set page waiting for the next grade, the rest of a student
+ * whose row an undo removed) the new pages may be more of that same student,
+ * a retake say, and join it as before. An empty open pile is simply used.
+ */
+export function addOpensNewPile(
+  piles: Pick<ScanPage, "bodyId">[][],
+  groups: Pick<ResolvedGroup, "pageUploadIds">[] | null,
+): boolean {
+  if (!groups?.length) return false;
+  const open = piles[piles.length - 1];
+  if (!open?.length) return false;
+  const held = new Set(groups.flatMap((g) => g.pageUploadIds));
+  return open.every((p) => held.has(p.bodyId));
+}
+
+/**
  * Whether a matching row lines up with a run's page list: its pageIndexes and
  * pageUploadIds are the same length, and each index points at that very upload
  * in `runIds`. Every positional operation on a matching (a split, removing an
