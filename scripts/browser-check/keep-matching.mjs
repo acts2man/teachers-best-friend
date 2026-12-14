@@ -33,9 +33,10 @@
 //
 // Measured: on the branch this scores PASS/PASS. On origin/main the four add/
 // undo paths call setGroups(null), so every "the matching is still up / the
-// other students stay matched" assertion fails, and scenario 6's "Start over
-// asks first" fails (main resets with no dialog). Scenario 7's one-tap-open also
-// fails on main (main's header only scrolls on a saved matching).
+// other students stay matched" assertion fails, and scenario 7's one-tap open
+// fails (main's header only navigates over a saved matching). Scenarios 6
+// (Start over asks first) and 8 (history) PASS on main: #226 shipped both, and
+// they stay here as regression cover.
 import { chromium } from "playwright";
 import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
@@ -147,7 +148,7 @@ function savedMatchingSession({ graded = false, lastHasTwo = false } = {}) {
 }
 
 // A context whose scan session is stateful, seeded with the matching above.
-function makeContext(browser, { W, H, mobile, ua }, { hang = false, math = false, lastHasTwo = false } = {}) {
+function makeContext(browser, { W, H, mobile, ua }, { hang = false, math = false, lastHasTwo = false, uploadDelay = 0, misaligned = false } = {}) {
   const base = JSON.parse(readFileSync(join(OUT, "fixture.json"), "utf8"));
   base.classes = base.classes.map((c) => ({ ...c, demo: false, gradingMode: "percentage" }));
   base.assessments = [
@@ -179,6 +180,9 @@ function makeContext(browser, { W, H, mobile, ua }, { hang = false, math = false
   const seeded = savedMatchingSession({ graded: math, lastHasTwo });
   if (math)
     for (const g of seeded.groups) g.responses = g.responses.map((r) => ({ ...r, questionId: mathReady.questions[0].id }));
+  // An older app's (or half-written) row: no pageIndexes, so it cannot line
+  // up with the page list and no run is rebuilt behind the matching.
+  if (misaligned) delete seeded.groups[2].pageIndexes;
   const remote = { state: hang ? null : seeded, revision: hang ? 0 : 3 };
   const calls = { nameStrip: 0 };
   let uploads = 0;
@@ -215,11 +219,11 @@ function makeContext(browser, { W, H, mobile, ua }, { hang = false, math = false
         remote.revision = 0;
         return r.fulfill(json({ ok: true }));
       });
-      await ctx.route("**/api/uploads**", (r) =>
-        r.request().method() === "POST"
-          ? r.fulfill(json({ id: "new-" + ++uploads, name: "page.jpg", size: 90000, mime: "image/jpeg", pages: 1 }))
-          : r.fulfill(json({}, 404)),
-      );
+      await ctx.route("**/api/uploads**", async (r) => {
+        if (r.request().method() !== "POST") return r.fulfill(json({}, 404));
+        if (uploadDelay) await sleep(uploadDelay);
+        return r.fulfill(json({ id: "new-" + ++uploads, name: "page.jpg", size: 90000, mime: "image/jpeg", pages: 1 }));
+      });
       await ctx.route("**/api/analyze", (r) => {
         const p = JSON.parse(r.request().postData() || "{}");
         if (p.mode === "name_strip") calls.nameStrip++;
@@ -270,6 +274,16 @@ function pinned(rowsNow, keep = [0, 1, 2]) {
   return "";
 }
 const show = (why) => (why ? " -- " + why : "");
+// The account copy's piles, as upload ids.
+const accountPiles = (remote) => (remote.state?.piles ?? []).map((p) => p.map((x) => x.bodyId));
+// Every added page sits in a pile with no original page in it: a page added
+// over a matching is a new student, never one more page of the last one.
+function addedInOwnPile(piles) {
+  const added = piles.filter((p) => p.some((id) => !/^u\d$/.test(id)));
+  if (!added.length) return "no added page in any pile";
+  const mixed = added.find((p) => p.some((id) => /^u\d$/.test(id)));
+  return mixed ? "added page shares a pile with " + mixed.filter((id) => /^u\d$/.test(id)).join(",") : "";
+}
 // Waits for the account copy to have been written with `pred` true of it.
 async function accountSettles(remote, pred, ms = 15000) {
   const end = Date.now() + ms;
@@ -344,6 +358,8 @@ for (const [W, H, mobile, ua] of [
     const saved1 = await accountSettles(remote, (r) => r.length === 4);
     const acc1 = pinned(accountRows(remote));
     check(saved1 && !acc1, `${tag} 1 file: in the account copy too, every matched page is on its own student${show(acc1 || (saved1 ? "" : "account never got 4 rows"))}`);
+    const pile1 = addedInOwnPile(accountPiles(remote));
+    check(!pile1, `${tag} 1 file: the added page is in a pile of its own, not the last student's${show(pile1)}`);
     await ctx.close();
     check(errors.length === 0, `${tag} 1 file: no page errors${errors.length ? " -- " + errors[0] : ""}`);
   } catch (e) {
@@ -382,7 +398,7 @@ for (const [W, H, mobile, ua] of [
   //    over the matching screen; shoot one student; Finished -> a new row, every
   //    matched student preserved.
   try {
-    const { ctx } = await makeContext(browser, view);
+    const { ctx, remote: remote3 } = await makeContext(browser, view);
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -401,6 +417,11 @@ for (const [W, H, mobile, ua] of [
     check((await rows(page).count()) === before + 1, `${tag} 3 camera: one new row for the scanned student (${await rows(page).count()})`);
     const why3 = pinned(await screenRows(page));
     check(!why3, `${tag} 3 camera: on screen, every matched page is still on its own student${show(why3)}`);
+    const saved3 = await accountSettles(remote3, (r) => r.length === 4);
+    const acc3 = pinned(accountRows(remote3));
+    check(saved3 && !acc3, `${tag} 3 camera: in the account copy too${show(acc3 || (saved3 ? "" : "account never got 4 rows"))}`);
+    const pile3 = addedInOwnPile(accountPiles(remote3));
+    check(!pile3, `${tag} 3 camera: the camera student is in a pile of its own, not the last student's${show(pile3)}`);
     await ctx.close();
     check(errors.length === 0, `${tag} 3 camera: no page errors${errors.length ? " -- " + errors[0] : ""}`);
   } catch (e) {
@@ -617,6 +638,59 @@ for (const [W, H, mobile, ua] of [
     check(errors.length === 0, `${tag} 10 math undo: no page errors${errors.length ? " -- " + errors[0] : ""}`);
   } catch (e) {
     fail.push(`${tag} 10 math undo: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
+
+  // 11. SAVE WAITS FOR A PAGE STILL LANDING. Uploads take 2.5 s. While the
+  //     added page is uploading, the Score button is disabled (a save then
+  //     replaced the piles with what it read at its start, and the page
+  //     vanished); once it has landed, Score is enabled again and the page is
+  //     on screen and in the account.
+  try {
+    const { ctx, remote } = await makeContext(browser, view, { uploadDelay: 2500 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    await matchingUp(page);
+    const score = page.getByRole("button", { name: /^Score \d+ student/ });
+    check(!(await score.isDisabled()), `${tag} 11 save-wait: Score is enabled before anything is added`);
+    await page.locator('input[aria-label="Choose pages of this student\'s work"]').setInputFiles({ name: "extra.jpg", mimeType: "image/jpeg", buffer: ONE_PX_JPEG });
+    await sleep(600);
+    check(await score.isDisabled(), `${tag} 11 save-wait: Score is disabled while the added page is still uploading`);
+    await page.waitForFunction(() => document.querySelectorAll(".class-scan-row.name-match-row").length === 4, null, { timeout: 20000 });
+    for (let t = 0; t < 50 && (await score.isDisabled()); t++) await sleep(200);
+    check(!(await score.isDisabled()), `${tag} 11 save-wait: Score is enabled again once the page has landed`);
+    const saved11 = await accountSettles(remote, (r) => r.length === 4);
+    check(saved11 && accountPiles(remote).flat().some((id) => !/^u\d$/.test(id)), `${tag} 11 save-wait: the added page reached the account`);
+    await ctx.close();
+    check(errors.length === 0, `${tag} 11 save-wait: no page errors${errors.length ? " -- " + errors[0] : ""}`);
+  } catch (e) {
+    fail.push(`${tag} 11 save-wait: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
+
+  // 12. UNDO ON A MATCHING THAT DOES NOT LINE UP. The restored row for u2 has
+  //     no pageIndexes (an older or half-written row), so no run is rebuilt.
+  //     Undo still takes u2 out of the scan -- it must not stay on that row
+  //     and be saved to that student. The other two keep their match.
+  try {
+    const { ctx, remote } = await makeContext(browser, view, { misaligned: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    check((await rows(page).count()) === 3, `${tag} 12 misaligned undo: three rows on load`);
+    await openMoreOptions(page);
+    await page.getByRole("button", { name: /Undo last/ }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".class-scan-row.name-match-row").length === 2, null, { timeout: 15000 }).catch(() => {});
+    const after12 = await screenRows(page);
+    const why12 = pinned(after12, [0, 1]);
+    check(!why12 && !after12.some((r) => r.ids.includes("u2")), `${tag} 12 misaligned undo: u2 is in no row on screen, the other two stay on their students (${after12.length} rows)${show(why12)}`);
+    const saved12 = await accountSettles(remote, (r) => r.length === 2);
+    check(saved12 && !accountRows(remote).some((r) => r.ids.includes("u2")), `${tag} 12 misaligned undo: u2 is in no row in the account copy`);
+    await ctx.close();
+    check(errors.length === 0, `${tag} 12 misaligned undo: no page errors${errors.length ? " -- " + errors[0] : ""}`);
+  } catch (e) {
+    fail.push(`${tag} 12 misaligned undo: stopped -- ${String(e.message || e).split("\n")[0]}`);
   }
 }
 

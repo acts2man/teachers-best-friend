@@ -612,8 +612,22 @@ unassigned is always allowed.
     no live run, so a sync poll never clobbers the richer run a local grade just set, and only when
     every restored row passes `rowLinesUpWith(row, pageUploadIds)` (`lib/scan-session.ts`: each
     `pageIndexes[i]` points at that row's `pageUploadIds[i]`; `belongsToRun` is the same test). A
-    misaligned restored matching gets no run, so add and undo leave it as it is rather than shift
-    indexes that already point at the wrong page.
+    misaligned restored matching gets no run, so no index is shifted on it: an add leaves it as it is
+    (the added pages wait outside any row), and an undo removes, **whole**, any row holding the undone
+    page — matched by upload id — so the page is never left on a row and saved to that student. The
+    same whole-row removal applies, with a run, to a row holding the page that does not line up with
+    the run (rows the other device wrote).
+  - **Added pages go in a pile of their own.** Over a matching the open pile is the last matched
+    student's, so `addPages`, `addCameraGroups` and the first camera student in `landCameraStudent`
+    open a new pile first (`pileForNewStudent`). Left in that pile, a later re-grade (after a failed
+    score, out of credits) would read them as one more page of that student's work, and the writing
+    12-page cap counted that student's pages against the new one.
+  - **Nothing is added during a save, and nothing is saved during an add.** The save works out what to
+    keep from the piles as it starts and replaces them when it ends, so a page landing in between was
+    wiped with no message. "Score"/"Confirm & save" is disabled and `saveAll` returns while
+    `busyScanning` (an add, a photo import, a camera student uploading in the background); and
+    `ready()` refuses an add while a save runs — a file pick is not taken, camera pages stay in the
+    camera's saved copy with the "kept in the camera" message.
   - **Not covered: two devices.** With the matching up on two devices at once, an added row can vanish
     about 15 s later and the shorter matching be written back, because the scan-session merge still
     takes the account's `groups` whole (`mergeSessions`, `server.groups ?? local.groups`). That is the
@@ -639,7 +653,9 @@ unassigned is always allowed.
     matching untouched with the page named by the notice and no name read; a questions-set undo takes
     its whole row; Start over asks first, cancel keeps, confirm clears; the header opens the camera in
     one tap over a saved matching; a stuck session's repeated taps don't grow history —
-    position-asserting, 412×915 Brave/Android and 1366×768). Every "still matched" assertion pins
+    added pages sit in a pile of their own; Score is disabled while an added page is still uploading;
+    undo on a misaligned restored matching takes the page off every row — position-asserting,
+    412×915 Brave/Android and 1366×768). Every "still matched" assertion pins
     each page **by upload id** to its student, on screen (`data-upload-ids` / `data-student-id` on
     each `.name-match-row`) and in the account copy — never a search of the screen for names, which
     passed with three students' pages swapped. Also `tests/parse-session-groups-hardening.test.mjs`
