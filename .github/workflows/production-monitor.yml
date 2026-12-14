@@ -16,6 +16,8 @@ on:
   schedule:
     # GitHub may start a scheduled run several minutes late; that is fine here.
     - cron: "7,37 * * * *"
+  push:  # TEMPORARY: branch test run, removed before review
+    branches: [claude/project-thread-4nisaq]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -50,7 +52,7 @@ jobs:
           MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_ASSIGNEE: ${{ github.repository_owner }}
-          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          DRY_RUN: ${{ github.event_name == 'push' && 'true' || github.event.inputs.dry_run || 'false' }}
         run: |
           export MAIN_COMMIT_EPOCH="$(git log -1 --format=%ct)"
           node scripts/production-monitor.mjs
