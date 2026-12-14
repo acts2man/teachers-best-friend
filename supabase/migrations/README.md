@@ -51,8 +51,8 @@ written account of how they were made. Do not expect
 `supabase migration list` to show it.
 
 **Drift against production, re-measured 2026-12-14 (read-only).** 111 `.sql` files here,
-109 rows in `schema_migrations` once the four below are recorded (105 before). What does not
-line up, and why:
+109 rows in `schema_migrations` (105 until the four below were recorded on 14 Dec). What does
+not line up, and why:
 
 - *Four files are live on production but were applied outside migration tracking*, so they
   had no row: `20261012190000_app_events_and_regression_replay`,
@@ -60,8 +60,9 @@ line up, and why:
   `20261013130000_question_second_choice`. Their objects were checked on production: the
   `app_events` and six `regression_*` tables, the `app_events_rate_limit` trigger, the
   `purge-app-events` cron job, the `answer_parts` / `second_choice` / `graded_alone` columns,
-  and both `sync_workspace` and `get_workspace_json` naming all three fields. Recording them
-  (rows only, none of their SQL re-run) is a production write that waits for Troy's go.
+  and both `sync_workspace` and `get_workspace_json` naming all three fields. On Troy's go they were
+  recorded on 2026-12-14 (rows only, none of their SQL re-run); each row's `statements[1]`
+  has the same MD5 as its file here, and `created_by` says it was recorded after the fact.
 - *`20260930170000_grading_verdicts_reasoning_none.sql` has never been applied.* Production
   still runs `responses` at reasoning `low` and `class_scan` at `medium` (the latter set on
   13 Oct, after this file was written). Applying it changes how grading runs, so it is a
