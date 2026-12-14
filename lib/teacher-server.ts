@@ -689,7 +689,7 @@ export async function findUploadByHash(
       .select("id, name, size, mime, page_count")
       .eq("owner_id", ownerId)
       .eq("content_sha256", sha256)
-      // Never a photo the 30-day purge has deleted: its row stays for the
+      // Never a photo the nightly purge has deleted: its row stays for the
       // ledger, but the file is gone, so reusing it would hand the teacher a
       // page with nothing behind it.
       .is("purged_at", null);

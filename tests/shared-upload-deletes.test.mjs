@@ -41,7 +41,7 @@ test("every delete in the app goes through it", () => {
   const read = (f) => readFileSync(f, "utf8");
   assert.match(read("components/teacher-assessments.tsx"), /await deleteUploads\(uploadsNoLongerUsed\(w, ids\)\);/);
   assert.match(read("components/teacher-scan.tsx"), /deleteUploads\(\s*uploadsNoLongerUsed\(w, ids, files\.map\(\(f\) => f\.id\)\),\s*\)/);
-  assert.match(read("components/teacher-review.tsx"), /deleteUploads\(\s*uploadsNoLongerUsed\(\s*\{ \.\.\.w, assessments: w\.assessments\.map\(\(x\) => \(x\.id === a\.id \? forgotten : x\)\) \},\s*released,/);
+  // teacher-review.tsx deletes nothing since confirming stopped deleting (#133).
   assert.match(read("components/teacher-classes.tsx"), /deleteUploads\(uploadsNoLongerUsed\(w, ids\)\)/);
   // No bare delete of raw ids is left anywhere.
   for (const f of ["components/teacher-assessments.tsx", "components/teacher-scan.tsx", "components/teacher-review.tsx", "components/teacher-classes.tsx", "components/teacher-insights.tsx"]) {

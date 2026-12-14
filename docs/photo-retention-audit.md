@@ -1,5 +1,14 @@
 # Photo deletion on confirm: what the code does (13 Oct 2026)
 
+> **Outcome (built 14 Dec 2026, not yet live).** Both founders chose 14-day retention
+> as the single rule (October 2026, PR #133), and Troy approved dropping "deleted on
+> confirm" from the published pages (14 Dec 2026). Once that PR merges and migration
+> `20261214120000_photo_retention_14_days.sql` is applied: confirming deletes photos on
+> no path (the one button that did, `approveClear`, no longer does), every photo is
+> deleted by the nightly purge 14 days after it was last uploaded, and the published
+> pages say that. Guard: `tests/photo-retention.test.mjs`.
+> The report below describes the code as it was on 13 Oct.
+
 A report, not a change. Requested in round 3: "The privacy policy says photos are
 deleted when the teacher confirms a student and after 30 days at most. In the
 database, none of the pilot teacher's ~400 uploads were purged on confirm, though the

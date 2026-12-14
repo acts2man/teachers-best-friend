@@ -105,10 +105,12 @@ above, it grades the whole page image, which can show a name the student wrote.
 
 ## Where your work is stored
 
-Uploaded images go to private storage that only your account can reach. A student's
-scanned pages are **deleted as soon as you confirm that student's grading** — once the
-scores are in, the photograph has nothing left to give. Anything still sitting there is
-**deleted automatically 30 days after upload** regardless.
+Uploaded images go to private storage that only your account can reach. Photos of
+student work are **deleted automatically 14 days after upload**. Confirming a student's
+grading does not delete them sooner: for those two weeks you can still open the photo to
+check a score or change one. Deleting your account deletes every photo straight away;
+deleting an assessment deletes the pages recorded against it, unless another assessment
+still uses the same page.
 
 The results — the extracted answers, the scores, the mastery records — stay as long as
 your account is active, because that's the part you actually need. The photograph is
