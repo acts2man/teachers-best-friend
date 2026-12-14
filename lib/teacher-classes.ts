@@ -375,8 +375,9 @@ export function uploadsNoLongerUsed(
  * class, take it out of one class and keep it -- and every other class's
  * work -- for the rest. Only that class's students lose their answers, their
  * scanned pages, their place in the pile and the evidence the test gave them;
- * the questions and key stay. If it is the class the test was made in, the
- * next class it is used in becomes its home. Null when the test is in only
+ * the questions and key stay. Those pages are unlinked from `uploadIds` too,
+ * where a class scan also lists them (else nothing was ever deleted). If it is
+ * the class the test was made in, the next class it is used in becomes its home. Null when the test is in only
  * this class (that is Delete) or not in it at all. Returns the upload ids the
  * caller must delete from storage: only pages nothing else uses.
  */
@@ -392,11 +393,32 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
     if (leaving.has(id)) for (const u of list || []) pages.add(u);
     else studentUploadIds[id] = list;
   }
+  const responses = a.responses.filter((r) => !leaving.has(r.studentId));
+  // A class scan (and the one-student scan and writing upload) also lists each
+  // student's pages in uploadIds. Unlink the leaving students' pages there too,
+  // or the test keeps naming them and none is ever deleted. The same bytes are
+  // one upload, so a leaving student's page can also be a staying student's
+  // page, the blank test, a key page or a remaining answer's crop: those stay
+  // linked (and so are never deleted).
+  const kept = new Set<string>([
+    ...Object.values(studentUploadIds).flatMap((list) => list || []),
+    ...(a.assignmentUploadIds || []),
+    ...(a.answerKeyUploadIds || []),
+    ...responses.flatMap((r) => (r.answerRegion?.uploadId ? [r.answerRegion.uploadId] : [])),
+  ]);
+  // A test made before 13 Oct 2026 has no assignmentUploadIds: its blank pages
+  // sit only in uploadIds, mixed with the students' pages, and a leaving
+  // student's page with the blank's bytes cannot be told from the blank. Unlink
+  // nothing there (the old behaviour: those pages wait for the retention
+  // purge) rather than risk deleting the blank test.
+  const legacy = a.assignmentUploadIds === undefined;
+  const unlinked = new Set(legacy ? [] : [...pages].filter((u) => !kept.has(u)));
   const next: Assessment = {
     ...a,
     classId: rest[0],
     classIds: rest.slice(1),
-    responses: a.responses.filter((r) => !leaving.has(r.studentId)),
+    responses,
+    uploadIds: (a.uploadIds || []).filter((u) => !unlinked.has(u)),
     ...(a.studentUploadIds ? { studentUploadIds } : {}),
     ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => !leaving.has(id)) } : {}),
   };
