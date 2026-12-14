@@ -64,19 +64,24 @@ test("the 14-day migration pulls live uploads in to 14 days and never lengthens 
   );
 });
 
-test("re-uploading the same file renews it to 14 days, not 30: the latest reuse trigger", () => {
-  // The one-row-per-hash trigger (20261026120000) renews a reused row. The
-  // last migration that defines it is the one production runs.
-  let body = null;
-  for (const f of migrations) {
-    const sql = readFileSync(`${MIGRATIONS}/${f}`, "utf8");
-    const i = sql.indexOf("function public.teacher_uploads_reuse_live_row()");
-    if (i >= 0) body = sql.slice(i, sql.indexOf("$function$;", i));
-  }
-  assert.ok(body, "trigger function defined");
-  const renew = body.match(/set expires_at = greatest\(expires_at, now\(\) \+ interval '(\d+) days'\)/);
-  assert.ok(renew, "renews expires_at");
-  assert.equal(Number(renew[1]), DAYS);
+test("re-uploading the same file renews it to 14 days, not 30: the reuse trigger is patched", () => {
+  // The one-row-per-hash trigger (20261026120000, on production) renewed a
+  // reused row to 30 days. The 14-day migration patches that one fragment in
+  // place (R9) and refuses to run if it is not found exactly once.
+  const orig = readFileSync(`${MIGRATIONS}/20261026120000_teacher_uploads_one_live_row_per_hash.sql`, "utf8");
+  assert.equal(orig.split("greatest(expires_at, now() + interval '30 days')").length - 1, 1, "the fragment the patch replaces");
+  const f = migrations.find((m) => m.includes("photo_retention_14_days"));
+  const sql = readFileSync(`${MIGRATIONS}/${f}`, "utf8");
+  assert.match(sql, /pg_get_functiondef\('public\.teacher_uploads_reuse_live_row\(\)'::regprocedure\)/);
+  const frag = (name) => {
+    const m = sql.match(new RegExp(`${name} constant text := 'greatest\\(expires_at, now\\(\\) \\+ interval ''(\\d+) days''\\)';`));
+    assert.ok(m, name);
+    return Number(m[1]);
+  };
+  assert.equal(frag("old_frag"), 30);
+  assert.equal(frag("new_frag"), DAYS);
+  assert.match(sql, /if hits <> 1 then\s+raise exception/);
+  assert.match(sql, /execute replace\(def, old_frag, new_frag\);/);
 });
 
 // ---- 2. the purge ---------------------------------------------------------
