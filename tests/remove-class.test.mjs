@@ -9,6 +9,11 @@
 //   - a test used only by A goes, and every page it held is deleted: blank
 //     test, assignment pages, answer key, students' work;
 //   - a page the same bytes also give another test is never deleted;
+//   - (independent review of #228) a removed student's page that is also the
+//     blank test of an older test, or another student's page, is never
+//     deleted; a removed student's work on a test of B's only is cleared; a
+//     class id that no longer exists is no home for a test; a deleted test's
+//     answer crops are collected;
 //   - the class's students, lessons, groups and resources go; another class's
 //     lesson pointing at a deleted test is unlinked, not deleted;
 //   - the screen deletes exactly what removeClass returns and clears the scan
@@ -56,6 +61,14 @@ const ws = (assessments) => ({
   settings: {},
 });
 const sorted = (x) => [...x].sort();
+// A test with only one student's work on it.
+const only = (a, studentId) => ({
+  ...a,
+  uploadIds: a.uploadIds.filter((u) => !u.endsWith(studentId === "a1" ? "-pb" : "-pa")),
+  responses: a.responses.filter((r) => r.studentId === studentId),
+  studentUploadIds: { [studentId]: a.studentUploadIds[studentId] },
+  studentOrder: [studentId],
+});
 
 test("a test made in A and shared with B: it stays with B, only A's student's pages go", () => {
   const out = removeClass(ws([t("sharedA", "A", ["B"])]), "A");
@@ -104,7 +117,7 @@ test("a test used only by A goes, with every page it held", () => {
 
 test("all three together, and a page another test still uses is never deleted", () => {
   const solo = t("solo", "A", []);
-  const other = t("other", "B", []);
+  const other = only(t("other", "B", []), "b1");
   other.uploadIds.push("solo-key"); // same bytes, one upload
   const out = removeClass(ws([t("sharedA", "A", ["B"]), t("sharedB", "B", ["A"]), solo, other]), "A");
   assert.deepEqual(sorted(out.uploadIds), [
@@ -113,6 +126,49 @@ test("all three together, and a page another test still uses is never deleted", 
   for (const id of out.uploadIds) assert.ok(!id.endsWith("-pb") || id.startsWith("solo"), id + ": B's work on a shared test");
   assert.deepEqual(sorted(out.workspace.assessments.map((a) => a.id)), ["other", "sharedA", "sharedB"]);
   assert.deepEqual(out.workspace.assessments.find((a) => a.id === "other"), other, "B's own test untouched");
+});
+
+test("independent review: a removed student's page with the same bytes as the blank test never deletes it", () => {
+  // An older test keeps its blank pages in uploadIds only (no assignment
+  // pages); one upload per content hash means a student's page can be that
+  // same id.
+  const old = { ...t("old", "A", ["B"]), assignmentUploadIds: undefined, studentUploadIds: { a1: ["old-blank"], b1: ["old-pb"] } };
+  const out = removeClass(ws([old]), "A");
+  assert.deepEqual(out.uploadIds, ["res-a"]);
+  assert.ok(out.workspace.assessments[0].uploadIds.includes("old-blank"), "B's blank test stays");
+  // With assignment pages of its own, the blank test is not in uploadIds'
+  // role, so a1's page is unlinked and deleted -- unless B's student uses it.
+  const shared = { ...t("s", "A", ["B"]), studentUploadIds: { a1: ["s-pa", "s-both"], b1: ["s-pb", "s-both"] } };
+  shared.uploadIds.push("s-both");
+  const out2 = removeClass(ws([shared]), "A");
+  assert.deepEqual(sorted(out2.uploadIds), ["res-a", "s-pa"]);
+  assert.ok(out2.workspace.assessments[0].uploadIds.includes("s-both"), "still B's student's page");
+});
+
+test("independent review: a removed student's work on a test of B's only is cleared too", () => {
+  const out = removeClass(ws([t("bOnly", "B", [])]), "A");
+  const kept = out.workspace.assessments[0];
+  assert.equal(kept.classId, "B");
+  assert.deepEqual(kept.responses.map((r) => r.studentId), ["b1"]);
+  assert.deepEqual(kept.studentUploadIds, { b1: ["bOnly-pb"] });
+  assert.deepEqual(kept.studentOrder, ["b1"]);
+  assert.deepEqual(sorted(out.uploadIds), ["bOnly-pa", "res-a"]);
+});
+
+test("independent review: a class id that no longer exists is not a home for the test", () => {
+  const out = removeClass(ws([t("ghost", "A", ["Z"])]), "A");
+  assert.deepEqual(out.deletedAssessmentIds, ["ghost"]);
+  assert.deepEqual(out.workspace.assessments, []);
+});
+
+test("a deleted test's answer crops are collected, and a crop another test keeps is not deleted", () => {
+  const solo = t("solo", "A", []);
+  solo.responses[0] = { ...solo.responses[0], answerRegion: { uploadId: "crop-solo", x: 0, y: 0, width: 1, height: 1 } };
+  const keeper = only(t("keep", "B", []), "b1");
+  keeper.responses[0] = { ...keeper.responses[0], answerRegion: { uploadId: "solo-key", x: 0, y: 0, width: 1, height: 1 } };
+  const out = removeClass(ws([solo, keeper]), "A");
+  assert.ok(out.uploadIds.includes("crop-solo"));
+  assert.ok(!out.uploadIds.includes("solo-key"), "a crop B still shows");
 });
 
 test("the class's students, lessons, groups and resources go; B's stay", () => {

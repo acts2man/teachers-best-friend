@@ -423,7 +423,10 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
  * test it shares with another class -- only this class's students' answers,
  * scanned pages and place in the pile. A shared test, its questions, its key
  * and every other class's work stay; if it was made in this class, the next
- * class it is used in becomes its home.
+ * class it is used in becomes its home. A removed student's work on any other
+ * test goes the same way. A page another student still lists, or that may be
+ * the blank test (a test with no assignment pages keeps its blank test in
+ * uploadIds), is never deleted (independent review of #228).
  *
  * Returns the workspace, the upload ids the caller must delete from storage
  * (only pages nothing left in the workspace still uses), and the ids of the
@@ -439,13 +442,13 @@ export function removeClass(w: Workspace, classId: string) {
   const pages = new Set<string>();
   const deletedAssessmentIds: string[] = [];
   const assessments: Assessment[] = [];
+  const stays = new Set(remaining.map((c) => c.id));
   for (const a of w.assessments) {
-    if (!assessmentInClass(a, classId)) {
-      assessments.push(a);
-      continue;
-    }
-    const rest = assessmentClassIds(a).filter((id) => id !== classId);
-    if (!rest.length) {
+    const inClass = assessmentInClass(a, classId);
+    // Only classes that still exist count: a test whose other "class" is gone
+    // already would otherwise move somewhere no teacher can see it.
+    const rest = assessmentClassIds(a).filter((id) => id !== classId && stays.has(id));
+    if (inClass && !rest.length) {
       // Used only by this class: it goes, with every page it holds.
       deletedAssessmentIds.push(a.id);
       for (const id of a.uploadIds || []) pages.add(id);
@@ -453,25 +456,39 @@ export function removeClass(w: Workspace, classId: string) {
       for (const id of a.answerKeyUploadIds || []) pages.add(id);
       for (const list of Object.values(a.studentUploadIds || {}))
         for (const id of list || []) pages.add(id);
+      for (const r of a.responses || []) if (r.answerRegion?.uploadId) pages.add(r.answerRegion.uploadId);
       continue;
     }
-    // Shared: it stays for the other classes. Only this class's students'
-    // work goes.
+    const touched =
+      a.responses.some((r) => leaving.has(r.studentId)) ||
+      Object.keys(a.studentUploadIds || {}).some((id) => leaving.has(id)) ||
+      (a.studentOrder || []).some((id) => leaving.has(id));
+    if (!inClass && !touched) {
+      assessments.push(a);
+      continue;
+    }
+    // It stays for the other classes. Only this class's students' work goes
+    // (on any test that holds some, not only the ones shared with this class).
     const own = new Set<string>();
     const studentUploadIds: Record<string, string[]> = {};
     for (const [id, list] of Object.entries(a.studentUploadIds || {})) {
       if (leaving.has(id)) for (const u of list || []) own.add(u);
       else studentUploadIds[id] = list;
     }
+    for (const list of Object.values(studentUploadIds)) for (const u of list || []) own.delete(u);
     for (const u of own) pages.add(u);
+    // A class scan also lists a student's pages in uploadIds, so unlink them
+    // there too or the test would keep them forever. Not on a test with no
+    // assignment pages of its own: there uploadIds IS the blank test (the test
+    // page falls back to it), and a student's page with the same bytes is the
+    // same upload id, so stripping it could delete the blank test. Such a
+    // test keeps the id, and its file waits for the retention purge.
+    const blankInUploads = !a.assignmentUploadIds?.length;
     assessments.push({
       ...a,
-      classId: rest[0],
-      classIds: rest.slice(1),
+      ...(inClass ? { classId: rest[0], classIds: rest.slice(1) } : {}),
       responses: a.responses.filter((r) => !leaving.has(r.studentId)),
-      // A class scan also lists a student's pages here, so unlink them too or
-      // the test would keep them forever.
-      uploadIds: (a.uploadIds || []).filter((u) => !own.has(u)),
+      uploadIds: blankInUploads ? a.uploadIds : (a.uploadIds || []).filter((u) => !own.has(u)),
       ...(a.studentUploadIds ? { studentUploadIds } : {}),
       ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => !leaving.has(id)) } : {}),
     });
