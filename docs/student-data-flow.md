@@ -142,7 +142,7 @@ the whole of a view-as session, and this is the last place to make an exception.
 | What is transmitted | Photographs and PDFs of assessments and completed student work |
 | Encrypted | Yes, TLS in transit, encrypted at rest |
 | Stored here | Bucket `teacher-documents`, private, no public URLs |
-| Retained | **14 days from upload**, then deleted by the job in step 6, which runs daily and takes up to 200 rows per table per run (busiest upload day so far: 169, checked 14 Dec 2026). Confirming a student's grading does not delete pages early (removed by the photo-retention PR, rebased from #133 -- built, not yet live; it ran on one confirm button of eight). Until that migration is applied, production still keeps photos 30 days |
+| Retained | **14 days from upload**, then deleted by the job in step 6, which runs daily. The version deployed on production (checked 14 Dec 2026) takes up to 200 rows per table per run (busiest upload day so far: 169); the repo's copy, once deployed, keeps taking batches until none is due (up to about 50 seconds a run). Confirming a student's grading does not delete pages early (photo-retention PR #230, live since 14 Dec 2026, its migration applied the same day). |
 | Used for training | No |
 | Other use | No |
 | Deletable | Yes: immediately by the teacher (deleting the account removes every file; deleting an assessment removes the pages recorded against it, except a page another test or resource still uses (one upload row serves identical files) -- and not the name-area copies a class scan uploads, which no assessment records; deleting a class is not promised here, because class removal does not yet delete exactly the pages of the students it removes), and automatically at 14 days |
