@@ -15,6 +15,7 @@
  * Each threshold is the first value that is a problem. A check is ok while its
  * count is below it.
  */
+import { timingSafeEqual } from "node:crypto";
 
 /** Hours past `expires_at` before an unpurged photo counts as overdue. The
  * purge runs daily at 09:00 UTC, so a file can legitimately wait up to 24h;
@@ -32,6 +33,18 @@ export const STUCK_AFTER_HOURS = 1;
 export const STUCK_LOOKBACK_DAYS = 7;
 /** Window for failed scans and logged app errors. */
 export const RECENT_HOURS = 24;
+/** Failed AI runs in RECENT_HOURS that alert. One failure is often a bad
+ * photo or an oversized batch the teacher was already told about; three in a
+ * day is a pattern. Production had one in the 30 days to 14 Dec 2026. */
+export const FAILED_SCANS_ALERT_AT = 3;
+/** app_events in RECENT_HOURS that alert. Any signed-in account can write
+ * them (a 409 from a second device, a dropped network, a browser extension),
+ * so one is not an outage. Production had one in the 30 days to 14 Dec 2026. */
+export const APP_ERRORS_ALERT_AT = 10;
+/** Lesson scans are left `analyzing` whenever a phone drops the POST response
+ * (lib/lesson-orphan.ts), and some can only be cleared by hand, so they are
+ * reported but never alert. Grading stages alert. */
+export const STUCK_IGNORED_STAGES = ["lesson"];
 
 export type HealthCheck = {
   key: string;
@@ -44,6 +57,7 @@ export type HealthCheck = {
 export type HealthReport = { ok: boolean; checkedAt: string; checks: HealthCheck[] };
 
 type Outcome = {
+  status?: number;
   count?: number | null;
   data?: Record<string, unknown>[] | null;
   error: { message: string } | null;
@@ -69,9 +83,13 @@ export interface HealthClient {
 const hoursAgo = (now: Date, h: number) => new Date(now.getTime() - h * 3600_000).toISOString();
 
 async function count(q: HealthQuery): Promise<number> {
-  const { count, error } = await q;
-  if (error) throw new Error(error.message);
-  return count ?? 0;
+  const { count, error, status } = await q;
+  if (error) throw new Error(error.message || `HTTP ${status ?? "?"}`);
+  // supabase-js turns a 404 on a HEAD request (a table that is gone or not in
+  // PostgREST's schema cache) into status 204 with no error and no count.
+  // Reading that as 0 would let a check pass forever without reading anything.
+  if (typeof count !== "number") throw new Error(`no count returned (HTTP ${status ?? "?"})`);
+  return count;
 }
 
 /** A check whose query throws is a failed check, never a crashed endpoint:
@@ -99,6 +117,7 @@ async function guarded(
 async function breakdown(q: HealthQuery, col: string): Promise<string> {
   const { data, error } = await q.limit(500);
   if (error || !data) return "";
+  const sample = data.length >= 500 ? " (first 500)" : "";
   const tally = new Map<string, number>();
   for (const r of data) {
     const v = r[col] == null ? "none" : String(r[col]);
@@ -107,7 +126,7 @@ async function breakdown(q: HealthQuery, col: string): Promise<string> {
   return [...tally.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([k, n]) => `${k}=${n}`)
-    .join(", ");
+    .join(", ") + sample;
 }
 
 export async function runHealthChecks(db: HealthClient, now: Date = new Date()): Promise<HealthReport> {
@@ -177,46 +196,57 @@ export async function runHealthChecks(db: HealthClient, now: Date = new Date()):
       const by = n ? await breakdown(db.from("scans").select("stage").eq("status", "failed").gte("created_at", since), "stage") : "";
       return {
         count: n,
-        ok: n === 0,
-        detail: n === 0 ? "none" : `${n} failed${by ? ` (by stage: ${by})` : ""}`,
+        ok: n < FAILED_SCANS_ALERT_AT,
+        detail: n === 0 ? "none" : `${n} failed${by ? ` (by stage: ${by})` : ""}; alerts at ${FAILED_SCANS_ALERT_AT}`,
       };
     }),
   );
 
-  // 5. Scans stuck in `analyzing`.
+  // 5. Scans stuck in `analyzing`. Lesson scans are reported, never alerted on.
   checks.push(
     await guarded("stuck_scans", "AI runs stuck in progress", async () => {
-      const q = () =>
+      const stuck = () =>
         db
           .from("scans")
           .select("stage")
           .eq("status", "analyzing")
           .lt("created_at", hoursAgo(now, STUCK_AFTER_HOURS))
           .gte("created_at", hoursAgo(now, STUCK_LOOKBACK_DAYS * 24));
+      const ignored = `(${STUCK_IGNORED_STAGES.join(",")})`;
+      // Grading stages, NULL stage included (`not in` alone would drop it).
       const n = await count(
         db
           .from("scans")
-          .select("id", head)
+          .select("id", { count: "exact", head: true })
+          .eq("status", "analyzing")
+          .lt("created_at", hoursAgo(now, STUCK_AFTER_HOURS))
+          .gte("created_at", hoursAgo(now, STUCK_LOOKBACK_DAYS * 24))
+          .or(`stage.is.null,stage.not.in.${ignored}`),
+      );
+      const all = await count(
+        db
+          .from("scans")
+          .select("id", { count: "exact", head: true })
           .eq("status", "analyzing")
           .lt("created_at", hoursAgo(now, STUCK_AFTER_HOURS))
           .gte("created_at", hoursAgo(now, STUCK_LOOKBACK_DAYS * 24)),
       );
-      const by = n ? await breakdown(q(), "stage") : "";
+      const by = all ? await breakdown(stuck(), "stage") : "";
+      const lessons = all - n;
       return {
         count: n,
         ok: n === 0,
         detail:
-          n === 0
+          all === 0
             ? `none started in the last ${STUCK_LOOKBACK_DAYS} days`
-            : `${n} still analyzing after more than ${STUCK_AFTER_HOURS}h${by ? ` (by stage: ${by})` : ""}`,
+            : `${all} still analyzing after more than ${STUCK_AFTER_HOURS}h${by ? ` (by stage: ${by})` : ""}` +
+              (lessons ? `; ${lessons} lesson run(s) do not alert -- clear them with the admin lesson-orphan sweep` : ""),
       };
     }),
   );
 
   // 6. Errors the app itself logged (browser errors, failed API calls, AI and
-  // sync failures). Baseline on production is about zero -- one event in the
-  // 30 days to 14 Dec 2026 -- so any is worth a look. forced_test is the
-  // deliberate test event and never alerts.
+  // sync failures). forced_test is the deliberate test event and never counts.
   checks.push(
     await guarded("app_errors", `Errors logged by the app (last ${RECENT_HOURS}h)`, async () => {
       const since = hoursAgo(now, RECENT_HOURS);
@@ -231,8 +261,8 @@ export async function runHealthChecks(db: HealthClient, now: Date = new Date()):
         : "";
       return {
         count: n,
-        ok: n === 0,
-        detail: n === 0 ? "none" : `${n} logged${by ? ` (${by})` : ""} -- see app_events or /admin`,
+        ok: n < APP_ERRORS_ALERT_AT,
+        detail: n === 0 ? "none" : `${n} logged${by ? ` (${by})` : ""}; alerts at ${APP_ERRORS_ALERT_AT}`,
       };
     }),
   );
@@ -248,11 +278,9 @@ export function monitorTokenState(
 ): "unconfigured" | "denied" | "allowed" {
   const want = (configured ?? "").trim();
   if (want.length < 32) return "unconfigured";
-  const got = (authorization ?? "").replace(/^Bearer\s+/i, "").trim();
+  const m = /^Bearer\s+(\S+)\s*$/i.exec(authorization ?? "");
+  if (!m) return "denied";
   const a = Buffer.from(want);
-  const b = Buffer.from(got);
-  if (a.length !== b.length) return "denied";
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0 ? "allowed" : "denied";
+  const b = Buffer.from(m[1]);
+  return a.length === b.length && timingSafeEqual(a, b) ? "allowed" : "denied";
 }

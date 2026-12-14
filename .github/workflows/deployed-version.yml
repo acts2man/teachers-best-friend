@@ -22,9 +22,9 @@ on:
         required: false
         default: ""
       billing:
-        description: "Is Stripe connected on the site? Flip to true once the keys are set."
+        description: "Override: is Stripe connected? Blank uses the SMOKE_BILLING_ENABLED repository variable."
         required: false
-        default: "false"
+        default: ""
   push:
     branches: [main]
 
@@ -154,5 +154,5 @@ jobs:
       - name: Smoke-check the live site
         if: steps.deployed.outputs.site != ''
         env:
-          SMOKE_BILLING_ENABLED: ${{ github.event.inputs.billing || 'false' }}
+          SMOKE_BILLING_ENABLED: ${{ github.event.inputs.billing || vars.SMOKE_BILLING_ENABLED || 'false' }}
         run: node scripts/smoke-live.mjs "${{ steps.deployed.outputs.site }}" "${{ github.sha }}"

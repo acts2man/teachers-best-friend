@@ -3,9 +3,11 @@
 Every 30 minutes, GitHub checks the live site (https://teachersbestfriend.netlify.app) and the
 database behind it. If something is wrong, and still wrong a minute later, it opens **one** GitHub
 issue called **"Production alert: the live site needs attention"**, assigned to the repository
-owner. GitHub emails the assignee. When everything passes again the issue closes itself with a
-note. While the same things stay broken you get no more email; you get a comment (and an email)
-only when what is broken changes.
+owner. GitHub emails the assignee. When everything passes on two runs in a row the issue closes
+itself with a note. While the same things stay broken you get no more email; you get a comment
+(and an email) only when what is broken changes. The workflow run itself stays green while the
+issue carries the alert; a red run means the monitor itself could not do its job (GitHub emails
+that by default).
 
 Files: `.github/workflows/production-monitor.yml` (the schedule),
 `scripts/production-monitor.mjs` (the checks and the issue), `app/api/monitor/route.ts` and
@@ -46,15 +48,25 @@ Notifications → "Participating, @mentions and custom" → Email ticked.
 | Nightly photo cleanup | Student photos are more than a day past their deletion date and still stored. The privacy pages promise they are gone. | Supabase → Edge Functions → `purge-expired-uploads` logs. The cron job can say "succeeded" while the function fails. More than 200 due in one day also backs up (it does 200 per run). |
 | Nightly scan-result cleanup | AI inputs/outputs are kept past 48 hours. | Check the `purge-scan-payloads` cron job. |
 | Nightly error-log cleanup | Error-log rows older than 30 days. | Check the `purge-app-events` cron job. |
-| Failed AI runs (last 24h) | A grading, name-pass, lesson or key-check run failed. The detail counts them by stage. | Admin page / `scans` table. One failure can be a bad photo; several is a pattern. Closes on its own once the 24h window passes with none. |
-| AI runs stuck in progress | A run started 1h to 7 days ago is still "analyzing". | For lessons, the admin lesson-orphan sweep. For grading, look at the scan. |
-| Errors logged by the app (last 24h) | The app wrote to `app_events` (browser errors, failed API calls, AI or sync failures). Normally zero. | Read the rows in `app_events` (Supabase) for the message and route. |
+| Failed AI runs (last 24h) | 3 or more grading, name-pass, lesson or key-check runs failed in a day. One is often a bad photo the teacher was already told about. | Admin page / `scans` table. Clears on its own once the 24h window holds fewer than 3. |
+| AI runs stuck in progress | A grading run started 1h to 7 days ago is still "analyzing". Stuck **lesson** runs are listed in the detail but never alert: a phone that drops its connection leaves one behind, and some can only be cleared by hand. | Look at the scan. For lessons, run the admin lesson-orphan sweep. |
+| Errors logged by the app (last 24h) | 10 or more rows in `app_events` (browser errors, failed API calls, AI or sync failures). Any signed-in account can write these, and a save conflict from a second device counts, so one is not an outage. | Read the rows in `app_events` (Supabase) for the message and route. |
 | Database checks are not set up | `MONITOR_TOKEN` is missing on GitHub, or on Netlify. | The setup above. |
 | Monitor token rejected | The two `MONITOR_TOKEN` values differ. | Set the same value in both places, redeploy Netlify. |
 | Database health check failed | `/api/monitor` answered with an error. | Supabase may be down or paused; check the project dashboard. |
 
-The alert issue shows counts only, never names, ids or error text, because this repository is
-public.
+This repository is public, so its issues and run logs are too. For the database checks the
+alert names the check and nothing else: no counts, ids, names or error text. To see the numbers,
+call the endpoint yourself:
+
+```
+curl -H "Authorization: Bearer $MONITOR_TOKEN" https://teachersbestfriend.netlify.app/api/monitor
+```
+
+The thresholds live at the top of `lib/production-health.ts`.
+
+Once Stripe is connected, set the `SMOKE_BILLING_ENABLED` repository variable to `true`
+(`docs/connecting-stripe.md`), or the smoke check raises an alert.
 
 ## Limits
 

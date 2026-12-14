@@ -4,13 +4,17 @@
 //     the right time windows (a photo 25h past its date is fine, 27h is not;
 //     catalog scans keep payloads; NULL-stage scans are still counted; old
 //     stuck scans from before the lookback do not alert);
-//   - a query error is a failed check, never a crash;
+//   - failed runs alert at 3 a day and app errors at 10, stuck lesson runs are
+//     reported but never alert (they can only be cleared by hand);
+//   - a query error, or a table PostgREST cannot see (supabase-js returns no
+//     count and no error for that), is a failed check, never a crash or a 0;
 //   - the report carries counts only, never row ids or app_events text;
 //   - the token gate refuses missing, wrong and too-short tokens;
 //   - the site check flags down, unversioned and stale (only after 30 min);
 //   - a failure must be seen twice to be reported;
 //   - the issue logic opens once, stays quiet while the same things fail,
-//     comments when what fails changes, and closes on recovery.
+//     comments when what fails changes, and closes after two clean runs;
+//   - database details never reach the public issue, only the check's name.
 // Modelled tables and fetches; no real database or network.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,6 +29,8 @@ import {
   decide,
   issueBody,
   fingerprint,
+  withCleanRuns,
+  PRIVATE_DETAIL,
 } from "../scripts/production-monitor.mjs";
 
 const ROOT = process.cwd();
@@ -45,7 +51,7 @@ const ago = (h) => new Date(NOW.getTime() - h * 3600_000).toISOString();
 
 // A PostgREST-shaped stub over arrays, honouring the filters the checks use.
 // `or` is the comma list of `col.not.is.null` the payload check sends.
-function modelDb(tables, { failTable } = {}) {
+function modelDb(tables, { failTable, goneTable } = {}) {
   return {
     from(table) {
       return {
@@ -59,14 +65,29 @@ function modelDb(tables, { failTable } = {}) {
             not: () => q,
             lt: (c, v) => ((rows = rows.filter((r) => r[c] != null && r[c] < v)), q),
             gte: (c, v) => ((rows = rows.filter((r) => r[c] != null && r[c] >= v)), q),
+            // The two shapes the checks send: `col.not.is.null` and
+            // `col.is.null` / `col.not.in.(a,b)`. Anything else throws, so a
+            // typo in a filter string fails the test instead of passing.
             or: (f) => {
-              const cs = f.split(",").map((p) => p.split(".")[0]);
-              rows = rows.filter((r) => cs.some((c) => r[c] != null));
+              const parts = f.match(/[a-z_]+\.(?:not\.)?(?:is\.null|in\.\([^)]*\))/g) ?? [];
+              if (parts.join(",") !== f) throw new Error(`unmodelled or(): ${f}`);
+              const tests = parts.map((p) => {
+                const [c, ...rest] = p.split(".");
+                const op = rest.join(".");
+                if (op === "is.null") return (r) => r[c] == null;
+                if (op === "not.is.null") return (r) => r[c] != null;
+                const list = /in\.\(([^)]*)\)/.exec(op)[1].split(",");
+                // SQL: NULL NOT IN (...) is not true.
+                return (r) => r[c] != null && !list.includes(r[c]);
+              });
+              rows = rows.filter((r) => tests.some((t) => t(r)));
               return q;
             },
             limit: (n) => ((rows = rows.slice(0, n)), q),
             then(res, rej) {
               if (failTable === table) return Promise.resolve({ data: null, count: null, error: { message: "boom" } }).then(res, rej);
+              // What supabase-js really returns for a HEAD on a missing table.
+              if (goneTable === table) return Promise.resolve({ status: 204, data: null, count: null, error: null }).then(res, rej);
               const out = opts?.head
                 ? { data: null, count: rows.length, error: null }
                 : { data: rows.map((r) => Object.fromEntries(cols.split(",").map((c) => [c.trim(), r[c.trim()]]))), count: null, error: null };
@@ -147,24 +168,51 @@ test("failed and stuck runs: recent ones alert, by stage; old stuck ones do not"
   const c = byKey(r);
   assert.equal(c.failed_scans.count, 2);
   assert.match(c.failed_scans.detail, /lesson=2/);
+  assert.equal(c.failed_scans.ok, true, "two failures in a day is under the alert line");
   assert.equal(c.stuck_scans.count, 1);
+  assert.equal(c.stuck_scans.ok, false);
   assert.match(c.stuck_scans.detail, /class_scan=1/);
 });
 
-test("app errors alert, never repeat the event text, ignore forced_test", async () => {
-  const r = await runHealthChecks(
-    modelDb({
-      app_events: [
-        { id: 1, event_type: "ai_failure", created_at: ago(1), message: "Student Maria Lopez" },
-        { id: 2, event_type: "forced_test", created_at: ago(1), message: "x" },
-      ],
-    }),
+test("three failed runs in a day alert", async () => {
+  const scans = [1, 2, 3].map((i) => ({ id: `f${i}`, status: "failed", stage: "class_scan", created_at: ago(i) }));
+  assert.equal(byKey(await runHealthChecks(modelDb({ scans }), NOW)).failed_scans.ok, false);
+});
+
+test("stuck lesson runs are reported but do not alert; a NULL-stage stuck run does", async () => {
+  const lessonOnly = await runHealthChecks(
+    modelDb({ scans: [{ id: "l", status: "analyzing", stage: "lesson", created_at: ago(3) }] }),
     NOW,
   );
+  const c = byKey(lessonOnly).stuck_scans;
+  assert.equal(c.ok, true);
+  assert.match(c.detail, /1 lesson run\(s\) do not alert/);
+  const nullStage = await runHealthChecks(
+    modelDb({ scans: [{ id: "n", status: "analyzing", stage: null, created_at: ago(3) }] }),
+    NOW,
+  );
+  assert.equal(byKey(nullStage).stuck_scans.ok, false);
+});
+
+test("app errors alert at ten, never repeat the event text, ignore forced_test", async () => {
+  const events = (n) => [
+    ...Array.from({ length: n }, (_, i) => ({ id: i + 1, event_type: "ai_failure", created_at: ago(1), message: "Student Maria Lopez" })),
+    ...Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, event_type: "forced_test", created_at: ago(1), message: "x" })),
+  ];
+  const nine = byKey(await runHealthChecks(modelDb({ app_events: events(9) }), NOW)).app_errors;
+  assert.equal(nine.count, 9);
+  assert.equal(nine.ok, true);
+  const r = await runHealthChecks(modelDb({ app_events: events(10) }), NOW);
   const c = byKey(r).app_errors;
-  assert.equal(c.count, 1);
-  assert.match(c.detail, /ai_failure=1/);
-  assert.doesNotMatch(JSON.stringify(r), /Maria|"id"\s*:\s*1/);
+  assert.equal(c.ok, false);
+  assert.match(c.detail, /ai_failure=10/);
+  assert.doesNotMatch(JSON.stringify(r), /Maria|"id"/);
+});
+
+test("a table PostgREST cannot see is a failed check, not a silent zero", async () => {
+  const r = await runHealthChecks(modelDb({}, { goneTable: "uploads" }), NOW);
+  assert.equal(byKey(r).photo_cleanup.ok, false);
+  assert.match(byKey(r).photo_cleanup.detail, /no count returned \(HTTP 204\)/);
 });
 
 test("a query error is a failed check, not a crash", async () => {
@@ -181,6 +229,7 @@ test("token gate", () => {
   assert.equal(monitorTokenState(t, null), "denied");
   assert.equal(monitorTokenState(t, `Bearer ${"y".repeat(40)}`), "denied");
   assert.equal(monitorTokenState(t, `Bearer ${t}x`), "denied");
+  assert.equal(monitorTokenState(t, t), "denied", "the Bearer prefix is required");
   assert.equal(monitorTokenState(t, `Bearer ${t}`), "allowed");
 });
 
@@ -217,7 +266,8 @@ test("database check: unset, unconfigured site, wrong token, failing checks", as
     token: "t",
     fetcher: fakeFetch(200, { ok: false, checks: [{ key: "photo_cleanup", ok: false, label: "L", detail: "D" }, { key: "app_errors", ok: true }] }),
   });
-  assert.deepEqual(f, [{ key: "db_photo_cleanup", label: "L", detail: "D" }]);
+  // The count stays off the public issue and log; only the check's name leaves.
+  assert.deepEqual(f, [{ key: "db_photo_cleanup", label: "L", detail: PRIVATE_DETAIL }]);
 });
 
 test("only failures seen on both looks are reported", () => {
@@ -227,7 +277,7 @@ test("only failures seen on both looks are reported", () => {
   assert.deepEqual(confirmed([], b), []);
 });
 
-test("issue decisions: open once, quiet while unchanged, comment on change, close on recovery", () => {
+test("issue decisions: open once, quiet while unchanged, comment on change, close after two clean runs", () => {
   const f1 = [{ key: "smoke", label: "S", detail: "d" }];
   const f2 = [...f1, { key: "db_failed_scans", label: "F", detail: "2" }];
   assert.deepEqual(decide([], null), { action: "none" });
@@ -235,6 +285,11 @@ test("issue decisions: open once, quiet while unchanged, comment on change, clos
   const open = { body: issueBody(f1, { runUrl: "", checkedAt: "t" }) };
   assert.deepEqual(decide(f1, open), { action: "refresh" });
   assert.deepEqual(decide(f2, open), { action: "update" });
-  assert.deepEqual(decide([], open), { action: "close" });
+  // One clean run only counts; the second closes.
+  assert.deepEqual(decide([], open), { action: "count_clean", clean: 1 });
+  const once = { body: withCleanRuns(open.body, 1) };
+  assert.deepEqual(decide([], once), { action: "close" });
+  // A failure after a clean run resets the count (a fresh body says 0).
+  assert.match(issueBody(f1, { runUrl: "", checkedAt: "t" }), /clean-runs: 0/);
   assert.equal(fingerprint(f2), "db_failed_scans,smoke");
 });

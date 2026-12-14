@@ -363,23 +363,27 @@ runs `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub
   once `main` is 30 minutes old (`checkSite`).
 - **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
   version" runs after a push).
-- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`, bearer
-  `MONITOR_TOKEN`; 503 until that is set on Netlify, 401 on a wrong token) and
+- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`, `Bearer
+  MONITOR_TOKEN`; 503 until that is set on Netlify, 401 on a wrong token) and
   `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
   not purged (both upload tables), scan payloads left > 74h (catalog excluded, NULL stage
-  counted), `app_events` > 32 days, `scans` failed in the last 24h, `scans` still `analyzing`
-  1h-7d after they started (the three October name-pass orphans are older and ignored), and
-  non-`forced_test` `app_events` in the last 24h. These look at outcomes, not at
-  `cron.job_run_details`, because the photo purge is a pg_net call and cron records it as
-  succeeded whatever the edge function does. Counts only; no ids or event text leave the
-  database, because the alert lands in a public repository.
+  counted), `app_events` > 32 days, 3+ `scans` failed in the last 24h, grading `scans` still
+  `analyzing` 1h-7d after they started (lesson ones are listed but never alert; the three
+  October name-pass orphans are older and ignored), and 10+ non-`forced_test` `app_events` in
+  the last 24h. These look at outcomes, not at `cron.job_run_details`, because the photo purge
+  is a pg_net call and cron records it as succeeded whatever the edge function does. A count
+  that comes back missing (supabase-js reports a HEAD on an unknown table as 204, no error) is
+  a failed check, not a 0. The route returns counts only; the monitor then publishes only the
+  failing check's name, because the issue and run log of a public repository are public.
 
 A failure must still fail on a second look ~75s later. Then one issue titled "Production alert:
 the live site needs attention" is opened and assigned to the repository owner; it is refreshed
 silently while the same checks fail, commented on when the set of failing checks changes, and
-closed when all pass. Until the `MONITOR_TOKEN` secret exists on GitHub **and** Netlify, the
-database checks report "not set up", which is itself an alert. Setup and what each alert
-means: `docs/production-monitor.md`. Tests: `tests/production-monitor.test.mjs`.
+closed after two clean runs in a row. The run stays green while the issue carries the alert and
+goes red only when the monitor itself breaks. Until the `MONITOR_TOKEN` secret exists on GitHub
+**and** Netlify, the database checks report "not set up", which is itself an alert. The smoke
+step reads the `SMOKE_BILLING_ENABLED` repository variable, as "Deployed version" now does. Setup
+and what each alert means: `docs/production-monitor.md`. Tests: `tests/production-monitor.test.mjs`.
 
 ---
 
@@ -802,6 +806,9 @@ unassigned is always allowed.
   - `scrubEventText` and `scrubDetail` (`lib/app-events.ts:126-195`), also re-applied on the
     server (`:364-381`);
   - `logAiFailure` stores counts and enums only (`lib/app-events-server.ts:42-67`);
+  - the production monitor's `/api/monitor` returns counts and enum values only
+    (`lib/production-health.ts`), and `scripts/production-monitor.mjs` publishes only the
+    names of failing database checks (`PRIVATE_DETAIL`), never their counts (§1.14);
   - placeholder names in tests, fixtures and browser-check scripts;
   - `.gitignore` excludes the orphan-photo manifests.
 - **Guarded by:** `tests/app-events-scrub-names.test.mjs` and `tests/app-events.test.mjs`

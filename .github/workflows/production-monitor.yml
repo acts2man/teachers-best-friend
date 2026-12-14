@@ -48,11 +48,17 @@ jobs:
       - name: Check the live site and the database
         env:
           SITE_URL: https://teachersbestfriend.netlify.app
-          MAIN_SHA: ${{ github.sha }}
           MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_ASSIGNEE: ${{ github.repository_owner }}
+          # Flip this repository variable to true once Stripe is connected
+          # (docs/connecting-stripe.md); smoke-live checks the webhook either way.
+          SMOKE_BILLING_ENABLED: ${{ vars.SMOKE_BILLING_ENABLED || 'false' }}
           DRY_RUN: ${{ github.event_name == 'push' && 'true' || github.event.inputs.dry_run || 'false' }}
         run: |
-          export MAIN_COMMIT_EPOCH="$(git log -1 --format=%ct)"
+          # Compare against main itself, not github.sha: a hand-run from
+          # another branch would otherwise call the live site stale.
+          git fetch --quiet --depth=1 origin main
+          export MAIN_SHA="$(git rev-parse FETCH_HEAD)"
+          export MAIN_COMMIT_EPOCH="$(git log -1 --format=%ct FETCH_HEAD)"
           node scripts/production-monitor.mjs

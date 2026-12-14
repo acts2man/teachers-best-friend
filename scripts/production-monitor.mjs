@@ -20,9 +20,12 @@
 //
 // A failure is only reported if it is still failing on a second look a minute
 // or so later, so one dropped request does not email anyone. When everything
-// passes again the issue is closed with a note. While the same things stay
+// passes on two runs in a row the issue is closed with a note. While the same things stay
 // broken the issue is refreshed silently; a comment (and so an email) is added
 // only when what is broken changes.
+//
+// The run itself stays green while the issue carries the alert; it goes red
+// only when the monitor cannot do its job (see the end of main()).
 //
 // Env: SITE_URL, MAIN_SHA, MAIN_COMMIT_EPOCH, MONITOR_TOKEN, GITHUB_TOKEN,
 //      GITHUB_REPOSITORY, ALERT_ASSIGNEE, RECHECK_DELAY_S (default 75),
@@ -140,8 +143,16 @@ export async function checkDatabase({ base, token, fetcher = fetchText }) {
   } catch {
     return [{ key: "db_unreachable", label: "Database health check failed", detail: "unreadable reply from /api/monitor" }];
   }
-  return (report.checks ?? []).filter((c) => !c.ok).map((c) => ({ key: `db_${c.key}`, label: c.label, detail: c.detail }));
+  // The repository is public, so its issues and run logs are too. A database
+  // check's counts ("N photos past their deletion date") are not student data,
+  // but they are ours to read, not the world's: only the check's name leaves.
+  return (report.checks ?? [])
+    .filter((c) => !c.ok)
+    .map((c) => ({ key: `db_${c.key}`, label: c.label, detail: PRIVATE_DETAIL }));
 }
+
+export const PRIVATE_DETAIL =
+  "details are kept off this public repository: read them from /api/monitor or Supabase (docs/production-monitor.md)";
 
 /** Only what failed on both looks is reported; details come from the second. */
 export function confirmed(first, second) {
@@ -158,6 +169,7 @@ export function issueBody(failures, { runUrl, checkedAt }) {
   return [
     ISSUE_MARKER,
     `<!-- fingerprint: ${fingerprint(failures)} -->`,
+    "<!-- clean-runs: 0 -->",
     "",
     "The scheduled production monitor found something wrong on the live site, and it was still wrong when checked again a minute later.",
     "",
@@ -167,17 +179,36 @@ export function issueBody(failures, { runUrl, checkedAt }) {
     "",
     `Last checked ${checkedAt}${runUrl ? ` ([run log](${runUrl}))` : ""}.`,
     "",
-    "This issue closes itself once every check passes again. What each check means and what to do: `docs/production-monitor.md`.",
+    `This issue closes itself once every check passes on ${CLEAN_RUNS_TO_CLOSE} runs in a row. What each check means and what to do: \`docs/production-monitor.md\`.`,
   ].join("\n");
+}
+
+/** Clean runs in a row before an open alert is closed. Opening already needs
+ * two bad looks; closing on one good one let a flaky check email on every
+ * flip (independent review). */
+export const CLEAN_RUNS_TO_CLOSE = 2;
+
+export function cleanRuns(body) {
+  return Number(/<!-- clean-runs: (\d+) -->/.exec(body ?? "")?.[1] ?? 0);
 }
 
 /** What to do with GitHub, given what failed and the issue already open. */
 export function decide(failures, openIssue) {
   const fp = fingerprint(failures);
-  if (!failures.length) return openIssue ? { action: "close" } : { action: "none" };
+  if (!failures.length) {
+    if (!openIssue) return { action: "none" };
+    const clean = cleanRuns(openIssue.body) + 1;
+    return clean >= CLEAN_RUNS_TO_CLOSE ? { action: "close" } : { action: "count_clean", clean };
+  }
   if (!openIssue) return { action: "open" };
   const prev = /<!-- fingerprint: ([^>]*?) -->/.exec(openIssue.body ?? "")?.[1]?.trim() ?? "";
   return prev === fp ? { action: "refresh" } : { action: "update" };
+}
+
+/** The open issue's body with its clean-run counter set. */
+export function withCleanRuns(body, n) {
+  const line = `<!-- clean-runs: ${n} -->`;
+  return /<!-- clean-runs: \d+ -->/.test(body) ? body.replace(/<!-- clean-runs: \d+ -->/, line) : `${line}\n${body}`;
 }
 
 async function gh(method, path, body) {
@@ -243,7 +274,8 @@ async function main() {
     console.log("(No GitHub repository/token: not touching issues.)");
   } else {
     const open = await findOpenIssue(repo);
-    const { action } = decide(failures, open);
+    const decision = decide(failures, open);
+    const { action } = decision;
     console.log(`Issue action: ${action}${open ? ` (#${open.number})` : ""}${dryRun ? " [dry run, nothing written]" : ""}`);
     const body = () => issueBody(failures, { runUrl, checkedAt: new Date().toISOString() });
     if (!dryRun) {
@@ -258,22 +290,31 @@ async function main() {
           );
         }
       } else if (action === "update") {
-        await gh("PATCH", `/repos/${repo}/issues/${open.number}`, { body: body() });
+        // Comment first: if it fails, the fingerprint is not yet updated and
+        // the next run announces the change instead of swallowing it.
         await gh("POST", `/repos/${repo}/issues/${open.number}/comments`, {
           body: `What is failing has changed:\n\n${failures.map((f) => `- **${f.label}**: ${f.detail}`).join("\n")}${runUrl ? `\n\n[Run log](${runUrl})` : ""}`,
         });
+        await gh("PATCH", `/repos/${repo}/issues/${open.number}`, { body: body() });
+      } else if (action === "count_clean") {
+        await gh("PATCH", `/repos/${repo}/issues/${open.number}`, { body: withCleanRuns(open.body ?? "", decision.clean) });
       } else if (action === "refresh") {
         await gh("PATCH", `/repos/${repo}/issues/${open.number}`, { body: body() });
       } else if (action === "close") {
         await gh("POST", `/repos/${repo}/issues/${open.number}/comments`, {
-          body: `Every check passes again as of ${new Date().toISOString()}. Closing.${runUrl ? ` [Run log](${runUrl})` : ""}`,
+          body: `Every check has passed on ${CLEAN_RUNS_TO_CLOSE} runs in a row, the last at ${new Date().toISOString()}. Closing.${runUrl ? ` [Run log](${runUrl})` : ""}`,
         });
         await gh("PATCH", `/repos/${repo}/issues/${open.number}`, { state: "closed", state_reason: "completed" });
       }
     }
   }
 
-  process.exit(failures.length ? 1 : 0);
+  // Exit 0 even when something is failing: the issue is the alert. A red run
+  // would make GitHub email "Run failed" every 30 minutes on top of it
+  // (independent review). The run goes red only when the monitor itself
+  // breaks -- a throw, or a GitHub API call failing -- which is the case that
+  // needs that email.
+  process.exit(0);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
