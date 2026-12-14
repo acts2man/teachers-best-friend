@@ -89,9 +89,11 @@ test("must-hold 7: overwriting confirmed writing scores asks first (confirmedGra
 
 test("must-hold 8: per-student page cap is 12 for writing; server caps a request at 24", () => {
   assert.match(classScan, /WRITING_PAGES_PER_STUDENT = 12/);
-  // Enforced on the manual add and on the camera handoff.
-  assert.match(classScan, /writing && piles\[piles\.length - 1\]\.length \+ files\.length > WRITING_PAGES_PER_STUDENT/);
-  assert.match(classScan, /openLen \+ files\.length > WRITING_PAGES_PER_STUDENT/);
+  // Enforced on the manual add and on the camera handoff -- both now measure
+  // the pile the pages will actually go into (`openLen`: 0 when they open a
+  // pile of their own over a matching, review of #227), so two sites.
+  assert.match(classScan, /if \(writing && openLen \+ files\.length > WRITING_PAGES_PER_STUDENT\)/);
+  assert.equal((classScan.match(/openLen \+ files\.length > WRITING_PAGES_PER_STUDENT/g) ?? []).length, 2);
   // The analyze schema already caps uploadIds at 24 (server rejects >24).
   const schema = readFileSync("lib/analyze-shared.ts", "utf8");
   assert.match(schema, /uploadIds: z\.array\(z\.string\(\)\)\.max\(24\)/);

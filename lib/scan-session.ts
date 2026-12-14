@@ -264,6 +264,51 @@ function isPage(x: unknown): x is ScanPage {
   return !!p && typeof p.bodyId === "string" && typeof p.key === "string";
 }
 
+const asStr = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
+const asStrOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const asStrArr = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+const asNum = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
+
+/**
+ * One matching row read back from the server, coerced into a safe ResolvedGroup,
+ * or null if it points at no pages. A row written by an older app, or half
+ * written, must not crash the panel a teacher is standing in front of: the old
+ * filter kept a row as long as it had the array fields, so a row with no
+ * `detectedName` (or `name`) rode through and threw "Cannot read properties of
+ * undefined (reading 'trim')" the moment the matching screen rendered it. Every
+ * field the matching screen and splitGroup read is given a safe default here.
+ */
+function cleanGroup(raw: unknown): ResolvedGroup | null {
+  if (!raw || typeof raw !== "object") return null;
+  const g = raw as Record<string, unknown>;
+  const key = asStr(g.key);
+  const pageUploadIds = asStrArr(g.pageUploadIds);
+  // A row with no key or no pages can neither be shown nor saved: drop it
+  // rather than render an empty, unmatchable row.
+  if (!key || !pageUploadIds.length) return null;
+  const unassigned = g.unassigned === "repeated" || g.unassigned === "split" ? g.unassigned : false;
+  return {
+    key,
+    pageUploadIds,
+    pageIndexes: Array.isArray(g.pageIndexes)
+      ? g.pageIndexes.filter((n): n is number => Number.isInteger(n))
+      : [],
+    detectedName: asStr(g.detectedName),
+    confidence: asNum(g.confidence),
+    responses: Array.isArray(g.responses) ? (g.responses as ResolvedGroup["responses"]) : [],
+    ...(Array.isArray(g.seenFits) ? { seenFits: asStrArr(g.seenFits) } : {}),
+    studentId: asStrOrNull(g.studentId),
+    name: asStr(g.name),
+    candidateIds: asStrArr(g.candidateIds),
+    matchConfidence: asNum(g.matchConfidence),
+    suggestedId: asStrOrNull(g.suggestedId),
+    nameUploadId: asStrOrNull(g.nameUploadId),
+    nameBox: g.nameBox && typeof g.nameBox === "object" ? (g.nameBox as ResolvedGroup["nameBox"]) : null,
+    unassigned,
+  };
+}
+
 /**
  * A session read back from the server, or null if there is nothing usable in
  * it. Trusts nothing: a row written by an older app, or half-written, must not
@@ -289,14 +334,7 @@ export function parseSession(raw: unknown): ScanSession | null {
     : [];
   const progress = parseProgress(r.progress);
   const groups = Array.isArray(r.groups)
-    ? r.groups.filter(
-        (g): g is ResolvedGroup =>
-          !!g &&
-          typeof g.key === "string" &&
-          Array.isArray(g.pageUploadIds) &&
-          Array.isArray(g.candidateIds) &&
-          Array.isArray(g.responses),
-      )
+    ? r.groups.map(cleanGroup).filter((g): g is ResolvedGroup => g !== null)
     : null;
   const grading =
     r.grading && typeof r.grading.device === "string" && typeof r.grading.at === "number"
@@ -520,6 +558,44 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
 /** Stable text for "has anything changed since we last agreed". */
 export function sessionFingerprint(s: ScanSession): string {
   return JSON.stringify(s);
+}
+
+/**
+ * Whether pages added now must open a pile of their own rather than join the
+ * open (last) pile: when a matching is up and every page in that pile is
+ * already held by one of its rows -- the pile is a matched student's, and the
+ * new pages are another student. If any page in it is outside the matching
+ * (a questions-set page waiting for the next grade, the rest of a student
+ * whose row an undo removed) the new pages may be more of that same student,
+ * a retake say, and join it as before. An empty open pile is simply used.
+ */
+export function addOpensNewPile(
+  piles: Pick<ScanPage, "bodyId">[][],
+  groups: Pick<ResolvedGroup, "pageUploadIds">[] | null,
+): boolean {
+  if (!groups?.length) return false;
+  const open = piles[piles.length - 1];
+  if (!open?.length) return false;
+  const held = new Set(groups.flatMap((g) => g.pageUploadIds));
+  return open.every((p) => held.has(p.bodyId));
+}
+
+/**
+ * Whether a matching row lines up with a run's page list: its pageIndexes and
+ * pageUploadIds are the same length, and each index points at that very upload
+ * in `runIds`. Every positional operation on a matching (a split, removing an
+ * undone page, appending a new student after a reload) is only safe on rows
+ * that pass this -- on a row that fails it, an index-based edit moves the
+ * wrong page.
+ */
+export function rowLinesUpWith(
+  g: Pick<ResolvedGroup, "pageIndexes" | "pageUploadIds">,
+  runIds: readonly string[],
+): boolean {
+  return (
+    g.pageIndexes.length === g.pageUploadIds.length &&
+    g.pageIndexes.every((p, i) => runIds[p] === g.pageUploadIds[i])
+  );
 }
 
 /**

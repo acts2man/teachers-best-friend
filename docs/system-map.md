@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- built, not yet live. Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- built, not yet live. §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -516,31 +516,34 @@ unassigned is always allowed.
   - `ClassScanPanel` hands the parent a **live opener + readiness state** through `onCameraControl`:
     a `{ state, open }` object re-reported whenever readiness changes, and `null` on unmount (a prop
     callback in an effect — `teacher-class-scan.tsx`, `openCameraNow`/`cameraControlState`). `state`
-    is `ready` (test set up, session resolved, no matching screen up), `blocked` (a saved matching
+    is `ready` (test set up, session resolved, scan step up), `blocked` (a saved matching
     screen is up), `unready` (`!preparationGaps(a).ready`), or `loading` (the scan session hasn't
     reported back — `!(sync.loaded || !sync.synced)`, so `groups` isn't yet trustworthy as "is a
     matching screen up?").
   - The header reads `cameraControl` (held in `teacher-assessments.tsx` state). **One tap opens the
-    camera only from the Student-work step** — when `state === "ready"` the header calls
-    `cameraControl.open()` **directly**, no state round-trip, no request object, counter or ack. From
-    every other step it is **navigate-then-tap**: the header switches to the Student-work tab
-    (`?tab=responses`, and for writing `setWritingUpload("class")`) and scrolls the panel into view —
-    the in-panel camera button (`.class-scan-panel .guided-primary`) on the scan step, otherwise the
-    matching screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — and the teacher taps from
-    there. The default tab (no `tab` param) is `questions` (`teacher-assessments.tsx:190,233`), so a
-    tap from the Rubric/Questions tab always navigates first; it is never "one tap" unqualified.
+    camera whenever the panel is mounted and the test is set up** — when `state === "ready"` **or**
+    `state === "blocked"` the header calls `cameraControl.open()` **directly**, no state round-trip,
+    no request object, counter or ack. `blocked` opens exactly like `ready`: since the keep-the-matching
+    fix (below) adding pages onto a saved matching no longer throws it away, so there is no reason to
+    withhold the camera over it. From every other step it is **navigate-then-tap**: the header switches
+    to the Student-work tab (`?tab=responses`, and for writing `setWritingUpload("class")`) and scrolls
+    the panel into view — the in-panel camera button (`.class-scan-panel .guided-primary`) on the scan
+    step, otherwise the matching screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — and the
+    teacher taps from there. The default tab (no `tab` param) is `questions`
+    (`teacher-assessments.tsx:190,233`), so a tap from the Rubric/Questions tab always navigates first;
+    it is never "one tap" unqualified.
   - **A tap that cannot be honoured the instant it happens is deliberately dropped in favour of
     navigating.** It is never queued, deferred, retried, or replayed. If the panel isn't mounted, or
-    the session is still loading (`loading`), or a saved matching screen is up (`blocked`), the tap
-    navigates to the Student-work tab and brings that screen into view — and only navigates when
-    that actually changes the address, because `go` to the same path is a `pushState`
-    (`lib/navigate.ts:25-27`), so repeated taps used to cost a Back press each, every one landing on
-    the same screen; the scroll still runs when the navigation is skipped — **no advice, nothing
-    destructive to tap**: the teacher sees her own matched pages and decides (an earlier draft
-    disabled the button with a "tap Start over" line; More options → "Scan a page" opens the same
-    camera anyway, so that line was false, and at the time `reset()` also cleared with no
-    confirmation, so it was dangerous — removed. "Start over" now asks first, but pointing a teacher
-    at it to solve a problem she does not have would still be wrong). The **only** disabled state is `unready`
+    the session is still loading (`loading`), the tap navigates to the Student-work tab and brings
+    that screen into view — and only navigates when that actually changes the address, because `go`
+    to the same path is a `pushState` (`lib/navigate.ts:25-27`), so repeated taps used to cost a Back
+    press each, every one landing on the same screen; the scroll still runs when the navigation is
+    skipped. **No advice, nothing destructive to tap** (an earlier draft disabled the button with a
+    "tap Start over" line; More options → "Scan a page" opens the same camera anyway, so that line
+    was false, and at the time `reset()` also cleared with no confirmation, so it was dangerous —
+    removed. "Start over" now asks first, but pointing a teacher at it to solve a problem she does
+    not have would still be wrong). A saved matching screen (`blocked`) is no longer in this list:
+    it opens the camera like `ready` (above). The **only** disabled state is `unready`
     (`!preparationGaps(a).ready`), main's pre-existing behaviour. Nothing survives to fire later on a
     different screen or the wrong test. This is the opposite of the old "a tap is never dropped": here
     an un-actionable tap IS dropped, on purpose, because navigating is always safe and replay never was.
@@ -564,6 +567,112 @@ unassigned is always allowed.
   opens on another test; reload/Back never reopen; a not-ready test's button is disabled and a forced
   click is inert) and `scripts/browser-check/writing-one-student.mjs` (the one-student file picker
   names its types and does not force the phone camera; "Take a photo" opens the app camera).
+- **Keep the matching: adding or removing a page never discards it** (Michael, Dec 2026). Once a
+  teacher has matched a class, four page operations used to call `setGroups(null)` and throw her whole
+  matching away, silently: `addPages` (file picker / this-student camera), `addCameraGroups` (Import
+  from Photos), `landCameraStudent` (the in-app camera handoff), and `undoLast`. Now:
+  - The three **add** paths capture the run before any `await` (`shownRunRef.current`) and, instead of
+    nulling `groups`, call `appendMatching(landed, groupsOf)` once the pages land. It reads the names
+    on **only** the new pages (`readNamesFor`, the subset-capable name pass extracted from `gradePages`
+    — strips and grouping can be any subset of a scan), builds a row per added student with
+    `resolveScannedGroups` offset past the run's existing pages (`base = run.ids.length`), gives each
+    new row a unique `added-<uuid>` key (so it never collides with the existing `group-<i>` keys),
+    and appends to `shownRun`, `pageUploadIds` and `groups`. Every already-matched student stays
+    matched; only the new pages are unmatched and only they go through the name pass. A no-op when no
+    matching is up, so the add paths call it unconditionally (a plain scan is unchanged). The
+    `shownRunRef` is updated synchronously so a burst of camera students (one `onFinish` fans out
+    serial `queueCameraStudent` calls) each append onto the previous one. The name read is awaited,
+    so before writing anything `appendMatching` checks the run is still the one it started from; if
+    Start over, a save or a fresh grade replaced it meanwhile, the added pages are **not** written
+    into the new run's page list — they stay in the piles, outside any row, kept for the next grading.
+    The best guess on an added row is redone with the students already matched on screen counted
+    (`resolveScannedGroups` only sees the added rows), so it does not suggest a student the matching
+    already holds while another candidate is free.
+  - **Writing only.** On a questions set (math/reading) `appendMatching` is a no-op: a row there
+    means graded answers, the name pass does not grade, and `applyScannedGroups` skips an answerless
+    row on save — so an added row would make the teacher pick a student and then drop the pick. The
+    added pages instead stay outside the matching, named by the "N scanned pages are not in a row
+    that will be saved (… added after grading …)" notice, kept by `keepForNextGrading` after the save
+    and graded on the next Grade. No name read is spent on them. Every matched student stays matched.
+  - `undoLast` removes **only** the undone page from the matching via `removePageFromMatching(bodyId)`:
+    it drops that page's slot from the run's positional `names`/`ids`/`nameIds` (shifting later indexes
+    down). The row lists are each filtered by their own key — `pageIndexes` by run index, `pageUploadIds`
+    by upload id — never one by a position found in the other. On a **writing** set the row that held
+    the page loses just that page (and goes if it was the only one). On a **questions** set the row that
+    held it leaves the matching **entirely**: its answers were read off all its pages at once, the undone
+    page included, and a page is usually undone because it was the wrong one. Its other pages wait
+    outside the matching for the next grading. Every other row keeps its match.
+  - **Survives a reload.** `groups` is part of `ScanSession` and is already synced and restored
+    (`applyRemote`), so the preserved matching comes back from the account — **no new workspace field
+    and no migration** (`sync_workspace`/`get_workspace_json` are untouched). The per-page name reads
+    behind the rows are **not** persisted, so `applyRemote` rebuilds a minimal `shownRun`
+    (`ids = pageUploadIds`, empty `names`, null `nameIds`) when a matching is restored and there is no
+    live run — enough to append a new student's row and to drop an undone page's slot after a reload or
+    a handoff from the other device (a split still needs a fresh grade). It only rebuilds when there is
+    no live run, so a sync poll never clobbers the richer run a local grade just set, and only when
+    every restored row passes `rowLinesUpWith(row, pageUploadIds)` (`lib/scan-session.ts`: each
+    `pageIndexes[i]` points at that row's `pageUploadIds[i]`; `belongsToRun` is the same test). A
+    misaligned restored matching gets no run, so no index is shifted on it: an add leaves it as it is
+    (the added pages wait outside any row), and an undo removes, **whole**, any row holding the undone
+    page — matched by upload id — so the page is never left on a row and saved to that student. The
+    same whole-row removal applies, with a run, to a row holding the page that does not line up with
+    the run (rows the other device wrote).
+  - **Added pages go in a pile of their own.** Over a matching the open pile is usually the last
+    matched student's, so `addPages`, `addCameraGroups` and the first camera student in
+    `landCameraStudent` open a new pile first when `addOpensNewPile(piles, groups)` says so: a
+    matching is up and **every** page of the open pile is held by a row. If the open pile has a page
+    outside the matching (the rest of a student whose row a questions-set undo removed), the added
+    page may be a retake of that student and joins the pile as before. Left in that pile, a later re-grade (after a failed
+    score, out of credits) would read them as one more page of that student's work, and the writing
+    12-page cap counted that student's pages against the new one.
+  - **Nothing is added during a save, and nothing is saved during an add.** The save works out what to
+    keep from the piles as it starts and replaces them when it ends, so a page landing in between was
+    wiped with no message. "Score"/"Confirm & save" is disabled and `saveAll` returns while
+    `busyScanning` (an add, a photo import, a camera student uploading in the background); and
+    `ready()` refuses an add while a save runs — a file pick is not taken, camera pages stay in the
+    camera's saved copy with the "kept in the camera" message. Every page control in the panel
+    (Scan a page, choose files, Retry, Leave it out, Undo last, Next student, Start over, One student
+    at a time) is disabled while `saving`, and `retryPage`/`undoLast` return during a save: the save
+    has already taken the rows it is scoring, so a page undone mid-save left the screen and was still
+    scored to its student, and a page retried mid-save landed and was wiped. `saveAll` also refuses
+    while a page of this device's is waiting to be retried: the save ends by starting the next scan
+    fresh, which cleared that page and its camera copy with no message.
+  - Known gaps (not fixed here): over a matching each separate file pick is its own student, so a
+    two-page student added one photo at a time becomes two rows (on writing, the save then asks for
+    one paper per student); and a retried page that lands is not added to the matching.
+  - **Not covered: two devices.** With the matching up on two devices at once, an added row can vanish
+    about 15 s later and the shorter matching be written back, because the scan-session merge still
+    takes the account's `groups` whole (`mergeSessions`, `server.groups ?? local.groups`). That is the
+    two-device merge problem PR #225 addresses; this change does not touch the merge.
+  - The clears that remain are deliberate and correct: `reset()` (Start over), `startStackScan` (a new
+    whole-stack upload replaces everything), and `keepForNextGrading` (runs *after* the matched
+    students were saved). The pages `keepForNextGrading` keeps are the ones no **saved** row covers —
+    pages with no row, and also a row the save skipped (a questions-set row with no answers or no
+    name, a writing row whose score did not save). A student picked on such a row is **not** carried
+    over: the next grade builds its own rows and reads the names again.
+  - **Start over now asks first.** The two "Start over" buttons route through an `AlertDialog`
+    (`confirmingReset`) that names what is lost in plain English — how many pages, that it also clears
+    on the teacher's other devices, and that saved grades are untouched — with "Keep my pages" as the
+    safe default; only "Start over" calls `reset()`. (This is a confirmation on a deliberately
+    destructive action, not a substitute for the four fixes above.)
+  - Hardening: `parseSession` coerces every matching-row field through `cleanGroup`, so a half-written
+    or older-app `groups` row no longer crashes the panel into its error boundary (it dropped a row
+    with no `detectedName` straight onto `firstNameRead`'s `.trim()`); a row with no key or no pages is
+    dropped rather than rendered empty.
+  - Guarded by `scripts/browser-check/keep-matching.mjs` (file-picker / photo-roll / camera-handoff
+    add each preserve every matched student and add one new row; undo removes only its page; the
+    preserved matching survives a reload and undo still works on it; a questions-set add leaves the
+    matching untouched with the page named by the notice and no name read; a questions-set undo takes
+    its whole row; Start over asks first, cancel keeps, confirm clears; the header opens the camera in
+    one tap over a saved matching; a stuck session's repeated taps don't grow history —
+    added pages sit in a pile of their own; Score is disabled while an added page is still uploading;
+    undo on a misaligned restored matching takes the page off every row; a questions-set retake joins
+    the undone student's pile; Score is refused while a failed page waits — position-asserting,
+    412×915 Brave/Android and 1366×768). Every "still matched" assertion pins
+    each page **by upload id** to its student, on screen (`data-upload-ids` / `data-student-id` on
+    each `.name-match-row`) and in the account copy — never a search of the screen for names, which
+    passed with three students' pages swapped. Also `tests/parse-session-groups-hardening.test.mjs`
+    and `tests/row-lines-up.test.mjs`. It runs in CI's `browser` job.
 - **Writing class set** (Michael Zotzman, grade 4 ELA, Android — 5 and 16 Nov 2026; rebuilt
   per the review of PR #218): a writing test's "Add student work" opens the **class-set camera**
   by default, like a math or reading test, with the one-student panel (`WritingReview`) kept as
