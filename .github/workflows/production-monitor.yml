@@ -16,8 +16,6 @@ on:
   schedule:
     # GitHub may start a scheduled run several minutes late; that is fine here.
     - cron: "7,37 * * * *"
-  push:  # TEMPORARY: branch test run, removed before review
-    branches: [claude/project-thread-4nisaq]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -54,7 +52,7 @@ jobs:
           # Flip this repository variable to true once Stripe is connected
           # (docs/connecting-stripe.md); smoke-live checks the webhook either way.
           SMOKE_BILLING_ENABLED: ${{ vars.SMOKE_BILLING_ENABLED || 'false' }}
-          DRY_RUN: ${{ github.event_name == 'push' && 'true' || github.event.inputs.dry_run || 'false' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: |
           # Compare against main itself, not github.sha: a hand-run from
           # another branch would otherwise call the live site stale.
