@@ -14,7 +14,7 @@ Migrations listed here are the repo's copies; production is applied **by hand**
 Every "applied on production" note below was re-checked read-only on 2026-12-14 against the
 live schema (columns, indexes and the bodies of `sync_workspace` / `get_workspace_json`); the
 same day `main` at `0d7195d` was confirmed serving by the Deployed version workflow
-(run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged.
+(run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) and the scan-session save notice (§1.11) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged.
 
 Contents:
 
@@ -324,7 +324,17 @@ computer can share one scan. They are separate from the workspace.
   - debounced 800 ms (`:12`) and polled (`:196-218`);
   - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
     keeps the progress with more students graded (`mergeSessions`);
-  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`).
+  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`);
+  - a save that does not land is said out loud (14 Dec 2026, `lib/scan-sync-notice.ts`):
+    a refusal (413 too large, 401 signed out, 5xx), a dropped connection, or a second 409 in
+    a row puts a red line on the panel (`sync.saveProblem`) saying the other device cannot
+    see the latest pages and that they are still on this device. Before, every one of these
+    returned in silence, and the save was not tried again until something else changed, so
+    after "Finished" the computer could keep showing an older scan. Now a passing fault
+    (5xx, 408, 429, 401, network, conflict) is sent again on the next poll even with nothing
+    new; a 413 or other 4xx waits for the next change (the same scan gets the same answer).
+    The line clears when a save lands (`tests/scan-sync-notice.test.mjs`, which drives the
+    real hook).
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress
   (`components/teacher-class-scan.tsx:83`, `:410-421`). Its 7-day lifetime is checked only
   when it is read.
