@@ -287,31 +287,26 @@ on whether Stripe is connected:
 | Stripe connected | **400** — the body carries no valid Stripe signature |
 
 Both are correct. Neither is a 500. The check is told which to expect by the
-`SMOKE_BILLING_ENABLED` environment variable, which the workflow reads from a
-`billing` input that defaults to `false`.
+`SMOKE_BILLING_ENABLED` repository variable. Two workflows read it: "Deployed
+version" (after every push to `main`) and "Production monitor" (every 30
+minutes, `docs/production-monitor.md`). A hand-run of "Deployed version" can
+still override it with its `billing` input.
 
-**Until you connect Stripe:** nothing to do. The default is already right.
+**Until you connect Stripe:** nothing to do. Unset means `false`.
 
-**Once live mode is on:** edit `.github/workflows/deployed-version.yml` and
-change the `billing` input's default from `"false"` to `"true"`:
+**Once live mode is on:** the repository on GitHub → Settings → Secrets and
+variables → Actions → **Variables** tab → New repository variable. Name
+`SMOKE_BILLING_ENABLED`, value `true`. No code change.
 
-```yaml
-      billing:
-        description: "Is Stripe connected on the site? Flip to true once the keys are set."
-        required: false
-        default: "true"     # <- was "false"
-```
-
-Commit it on a branch and merge it like any other change.
-
-If you forget, the next deploy after connecting Stripe fails with:
+If you forget, the next deploy after connecting Stripe fails, and the
+production monitor opens an alert issue, with:
 
 ```
 FAIL  POST /api/billing/webhook with junk is 503 — 400 (want 503)
 ```
 
 which is the check telling you it is out of date, not the site being broken.
-Flip the default and it goes green.
+Set the variable and both go green.
 
 You can also run the workflow by hand at any time — **Actions → Deployed
 version → Run workflow** — and set **billing** to `true` or `false` for that

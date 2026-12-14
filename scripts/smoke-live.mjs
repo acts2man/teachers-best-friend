@@ -195,6 +195,14 @@ await check("POST /api/billing/checkout unauthenticated is 401", async () => {
   return { ok: r.status === 401, detail: `${r.status}` };
 });
 
+await check("GET /api/monitor without the token is refused (401 or 503)", async () => {
+  // The production monitor's database health route. 503 until MONITOR_TOKEN
+  // is set on the site, 401 after. A 200 would hand our failure counts to a
+  // stranger; a 500 would mean the route no longer loads.
+  const r = await get("/api/monitor");
+  return { ok: r.status === 401 || r.status === 503, detail: `${r.status}` };
+});
+
 // ---------------------------------------------------------------
 // Is this even the build we think it is
 // ---------------------------------------------------------------
