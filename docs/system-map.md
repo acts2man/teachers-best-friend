@@ -161,6 +161,12 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - `changed` (pages added, removed, reordered, merged in, or progress saved before layouts
     existed) stops and asks the teacher to grade again (`askToRegrade`). Nothing is
     guessed; already-paid pages cost nothing the second time.
+  - A saved in-flight job is picked up with `resumeScan`; if that fails the batch is sent
+    again. A job that finished but whose result is no longer stored (the 48-hour purge of
+    `scans.result`, or a result write that failed) answers `failed` at once ("This result is no
+    longer stored..."), so the batch is re-sent straight away. Before 14 Dec 2026 the poll
+    route answered `analyzing` for it, and the resume waited out the 13-minute poll deadline
+    first (`app/api/analyze/[scanId]/route.ts`; `tests/provider-retention.test.mjs`).
   - A whole-stack upload marks its pages `stack: true`; its pile is split by names, never
     graded as one declared student, and declared piles beside it stay one student each
     (`groupMixedPiles`, `namePilesFor`; G3, G17).

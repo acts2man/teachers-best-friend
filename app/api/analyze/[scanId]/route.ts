@@ -47,6 +47,10 @@ export const maxDuration = 26;
 // output.
 const TERMINAL_FAILURES = new Set(["failed", "cancelled", "canceled", "incomplete"]);
 
+/** What a poll says about a finished job whose result has been cleared. */
+const RESULT_GONE =
+  "This result is no longer stored. Please run it again.";
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ scanId: string }> },
@@ -75,6 +79,16 @@ export async function GET(
 
     if (scan.status === "complete" && scan.result)
       return Response.json({ status: "complete", result: scan.result });
+    // Finished, but the result is no longer stored: purge_scan_payloads clears
+    // scans.result after 48 hours (427 of 433 complete rows on 14 Dec 2026), and
+    // a result write that failed leaves it empty too. This used to fall through
+    // to "analyzing" below, so a browser picking an old job back up -- a class
+    // scan's in-flight batch saved for up to 7 days -- polled for the full 13
+    // minutes before sending the batch again. Say so at once instead; the class
+    // scan then re-sends the batch (its pages are already paid for), and any
+    // other caller shows this sentence.
+    if (scan.status === "complete")
+      return Response.json({ status: "failed", error: RESULT_GONE });
     if (scan.status === "failed")
       return Response.json({
         status: "failed",

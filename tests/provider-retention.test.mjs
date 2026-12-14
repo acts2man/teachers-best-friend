@@ -241,8 +241,8 @@ test("a short batch reports more:false (nothing left)", async () => {
 });
 
 // -------------------------------------------------------- the poll route
-function routeWith({ pollStatus, reread } = {}) {
-  const scan = { id: "scan1", status: "analyzing", provider_response_id: "resp_x", provider_model: "m", params: { mode: "assignment", uploadIds: ["u1"], assessmentId: "t1", grade: 4, framework: "CC", subject: "Math" }, result: null };
+function routeWith({ pollStatus, reread, stored } = {}) {
+  const scan = stored ?? { id: "scan1", status: "analyzing", provider_response_id: "resp_x", provider_model: "m", params: { mode: "assignment", uploadIds: ["u1"], assessmentId: "t1", grade: 4, framework: "CC", subject: "Math" }, result: null };
   const updates = [];
   const deletes = [];
   const released = [];
@@ -336,4 +336,24 @@ test("the legal pages drop 'retention switched off' and describe the ~10-minute 
   const flow = flat("docs/student-data-flow.md");
   assert.match(flow, /store: ?false/);
   assert.match(flow, /provider_deleted_at/);
+});
+
+// 14 Dec 2026: a finished job whose result the 48-hour purge has cleared (427 of
+// 433 complete scans on production) answered "analyzing", so a class scan
+// resuming an old in-flight batch spun for the full 13-minute poll deadline.
+test("a complete scan whose result was purged answers failed at once, not analyzing", async () => {
+  const purged = { id: "scan1", status: "complete", provider_response_id: "resp_x", provider_model: "m", params: null, result: null };
+  const { mod, released, confirmed, usage, updates } = routeWith({ stored: purged });
+  const res = await mod.GET(new Request("http://x/api/analyze/scan1"), { params: Promise.resolve({ scanId: "scan1" }) });
+  const body = await res.json();
+  assert.equal(body.status, "failed");
+  assert.match(body.error, /no longer stored.*run it again/i);
+  assert.deepEqual([released, confirmed, usage, updates], [[], [], [], []], "reads only: nothing released, confirmed, recorded or written");
+});
+
+test("a complete scan with its result still stored is returned as before", async () => {
+  const done = { id: "scan1", status: "complete", provider_response_id: "resp_x", provider_model: "m", params: null, result: { questions: [] } };
+  const { mod } = routeWith({ stored: done });
+  const body = await (await mod.GET(new Request("http://x/api/analyze/scan1"), { params: Promise.resolve({ scanId: "scan1" }) })).json();
+  assert.deepEqual(body, { status: "complete", result: { questions: [] } });
 });
