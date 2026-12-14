@@ -561,6 +561,24 @@ export function sessionFingerprint(s: ScanSession): string {
 }
 
 /**
+ * Whether a matching row lines up with a run's page list: its pageIndexes and
+ * pageUploadIds are the same length, and each index points at that very upload
+ * in `runIds`. Every positional operation on a matching (a split, removing an
+ * undone page, appending a new student after a reload) is only safe on rows
+ * that pass this -- on a row that fails it, an index-based edit moves the
+ * wrong page.
+ */
+export function rowLinesUpWith(
+  g: Pick<ResolvedGroup, "pageIndexes" | "pageUploadIds">,
+  runIds: readonly string[],
+): boolean {
+  return (
+    g.pageIndexes.length === g.pageUploadIds.length &&
+    g.pageIndexes.every((p, i) => runIds[p] === g.pageUploadIds[i])
+  );
+}
+
+/**
  * The scanned pages no SAVED row covers, in their piles.
  *
  * A row is saved only when it has answers and a name (saveAll /

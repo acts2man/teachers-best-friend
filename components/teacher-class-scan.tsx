@@ -51,6 +51,7 @@ import {
   planResume,
   pileForNewStudent,
   placeRetriedPage,
+  rowLinesUpWith,
   type FailedPage,
   type ScanPage,
   type ScanProgress,
@@ -454,12 +455,26 @@ export function ClassScanPanel({
     // student's row and to drop an undone page's slot. Only when there is no
     // live run already: a poll that echoes this device's own freshly graded
     // matching must not replace its richer run (which a split still needs).
+    //
+    // And only when every restored row lines up with that page order: each
+    // row's pageIndexes must point, position by position, at its own
+    // pageUploadIds in the saved list (the same test belongsToRun applies). A
+    // matching that came back misaligned -- an older app's row, a half-written
+    // one, a merge from the other device that changed one list and not the
+    // other -- gets no run, so add and undo leave it alone (the added page
+    // waits outside any row, kept for the next grading) rather than shift
+    // indexes that already point at the wrong page.
     const restoredGroups = next?.groups ?? null;
+    const restoredIds = next?.pageUploadIds ?? [];
     if (!restoredGroups) {
       shownRunRef.current = null;
       setShownRun(null);
-    } else if (!shownRunRef.current && next?.pageUploadIds?.length) {
-      const run = { names: [], ids: next.pageUploadIds, nameIds: next.pageUploadIds.map(() => null) };
+    } else if (
+      !shownRunRef.current &&
+      restoredIds.length &&
+      restoredGroups.every((g) => rowLinesUpWith(g, restoredIds))
+    ) {
+      const run = { names: [], ids: restoredIds, nameIds: restoredIds.map(() => null) };
       shownRunRef.current = run;
       setShownRun(run);
     }
@@ -535,11 +550,14 @@ export function ClassScanPanel({
   // Rows already on the matching screen (here or from the other device): the
   // "Grade again" prompt must not re-grade over them.
   const groupsRef = useRef(false);
+  // The rows themselves, for appendMatching, which reads them after an await.
+  const groupsListRef = useRef<ResolvedGroup[] | null>(null);
   useEffect(() => {
     scanningRef.current = scanning;
     releaseRef.current = sync.releaseGrading;
     gradeCapturedRef.current = gradeCaptured;
     groupsRef.current = !!groups;
+    groupsListRef.current = groups;
   });
   useEffect(() => () => {
     if (scanningRef.current) releaseRef.current();
@@ -1056,6 +1074,16 @@ export function ClassScanPanel({
     if (!run) return;
     const k = run.ids.indexOf(bodyId);
     if (k < 0) return;
+    // A questions set grades a row from ALL of its pages at once, so the
+    // row's answers include whatever was read off the page being undone. Keep
+    // the row with that page gone and its answers would be saved against the
+    // student without the page they came from -- and a page is usually undone
+    // because it was the wrong one (another child's, a bad photo). So there
+    // the row that held the page leaves the matching entirely: its other
+    // pages wait outside any row, kept for the next grading like any ungraded
+    // page, and every OTHER student keeps its match. A writing row has no
+    // answers until it is scored on save, so it just loses the page.
+    const dropWholeRow = !writing;
     const ids = run.ids.filter((_, i) => i !== k);
     const nameIds = run.nameIds.filter((_, i) => i !== k);
     const names = run.names
@@ -1069,13 +1097,19 @@ export function ClassScanPanel({
       if (!prev) return prev;
       const next: ResolvedGroup[] = [];
       for (const g of prev) {
-        const at = g.pageIndexes.indexOf(k);
-        let pageIndexes = at >= 0 ? g.pageIndexes.filter((_, i) => i !== at) : g.pageIndexes;
-        const pageUploadIds = at >= 0 ? g.pageUploadIds.filter((_, i) => i !== at) : g.pageUploadIds;
-        // Every page after the removed slot moves down one.
-        pageIndexes = pageIndexes.map((pi) => (pi > k ? pi - 1 : pi));
+        // The two lists are filtered each by its own key -- the slot by its
+        // run index, the upload by its id -- never one list by a position
+        // found in the other, so a row whose lists are not aligned cannot
+        // lose the wrong page here.
+        const holds = g.pageIndexes.includes(k) || g.pageUploadIds.includes(bodyId);
+        if (holds && dropWholeRow) continue;
+        const pageIndexes = g.pageIndexes
+          .filter((pi) => pi !== k)
+          // Every page after the removed slot moves down one.
+          .map((pi) => (pi > k ? pi - 1 : pi));
+        const pageUploadIds = g.pageUploadIds.filter((id) => id !== bodyId);
         // The student's only page was the one undone: the row goes too.
-        if (!pageIndexes.length) continue;
+        if (!pageIndexes.length || !pageUploadIds.length) continue;
         next.push({ ...g, pageIndexes, pageUploadIds });
       }
       return next;
@@ -1122,9 +1156,13 @@ export function ClassScanPanel({
     setPageUploadIds([]);
     // The matching is cleared, not preserved, and that is right here (unlike
     // the add/undo paths): this runs AFTER the matched students were saved, so
-    // the matching has been consumed. The pages kept (`left`) are exactly the
-    // ones that had no row -- scanned but never matched or graded -- so there
-    // is no match on them to keep; they start the next scan fresh.
+    // the matching has been consumed. The pages kept (`left`) are the ones no
+    // SAVED row covers. That is not only pages with no row: it is also a row
+    // the save skipped -- a questions-set row with no answers or no name, or
+    // a writing row whose score did not save. Any student picked on such a
+    // row is NOT carried over; its pages start the next scan fresh and the
+    // name pass reads them again on the next grade. Carrying the pick would
+    // need a row to carry it on, and the next grade builds its own rows.
     setGroups(null);
     setShownRun(null);
     setDiscarded(new Set());
@@ -1240,6 +1278,15 @@ export function ClassScanPanel({
   async function appendMatching(landed: Page[], groupsOf: number[][]) {
     const run = shownRunRef.current;
     if (!run || !landed.length) return;
+    // A questions set: the added pages get no row. A row there means graded
+    // answers, and a name pass does not grade; an answerless row would make
+    // the teacher pick a student for it and then be skipped on save
+    // (applyScannedGroups drops a row with no answers), throwing her pick
+    // away. Left outside any row, the pages are what the "not in a row that
+    // will be saved" notice already describes: kept after the save, ready to
+    // grade. Every matched student still stays matched. No name read either --
+    // it would be spent on a row that is never shown.
+    if (!writing) return;
     // The new pages sit after the run's existing pages, so every index they
     // use -- in the names, in the rows -- is offset past what is already there.
     const base = run.ids.length;
@@ -1264,6 +1311,28 @@ export function ClassScanPanel({
       students,
       nameIds,
     ).map((row) => ({ ...row, key: "added-" + crypto.randomUUID() }));
+    // resolveScannedGroups only sees the added rows, so its "a student matched
+    // elsewhere is unlikely to be this one" narrowing cannot see the students
+    // already matched on screen. Redo the best guess with them counted: never
+    // suggest a student the matching already holds when another candidate is
+    // free. (A strong match onto an already-matched student still pre-fills;
+    // the save's two-papers-one-student check stops that, out loud.)
+    const taken = new Set(
+      (groupsListRef.current ?? []).map((g) => g.studentId).filter((id): id is string => !!id),
+    );
+    for (const row of newRows) {
+      if (!row.candidateIds.length || !row.suggestedId || !taken.has(row.suggestedId)) continue;
+      const free = row.candidateIds.filter((id) => !taken.has(id));
+      if (free.length) row.suggestedId = free[0];
+    }
+    // The read is awaited, and the screen may have moved on meanwhile: Start
+    // over, a save, a fresh grade all replace or clear the run. Then the added
+    // pages are NOT written into whatever replaced it -- that would put them
+    // in another run's page list -- and stay outside any row instead, kept
+    // for the next grading. (A burst of camera students is serialised, and
+    // each one's append replaces the run with its own, so the next starts
+    // from that.)
+    if (shownRunRef.current !== run) return;
     const nextRun = { names, ids, nameIds };
     // Synchronously, so the next student in a camera handoff burst appends
     // onto this one rather than onto the pre-burst run.
@@ -2298,10 +2367,7 @@ export function ClassScanPanel({
    * another run's pages (review: a stale run after a save or another device's
    * scan). */
   function belongsToRun(g: ResolvedGroup, run: NonNullable<typeof shownRun>) {
-    return (
-      g.pageIndexes.length === g.pageUploadIds.length &&
-      g.pageIndexes.every((p, i) => run.ids[p] === g.pageUploadIds[i])
-    );
+    return rowLinesUpWith(g, run.ids);
   }
   const splitAt = (g: ResolvedGroup) =>
     shownRun && belongsToRun(g, shownRun) ? sameFirstNameSplit(g.pageIndexes, shownRun.names) : -1;
@@ -2772,6 +2838,12 @@ export function ClassScanPanel({
                 "class-scan-row name-match-row" + (discarded.has(g.key) ? " discarded" : "")
               }
               key={g.key}
+              // Which pages this row holds and whose they are, so a browser
+              // check can pin every page to its student rather than search the
+              // screen for names (three students could swap pages and a name
+              // search would still pass).
+              data-upload-ids={g.pageUploadIds.join(" ")}
+              data-student-id={g.studentId ?? ""}
             >
               <div className="name-match-work">
                 {firstPage && (
@@ -2950,8 +3022,8 @@ export function ClassScanPanel({
           {notGraded > 0 && (
             <p className="key-notice" role="status">
               {notGraded} scanned page{notGraded === 1 ? " is" : "s are"} not in a row that will be saved
-              (grading stopped part-way, a row has no answers or no name, or{" "}
-              {notGraded === 1 ? "it was" : "they were"} added on your other device).{" "}
+              ({notGraded === 1 ? "it was" : "they were"} added after grading, here or on your other
+              device, grading stopped part-way, or a row has no answers or no name).{" "}
               {notGraded === 1 ? "It stays" : "They stay"} here after you save, ready to grade.
             </p>
           )}

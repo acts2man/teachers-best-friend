@@ -581,11 +581,27 @@ unassigned is always allowed.
     matched; only the new pages are unmatched and only they go through the name pass. A no-op when no
     matching is up, so the add paths call it unconditionally (a plain scan is unchanged). The
     `shownRunRef` is updated synchronously so a burst of camera students (one `onFinish` fans out
-    serial `queueCameraStudent` calls) each append onto the previous one.
+    serial `queueCameraStudent` calls) each append onto the previous one. The name read is awaited,
+    so before writing anything `appendMatching` checks the run is still the one it started from; if
+    Start over, a save or a fresh grade replaced it meanwhile, the added pages are **not** written
+    into the new run's page list — they stay in the piles, outside any row, kept for the next grading.
+    The best guess on an added row is redone with the students already matched on screen counted
+    (`resolveScannedGroups` only sees the added rows), so it does not suggest a student the matching
+    already holds while another candidate is free.
+  - **Writing only.** On a questions set (math/reading) `appendMatching` is a no-op: a row there
+    means graded answers, the name pass does not grade, and `applyScannedGroups` skips an answerless
+    row on save — so an added row would make the teacher pick a student and then drop the pick. The
+    added pages instead stay outside the matching, named by the "N scanned pages are not in a row
+    that will be saved (… added after grading …)" notice, kept by `keepForNextGrading` after the save
+    and graded on the next Grade. No name read is spent on them. Every matched student stays matched.
   - `undoLast` removes **only** the undone page from the matching via `removePageFromMatching(bodyId)`:
     it drops that page's slot from the run's positional `names`/`ids`/`nameIds` (shifting later indexes
-    down) and from the one row that held it (dropping the row if it was the student's only page); every
-    other row keeps its match. `belongsToRun` still holds for every surviving row.
+    down). The row lists are each filtered by their own key — `pageIndexes` by run index, `pageUploadIds`
+    by upload id — never one by a position found in the other. On a **writing** set the row that held
+    the page loses just that page (and goes if it was the only one). On a **questions** set the row that
+    held it leaves the matching **entirely**: its answers were read off all its pages at once, the undone
+    page included, and a page is usually undone because it was the wrong one. Its other pages wait
+    outside the matching for the next grading. Every other row keeps its match.
   - **Survives a reload.** `groups` is part of `ScanSession` and is already synced and restored
     (`applyRemote`), so the preserved matching comes back from the account — **no new workspace field
     and no migration** (`sync_workspace`/`get_workspace_json` are untouched). The per-page name reads
@@ -593,10 +609,21 @@ unassigned is always allowed.
     (`ids = pageUploadIds`, empty `names`, null `nameIds`) when a matching is restored and there is no
     live run — enough to append a new student's row and to drop an undone page's slot after a reload or
     a handoff from the other device (a split still needs a fresh grade). It only rebuilds when there is
-    no live run, so a sync poll never clobbers the richer run a local grade just set.
+    no live run, so a sync poll never clobbers the richer run a local grade just set, and only when
+    every restored row passes `rowLinesUpWith(row, pageUploadIds)` (`lib/scan-session.ts`: each
+    `pageIndexes[i]` points at that row's `pageUploadIds[i]`; `belongsToRun` is the same test). A
+    misaligned restored matching gets no run, so add and undo leave it as it is rather than shift
+    indexes that already point at the wrong page.
+  - **Not covered: two devices.** With the matching up on two devices at once, an added row can vanish
+    about 15 s later and the shorter matching be written back, because the scan-session merge still
+    takes the account's `groups` whole (`mergeSessions`, `server.groups ?? local.groups`). That is the
+    two-device merge problem PR #225 addresses; this change does not touch the merge.
   - The clears that remain are deliberate and correct: `reset()` (Start over), `startStackScan` (a new
     whole-stack upload replaces everything), and `keepForNextGrading` (runs *after* the matched
-    students were saved — the pages it keeps had no row, so there is no match on them to keep).
+    students were saved). The pages `keepForNextGrading` keeps are the ones no **saved** row covers —
+    pages with no row, and also a row the save skipped (a questions-set row with no answers or no
+    name, a writing row whose score did not save). A student picked on such a row is **not** carried
+    over: the next grade builds its own rows and reads the names again.
   - **Start over now asks first.** The two "Start over" buttons route through an `AlertDialog`
     (`confirmingReset`) that names what is lost in plain English — how many pages, that it also clears
     on the teacher's other devices, and that saved grades are untouched — with "Keep my pages" as the
@@ -608,10 +635,15 @@ unassigned is always allowed.
     dropped rather than rendered empty.
   - Guarded by `scripts/browser-check/keep-matching.mjs` (file-picker / photo-roll / camera-handoff
     add each preserve every matched student and add one new row; undo removes only its page; the
-    preserved matching survives a reload; Start over asks first, cancel keeps, confirm clears; the
-    header opens the camera in one tap over a saved matching; a stuck session's repeated taps don't
-    grow history — position-asserting, 412×915 Brave/Android and 1366×768) and
-    `tests/parse-session-groups-hardening.test.mjs`.
+    preserved matching survives a reload and undo still works on it; a questions-set add leaves the
+    matching untouched with the page named by the notice and no name read; a questions-set undo takes
+    its whole row; Start over asks first, cancel keeps, confirm clears; the header opens the camera in
+    one tap over a saved matching; a stuck session's repeated taps don't grow history —
+    position-asserting, 412×915 Brave/Android and 1366×768). Every "still matched" assertion pins
+    each page **by upload id** to its student, on screen (`data-upload-ids` / `data-student-id` on
+    each `.name-match-row`) and in the account copy — never a search of the screen for names, which
+    passed with three students' pages swapped. Also `tests/parse-session-groups-hardening.test.mjs`
+    and `tests/row-lines-up.test.mjs`. It runs in CI's `browser` job.
 - **Writing class set** (Michael Zotzman, grade 4 ELA, Android — 5 and 16 Nov 2026; rebuilt
   per the review of PR #218): a writing test's "Add student work" opens the **class-set camera**
   by default, like a math or reading test, with the one-student panel (`WritingReview`) kept as
