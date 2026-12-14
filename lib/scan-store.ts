@@ -132,19 +132,26 @@ function open(): Promise<IDBDatabase | null> {
   });
 }
 
-/** Persist (or overwrite) one captured page. Never throws. */
-export async function saveShot(shot: StoredShot): Promise<void> {
+/**
+ * Persist (or overwrite) one captured page. Never throws.
+ *
+ * Resolves to whether the copy was kept. Until 14 Dec 2026 it resolved the
+ * same way either way, so a phone that refused the copy (storage full, a
+ * private window, no IndexedDB) looked exactly like one that kept it, and the
+ * camera could not tell the teacher their pages had no spare copy.
+ */
+export async function saveShot(shot: StoredShot): Promise<boolean> {
   const db = await open();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
+  if (!db) return false;
+  const kept = await new Promise<boolean>((resolve) => {
     try {
       const tx = db.transaction(STORE, "readwrite");
       tx.objectStore(STORE).put(shot);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
     } catch {
-      resolve();
+      resolve(false);
     }
   });
   try {
@@ -152,6 +159,7 @@ export async function saveShot(shot: StoredShot): Promise<void> {
   } catch {
     /* ignore */
   }
+  return kept;
 }
 
 /** Forget one page (the teacher deleted its thumbnail). Never throws. */

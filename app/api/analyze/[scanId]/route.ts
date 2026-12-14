@@ -75,8 +75,9 @@ export async function GET(
     if (!scan) throw new HttpError(404, "This analysis could not be found.");
 
     // A settled row answers for itself. A `complete` row whose result the
-    // 48-hour purge cleared is a failure the teacher is told about at once,
-    // not "analyzing" until the browser's 13-minute deadline (lib/scan-poll.ts).
+    // 48-hour purge cleared answers `failed` at once, not "analyzing" until the
+    // browser's 13-minute deadline, so a class-scan resume sends the batch
+    // again straight away (lib/scan-poll.ts).
     const stored = storedScanReply(scan);
     if (stored) return Response.json(stored);
 

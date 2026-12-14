@@ -172,6 +172,39 @@ test("a scan too large for the account is said once and not re-sent on every che
   assert.match(out.saveProblem, /too large/, "and the notice stays");
 });
 
+test("two conflicts in a row are retried on the next check without a red line", async () => {
+  const h = harness({
+    GET: [{ status: 200, body: { state: null, revision: 0 } }, { status: 200, body: { state: null, revision: 2 } }],
+    PUT: [{ status: 409, body: { state: null, revision: 2 } }, { status: 409, body: { state: null, revision: 2 } }, { status: 200, body: { revision: 3 } }],
+  });
+  const props = { assessmentId: "a4", device: "d1", session, apply() {}, paused: false };
+  h.react.render(h.H.useScanSession, props);
+  await runTimers(h);
+  let out = h.react.render(h.H.useScanSession, props);
+  assert.deepEqual(h.calls, ["GET", "PUT", "PUT"]);
+  assert.equal(out.saveProblem, "", "both devices saving at once is not an alarm");
+  await runTimers(h);
+  out = h.react.render(h.H.useScanSession, props);
+  assert.deepEqual(h.calls, ["GET", "PUT", "PUT", "GET", "PUT"], "sent again on the next check");
+  assert.equal(out.saveProblem, "");
+});
+
+test("Start over clears the notice and the pending retry", async () => {
+  const h = harness({
+    GET: [{ status: 200, body: { state: null, revision: 0 } }],
+    PUT: [{ status: 500, body: {} }],
+    DELETE: [{ status: 200, body: {} }],
+  });
+  const props = { assessmentId: "a5", device: "d1", session, apply() {}, paused: false };
+  let out = h.react.render(h.H.useScanSession, props);
+  await runTimers(h);
+  out = h.react.render(h.H.useScanSession, props);
+  assert.notEqual(out.saveProblem, "");
+  await out.clear();
+  out = h.react.render(h.H.useScanSession, props);
+  assert.equal(out.saveProblem, "");
+});
+
 test("the class-scan panel shows the save problem as an alert", () => {
   const panel = readFileSync("components/teacher-class-scan.tsx", "utf8");
   assert.match(panel, /\{sync\.saveProblem && \([\s\S]{0,200}role="alert"[\s\S]{0,80}\{sync\.saveProblem\}/);

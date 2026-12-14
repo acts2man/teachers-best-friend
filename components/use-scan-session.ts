@@ -134,6 +134,10 @@ export function useScanSession({
   const failed = useCallback((f: SyncFailure) => {
     const p = syncProblem(f);
     retrySave.current = p.retry;
+    // Two 409s in a row is both devices saving at once: the merge was just
+    // applied and goes up on the next check. Not worth a red line unless that
+    // save fails too (independent review).
+    if (f.kind === "conflict") return;
     // Offline already has its own line on the panel.
     if (f.kind === "network" && typeof navigator !== "undefined" && navigator.onLine === false) return;
     setSaveProblem(p.message);
@@ -361,6 +365,9 @@ export function useScanSession({
   /** The class was saved or the teacher started over: clear it everywhere. */
   const clear = useCallback(async () => {
     agreed.current = null;
+    // A problem with the scan just cleared is not this new one's.
+    retrySave.current = false;
+    setSaveProblem("");
     revision.current = 0;
     markSynced(assessmentId, false);
     if (!available) return;

@@ -479,7 +479,7 @@ export function ScanCamera({
           const url = URL.createObjectURL(small ?? blob);
           setShots((s) => [...s, { id, url, blob, group: captureGroup, seq }]);
         });
-        void saveShot({ id, assessmentId, group: captureGroup, seq, blob }).catch(backupFailed);
+        void saveShot({ id, assessmentId, group: captureGroup, seq, blob }).then(keptOrWarn);
       },
       "image/jpeg",
       0.92,
@@ -497,14 +497,18 @@ export function ScanCamera({
   /** The spare copy on this phone could not be written. The page itself is
    * still in memory and still uploads; what is lost is the copy a reload or a
    * closed tab would bring back. Said once per camera session. */
-  function backupFailed(e?: unknown) {
+  function keptOrWarn(kept: boolean) {
+    if (!kept) backupFailed();
+  }
+
+  function backupFailed() {
     if (backupWarned.current) return;
     backupWarned.current = true;
     setNoBackup(true);
     if (noBackupTimer.current) clearTimeout(noBackupTimer.current);
     noBackupTimer.current = setTimeout(() => setNoBackup(false), 8000);
     logAppEvent("client_error", {
-      message: "camera: spare copy not saved on the device: " + ((e as Error)?.name || "unknown"),
+      message: "camera: spare copy not saved on the device",
     });
   }
 
@@ -799,7 +803,7 @@ export function ScanCamera({
 
   /** A page's saved copy, with or without the "sent" mark. */
   const stored = (shot: Shot, sent: boolean) =>
-    saveShot({ id: shot.id, assessmentId, group: shot.group, seq: shot.seq, blob: shot.blob, sent }).catch(backupFailed);
+    saveShot({ id: shot.id, assessmentId, group: shot.group, seq: shot.seq, blob: shot.blob, sent }).then(keptOrWarn);
 
   /** Hands pages to the panel and keeps each in exactly one place: its saved
    * copy goes the moment it lands, and settleHandoff says what happens to the
