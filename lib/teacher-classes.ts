@@ -271,28 +271,65 @@ export function namesFromText(text: string) {
  * without this they were permanent. Pure; the caller persists the result.
  */
 export function removeStudent(w: Workspace, studentId: string): Workspace {
-  return {
+  return removeStudentAndPages(w, studentId).workspace;
+}
+
+/**
+ * removeStudent, plus the upload ids the caller must then delete from storage.
+ *
+ * The delete dialog tells the teacher the student's "scanned pages go with
+ * them". They did not: the pages were unlinked from `studentUploadIds` only,
+ * while a class scan, the one-student scan and the writing upload also list
+ * each student's pages in the test's `uploadIds` -- so the test kept naming
+ * them, `uploadsNoLongerUsed` never returned them, and nothing deleted them
+ * (the same under-delete #228/#229 fixed for removing a class). Now they are
+ * unlinked there too, and returned for deletion when nothing else uses them.
+ *
+ * The same bytes are one upload, so the student's page can also be another
+ * student's page, the blank test, a key page or a remaining answer's crop:
+ * those stay linked and are never deleted. A test made before 13 Oct 2026 has
+ * no assignmentUploadIds, so its blank pages sit only in `uploadIds`, mixed
+ * with the students' pages: nothing is unlinked there (as removeFromClass),
+ * and those pages wait for the retention purge.
+ */
+export function removeStudentAndPages(w: Workspace, studentId: string) {
+  const pages = new Set<string>();
+  const assessments = w.assessments.map((a): Assessment => {
+    const mine = a.studentUploadIds?.[studentId];
+    const inPile = a.studentOrder?.includes(studentId);
+    if (!mine && !inPile && !a.responses.some((r) => r.studentId === studentId)) return a;
+    for (const u of mine || []) pages.add(u);
+    const studentUploadIds = Object.fromEntries(
+      Object.entries(a.studentUploadIds || {}).filter(([id]) => id !== studentId),
+    );
+    const responses = a.responses.filter((r) => r.studentId !== studentId);
+    const kept = new Set<string>([
+      ...Object.values(studentUploadIds).flatMap((list) => list || []),
+      ...(a.assignmentUploadIds || []),
+      ...(a.answerKeyUploadIds || []),
+      ...responses.flatMap((r) => (r.answerRegion?.uploadId ? [r.answerRegion.uploadId] : [])),
+    ]);
+    const legacy = a.assignmentUploadIds === undefined;
+    const unlinked = new Set(legacy ? [] : (mine || []).filter((u) => !kept.has(u)));
+    return {
+      ...a,
+      responses,
+      uploadIds: (a.uploadIds || []).filter((u) => !unlinked.has(u)),
+      studentUploadIds,
+      ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => id !== studentId) } : {}),
+    };
+  });
+  const workspace: Workspace = {
     ...w,
     students: w.students.filter((s) => s.id !== studentId),
-    assessments: w.assessments.map((a) => {
-      if (!a.studentUploadIds?.[studentId] && !a.responses.some((r) => r.studentId === studentId))
-        return a;
-      return {
-        ...a,
-        responses: a.responses.filter((r) => r.studentId !== studentId),
-        studentUploadIds: Object.fromEntries(
-          Object.entries(a.studentUploadIds || {}).filter(
-            ([id]) => id !== studentId,
-          ),
-        ),
-      };
-    }),
+    assessments,
     groups: (w.groups || []).map((g) =>
       g.studentIds?.includes(studentId)
         ? { ...g, studentIds: g.studentIds.filter((id) => id !== studentId) }
         : g,
     ),
   };
+  return { workspace, uploadIds: uploadsNoLongerUsed(workspace, pages) };
 }
 
 /**

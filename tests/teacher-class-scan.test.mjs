@@ -335,7 +335,7 @@ test("no confirm path deletes uploads: deleteUploads is called only where the te
   assert.deepEqual(callers,{
     "components/teacher-assessments.tsx":3, // remove a test from a class; delete a test; passage photo once its text is read
     "components/teacher-classes.tsx":2,     // remove a class; roster photo once its names are read
-    "components/teacher-insights.tsx":1,    // clear a class's students
+    "components/teacher-insights.tsx":2,    // clear a class's students; delete one student (tests/remove-student-photos.test.mjs)
     "components/teacher-scan.tsx":2,        // passage photo once its text is read; the setup screen's remove-file X
   });
 });
