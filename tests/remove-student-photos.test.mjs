@@ -95,3 +95,18 @@ test("deleting a student who does not exist changes nothing and deletes nothing"
   assert.deepEqual(out.workspace.assessments, before.assessments);
   assert.deepEqual(out.uploadIds, []);
 });
+
+// Review of #235: the database hands a test with no assignment pages back as
+// assignmentUploadIds: [] (get_workspace_json coalesces it), never undefined,
+// so the old-test guard must treat empty as absent -- or a student page with
+// the blank test's bytes (one upload) deletes the blank test.
+test("an old test as the database returns it (assignmentUploadIds: []) never deletes its blank test", () => {
+  const w = ws();
+  const a = w.assessments[0];
+  a.assignmentUploadIds = [];
+  a.studentUploadIds.s1 = ["blank", "p1a"];
+  const out = C.removeStudentAndPages(w, "s1");
+  assert.deepEqual(out.uploadIds, []);
+  assert.ok(out.workspace.assessments[0].uploadIds.includes("blank"));
+  assert.ok(out.workspace.assessments[0].uploadIds.includes("p1a"), "waits for the retention purge");
+});

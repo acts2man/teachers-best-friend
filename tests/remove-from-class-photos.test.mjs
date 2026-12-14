@@ -121,3 +121,18 @@ test("a test with no student pages listed in uploadIds still deletes the removed
   assert.deepEqual([...out.uploadIds].sort(), ["pa1", "pa1b", "pa2"]);
   assert.deepEqual(out.workspace.assessments[0].uploadIds, ["blank"]);
 });
+
+// Review of #235: the database hands a test with no assignment pages back as
+// assignmentUploadIds: [] (get_workspace_json coalesces it), never undefined.
+// The guard above checked `=== undefined` only, so on real data it never
+// fired, and a removed student's page with the blank test's bytes deleted
+// the blank test.
+test("an old test as the database returns it (assignmentUploadIds: []) never deletes its blank test", () => {
+  const w = ws();
+  const t = w.assessments[0];
+  t.assignmentUploadIds = [];
+  t.studentUploadIds.a1 = ["pa1", "blank"];
+  const out = C.removeFromClass(w, "t1", "A");
+  assert.deepEqual(out.uploadIds, [], "nothing deleted, never the blank test");
+  assert.ok(out.workspace.assessments[0].uploadIds.includes("blank"));
+});

@@ -288,9 +288,10 @@ export function removeStudent(w: Workspace, studentId: string): Workspace {
  * The same bytes are one upload, so the student's page can also be another
  * student's page, the blank test, a key page or a remaining answer's crop:
  * those stay linked and are never deleted. A test made before 13 Oct 2026 has
- * no assignmentUploadIds, so its blank pages sit only in `uploadIds`, mixed
- * with the students' pages: nothing is unlinked there (as removeFromClass),
- * and those pages wait for the retention purge.
+ * no assignment pages -- and the database hands that back as `[]`, not
+ * undefined (get_workspace_json coalesces it) -- so its blank pages sit only
+ * in `uploadIds`, mixed with the students' pages: nothing is unlinked there
+ * (as removeClass), and those pages wait for the retention purge.
  */
 export function removeStudentAndPages(w: Workspace, studentId: string) {
   const pages = new Set<string>();
@@ -309,7 +310,7 @@ export function removeStudentAndPages(w: Workspace, studentId: string) {
       ...(a.answerKeyUploadIds || []),
       ...responses.flatMap((r) => (r.answerRegion?.uploadId ? [r.answerRegion.uploadId] : [])),
     ]);
-    const legacy = a.assignmentUploadIds === undefined;
+    const legacy = !a.assignmentUploadIds?.length;
     const unlinked = new Set(legacy ? [] : (mine || []).filter((u) => !kept.has(u)));
     return {
       ...a,
@@ -447,8 +448,10 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
   // sit only in uploadIds, mixed with the students' pages, and a leaving
   // student's page with the blank's bytes cannot be told from the blank. Unlink
   // nothing there (the old behaviour: those pages wait for the retention
-  // purge) rather than risk deleting the blank test.
-  const legacy = a.assignmentUploadIds === undefined;
+  // purge) rather than risk deleting the blank test. The database returns
+  // that field as [] rather than undefined (get_workspace_json coalesces it),
+  // so empty counts as absent, as in removeClass (review of #235).
+  const legacy = !a.assignmentUploadIds?.length;
   const unlinked = new Set(legacy ? [] : [...pages].filter((u) => !kept.has(u)));
   const next: Assessment = {
     ...a,
