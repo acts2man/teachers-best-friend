@@ -212,27 +212,25 @@ export async function runHealthChecks(db: HealthClient, now: Date = new Date()):
           .eq("status", "analyzing")
           .lt("created_at", hoursAgo(now, STUCK_AFTER_HOURS))
           .gte("created_at", hoursAgo(now, STUCK_LOOKBACK_DAYS * 24));
-      const ignored = `(${STUCK_IGNORED_STAGES.join(",")})`;
-      // Grading stages, NULL stage included (`not in` alone would drop it).
-      const n = await count(
+      // Grading stages, NULL stage included: `neq` alone drops NULL rows, so
+      // they are counted separately (the same split as the payload check).
+      // Plain neq/is rather than `not.in` inside `or`, so nothing here relies
+      // on filter syntax the tests' stub cannot vouch for.
+      const stuckHead = () =>
         db
           .from("scans")
-          .select("id", { count: "exact", head: true })
+          .select("id", head)
           .eq("status", "analyzing")
           .lt("created_at", hoursAgo(now, STUCK_AFTER_HOURS))
-          .gte("created_at", hoursAgo(now, STUCK_LOOKBACK_DAYS * 24))
-          .or(`stage.is.null,stage.not.in.${ignored}`),
-      );
-      const all = await count(
-        db
-          .from("scans")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "analyzing")
-          .lt("created_at", hoursAgo(now, STUCK_AFTER_HOURS))
-          .gte("created_at", hoursAgo(now, STUCK_LOOKBACK_DAYS * 24)),
-      );
+          .gte("created_at", hoursAgo(now, STUCK_LOOKBACK_DAYS * 24));
+      let n = await count(stuckHead().is("stage", null));
+      // The ignored list is one stage today; each extra one is another neq.
+      let q = stuckHead();
+      for (const st of STUCK_IGNORED_STAGES) q = q.neq("stage", st);
+      n += await count(q);
+      const all = await count(stuckHead());
       const by = all ? await breakdown(stuck(), "stage") : "";
-      const lessons = all - n;
+      const lessons = Math.max(0, all - n);
       return {
         count: n,
         ok: n === 0,
