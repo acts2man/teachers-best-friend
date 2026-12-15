@@ -3,7 +3,7 @@
 // TCP port), and stops and removes it at the end. Needs the Postgres server
 // binaries: PG_BIN, or /usr/lib/postgresql/<newest>/bin (installed on the CI
 // runner image). As root (some containers), the server runs as `postgres`.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,6 +54,23 @@ export function startScratchPg() {
       chmodSync(f, 0o644);
       const v = Object.entries(vars).flatMap(([k, val]) => ["-v", `${k}=${val}`]);
       return psql(["-At", ...v, "-f", f]);
+    },
+    /** Runs SQL in its own connection without blocking, so two sessions can
+     * overlap (lock tests). Resolves to { ok, out, err }. */
+    sqlAsync(text) {
+      const f = join(dir, "q" + Math.random().toString(36).slice(2) + ".sql");
+      writeFileSync(f, text);
+      chmodSync(f, 0o644);
+      const args = ["-h", dir, "-U", "postgres", "-d", "postgres", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-At", "-f", f];
+      const child = root
+        ? spawn("runuser", ["-u", "postgres", "--", join(bin, "psql"), ...args])
+        : spawn(join(bin, "psql"), args);
+      let out = "", err = "";
+      child.stdout.on("data", (d) => (out += d));
+      child.stderr.on("data", (d) => (err += d));
+      return new Promise((resolve) =>
+        child.on("close", (code) => resolve({ ok: code === 0, out: out.trim(), err: err.trim() })),
+      );
     },
     stop() {
       try {
