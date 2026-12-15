@@ -2882,6 +2882,13 @@ export function ClassScanPanel({
           </p>
         </div>
       )}
+      {sync.saveProblem && (
+        // A save to the account that did not land (lib/scan-sync-notice.ts):
+        // the other device cannot see this scan until it does.
+        <div className="error-banner" role="alert">
+          <span>{sync.saveProblem}</span>
+        </div>
+      )}
       {sync.notice && !gradingElsewhere && (
         <p className="cell-meta" role="status">
           {sync.notice}

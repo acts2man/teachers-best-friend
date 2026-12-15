@@ -8,6 +8,7 @@ import {
   sessionFingerprint,
   type ScanSession,
 } from "@/lib/scan-session";
+import { syncProblem, type SyncFailure } from "@/lib/scan-sync-notice";
 /** How long after the last change a save waits, so a burst of edits is one save. */
 const SAVE_DELAY_MS = 800;
 
@@ -125,6 +126,24 @@ export function useScanSession({
     pausedRef.current = paused;
   });
   const saving = useRef(false);
+  // A save that did not land, said out loud (lib/scan-sync-notice.ts), and
+  // whether the next check should send the same scan again. Cleared by the
+  // next save that lands.
+  const [saveProblem, setSaveProblem] = useState("");
+  const retrySave = useRef(false);
+  // Conflict rounds (two 409s each) since a save last landed.
+  const conflicts = useRef(0);
+  const failed = useCallback((f: SyncFailure) => {
+    const p = syncProblem(f);
+    retrySave.current = p.retry;
+    // Two 409s in a row is both devices saving at once: the merge was just
+    // applied and goes up on the next check. Not worth a red line unless the
+    // retry loses the race too (independent review).
+    if (f.kind === "conflict" && ++conflicts.current < 2) return;
+    // Offline already has its own line on the panel.
+    if (f.kind === "network" && typeof navigator !== "undefined" && navigator.onLine === false) return;
+    setSaveProblem(p.message);
+  }, []);
   // Shown as a one-line note when the other device's work appears here.
   const [notice, setNotice] = useState("");
 
@@ -153,21 +172,36 @@ export function useScanSession({
             applyRef.current(state);
             continue;
           }
-          if (!r.ok) return;
+          if (!r.ok) {
+            let message: string | undefined;
+            try {
+              message = ((await r.json()) as { error?: string }).error;
+            } catch {
+              // A proxy's error page: the status says enough.
+            }
+            return failed({ kind: "refused", status: r.status, message });
+          }
           const d = (await r.json()) as { revision: number };
           revision.current = d.revision;
           agreed.current = sessionFingerprint(state);
           markSynced(assessmentId, true);
+          retrySave.current = false;
+          conflicts.current = 0;
+          setSaveProblem("");
           return;
         }
+        // Two conflicts in a row: the other device keeps saving. Merged here;
+        // the next check sends it again.
+        failed({ kind: "conflict" });
       } catch {
-        // Offline or a blip: the local draft still has it, and the next change
-        // or check tries again.
+        // Offline or a blip: the local draft still has it, and the next check
+        // sends it again (retrySave), not only the next change.
+        failed({ kind: "network" });
       } finally {
         saving.current = false;
       }
     },
-    [assessmentId, device, failedKey],
+    [assessmentId, device, failedKey, failed],
   );
 
   const pull = useCallback(async () => {
@@ -222,7 +256,13 @@ export function useScanSession({
       loaded.current = true;
       if (first) setLoadedState(true);
       const mine = latest.current;
-      if (remote.revision === revision.current && !first) return;
+      if (remote.revision === revision.current && !first) {
+        // Nothing new on the account. A save of ours that did not land is
+        // sent again here: without this it waited for the next change, which
+        // after "Finished" may never come.
+        if (retrySave.current && mine) await put(mine);
+        return;
+      }
       const theirs = parseSession(remote.state);
       if (!theirs) {
         revision.current = remote.revision;
@@ -328,6 +368,10 @@ export function useScanSession({
   /** The class was saved or the teacher started over: clear it everywhere. */
   const clear = useCallback(async () => {
     agreed.current = null;
+    // A problem with the scan just cleared is not this new one's.
+    retrySave.current = false;
+    conflicts.current = 0;
+    setSaveProblem("");
     revision.current = 0;
     markSynced(assessmentId, false);
     if (!available) return;
@@ -338,5 +382,13 @@ export function useScanSession({
     }
   }, [url, available, assessmentId]);
 
-  return { clear, releaseGrading: releaseGradingNote, notice, synced: available, loaded: loadedState, error: errorState };
+  return {
+    clear,
+    releaseGrading: releaseGradingNote,
+    notice,
+    saveProblem,
+    synced: available,
+    loaded: loadedState,
+    error: errorState,
+  };
 }

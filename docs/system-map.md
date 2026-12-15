@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261110120000` is applied on production. Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261110120000` is applied on production. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -14,7 +14,7 @@ Migrations listed here are the repo's copies; production is applied **by hand**
 Every "applied on production" note below was re-checked read-only on 2026-12-14 against the
 live schema (columns, indexes and the bodies of `sync_workspace` / `get_workspace_json`); the
 same day `main` at `0d7195d` was confirmed serving by the Deployed version workflow
-(run 49391309841, 15/15 smoke checks).
+(run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) the scan-session save notice (§1.11) and the camera's lost-photo notices (§1.1) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged.
 
 Contents:
 
@@ -36,7 +36,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 |---|---|
 | Four ways in: in-app camera, Import from Photos, file pickers, desktop whole-stack upload | `components/teacher-class-scan.tsx:1272` (camera), `:1288` (photos), `:497` (`addPages`), `:971` (`startStackScan`) |
 | Camera shot → JPEG → **IndexedDB** `tbf-scan-camera/shots`, keyed by assessment, pile and sequence number | `components/scan-camera.tsx:373-396`, `lib/scan-store.ts:22-23`, `:62` |
-| "Next student" starts a new pile. **The piles are the teacher's own student boundaries.** Since 26 Oct 2026 it also **hands that student's pages to the panel, which uploads them in the background** while the teacher scans on (`onStudent` → `queueCameraStudent`, one student after another, each into its own pile; a page that still fails waits with Retry). The handed-over shots are marked `sent` (no longer deletable in the camera), and the mark is saved in IndexedDB so a reopened camera never offers them again (`restorableShots`). Each page leaves IndexedDB once it has landed in its pile. A page that fails after its retries keeps its saved copy, flagged `failed` with its pile and place (`markShotFailed`, 27 Oct review of #188): the scan screen's Retry holds it, and after a reload the scan screen reads the flagged copies back (`failedShots`) and lists them with Retry in their student's place, so Grade still refuses to start. The camera never offers a page the scan screen holds (`heldByPanel` → `restorableShots`), so the two never both add it. A page still uploading when the tab reloads (sent, not failed) is picked up too (`pagesToPickUp`, review of #188): the scan screen saves where each page is going as its upload starts (`placeAt`), retries it at once with `recoverFirst`, and drops it rather than place a file a pile already holds; a page whose student had not started uploading gets a new pile, shared by that student's pages. Each tab's failed-page count is saved with the synced scan session (`failed`, keyed by device and tab, so two tabs never overwrite each other's), so a failed page on the phone also blocks grading on the computer -- until the phone settles it, the teacher leaves it out from the computer after a confirm (`dismissed`: it blocks again only if that device reports more), or Start over. A save that changes only the counts keeps the scan's expiry (`onlyFailedChanged`), so a count alone never keeps a scan alive. Retry landing, "Leave it out", or starting a fresh batch deletes the copy. A page the panel refused (setup checks, page limit) is un-marked and comes back from Finished. If the queue itself fails, only the pages that had not landed go back (`settleHandoff`). Until Next student a photo can be deleted. | `nextStudent` in `components/scan-camera.tsx`; `queueCameraStudent`/`landCameraStudent` in `components/teacher-class-scan.tsx`; `lib/camera.ts:222-230` |
+| "Next student" starts a new pile. **The piles are the teacher's own student boundaries.** Since 26 Oct 2026 it also **hands that student's pages to the panel, which uploads them in the background** while the teacher scans on (`onStudent` → `queueCameraStudent`, one student after another, each into its own pile; a page that still fails waits with Retry). The handed-over shots are marked `sent` (no longer deletable in the camera), and the mark is saved in IndexedDB so a reopened camera never offers them again (`restorableShots`). Each page leaves IndexedDB once it has landed in its pile. A page that fails after its retries keeps its saved copy, flagged `failed` with its pile and place (`markShotFailed`, 27 Oct review of #188): the scan screen's Retry holds it, and after a reload the scan screen reads the flagged copies back (`failedShots`) and lists them with Retry in their student's place, so Grade still refuses to start. The camera never offers a page the scan screen holds (`heldByPanel` → `restorableShots`), so the two never both add it. A page still uploading when the tab reloads (sent, not failed) is picked up too (`pagesToPickUp`, review of #188): the scan screen saves where each page is going as its upload starts (`placeAt`), retries it at once with `recoverFirst`, and drops it rather than place a file a pile already holds; a page whose student had not started uploading gets a new pile, shared by that student's pages. Each tab's failed-page count is saved with the synced scan session (`failed`, keyed by device and tab, so two tabs never overwrite each other's), so a failed page on the phone also blocks grading on the computer -- until the phone settles it, the teacher leaves it out from the computer after a confirm (`dismissed`: it blocks again only if that device reports more), or Start over. A save that changes only the counts keeps the scan's expiry (`onlyFailedChanged`), so a count alone never keeps a scan alive. Retry landing, "Leave it out", or starting a fresh batch deletes the copy. A page the panel refused (setup checks, page limit) is un-marked and comes back from Finished. If the queue itself fails, only the pages that had not landed go back (`settleHandoff`). Until Next student a photo can be deleted. Since 14 Dec 2026 two silent losses are said out loud: a capture the browser could not encode (`canvas.toBlob` null, after the flash had fired) shows "That photo didn't save. Please take it again.", and a spare copy IndexedDB did not keep (`saveShot` now resolves `false`: storage full, a private window, no IndexedDB; it still never throws) shows once per camera session that the phone couldn't keep a spare copy and the page should stay open until the photos upload; both are logged to `app_events` as `client_error` (`flashShotLost`, `backupFailed`; `tests/camera-silent-loss.test.mjs`: `saveShot` driven against a fake IndexedDB, the camera wiring by source). | `nextStudent` in `components/scan-camera.tsx`; `queueCameraStudent`/`landCameraStudent` in `components/teacher-class-scan.tsx`; `lib/camera.ts:222-230` |
 | Done ("Finished"): the shots **not yet handed over** are partitioned by pile and queued for upload **per page, as at Next student** (`onFinish`): nothing is wiped up front, and a page the panel refuses stays in IndexedDB, with the teacher told how many were kept. The panel stays busy (Grade waits) until the queue is empty, and the account-copy sync does not apply the other device's copy while the camera is open or a student is uploading. | `done` in `components/scan-camera.tsx`; `busyScanning` and `paused` in `components/teacher-class-scan.tsx` |
 | Photo import: EXIF order; default split is **2 pages per student** until the teacher fixes it | `lib/photo-import.ts:14`, `:169-188`; `components/photo-import.tsx:55`, `:90-91` |
 | Page prep: upright, long edge ≤ 2000px, plus a separate **name-area copy (top 45%)** | `lib/image-prep.ts:128-140`, `:155-181`, `NAME_AREA` `:35` |
@@ -63,7 +63,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     or no answer. A retry's "already exists" is success: the path is this upload's own.
   - **One live row per teacher per content hash** (`20261026120000`; its trigger was found
     on production 2026-12-14, read-only check): a unique index over rows not purged and not superseded, and a
-    BEFORE INSERT trigger that reuses the existing row (renewing its retention: 14 days since `20261214120000`, applied 2026-12-14) instead of
+    BEFORE INSERT trigger that reuses the existing row (renewing its retention: 14 days since `20261214120000`, applied 2026-12-14) (the trigger function is not callable through `/rest/v1/rpc` once `20261214230000` is applied; **in the repo, not yet applied to production**) instead of
     adding a second; `saveDocument` answers with the id kept. The 2 duplicate pairs already in
     production are marked `superseded_by`, not deleted. Deleting a test, clearing or removing
     a class keeps any upload another test still uses (`uploadsNoLongerUsed`). So do the passage read (test page and setup, the setup counting its unsaved pages), and the roster read, and the setup screen's remove-file X: since one row serves every identical file, no delete of raw ids is left. The server enforces it too: `DELETE /api/uploads/<id>` answers 409 while the saved workspace (an assessment's pages, answer key, students' work or an answer's crop; a resource) or an unexpired class scan in progress still names the file (`uploadStillReferenced`). Since the #187 review, `deleteUploads` sends one `POST /api/uploads/delete` per call, which checks the whole list with one workspace read and one read of the unexpired scans (`uploadsStillReferenced`) and says why each kept file was kept. A file kept only by scans whose tests the database holds as archived makes the app clear those scans and ask once more -- never a scan whose test is merely missing from the saved workspace (an unsaved new test, another device's): since `sync_workspace` deletes a removed test's row rather than archiving it, today that never happens. Deleting a test clears that test's own scan first (`clearClassScanSession`). "Remove from this class" on a shared test (`removeFromClass` in `lib/teacher-classes.ts`) deletes that class's students' pages and unlinks them from both `studentUploadIds` and `uploadIds` (a class scan, the one-student scan and the writing upload list a student's pages in both); before 14 Dec 2026 it unlinked only `studentUploadIds`, so `uploadsNoLongerUsed` kept every page and nothing was deleted (live since 14 Dec, `f47a7b1`; `tests/remove-from-class-photos.test.mjs`). A page that is also a staying student's page, the blank test, a key page or a remaining answer's crop (identical bytes are one upload) stays linked and is never deleted. A test made before assignment pages were recorded has no `assignmentUploadIds` (the database returns it as `[]`: `get_workspace_json` coalesces it, checked on production 14 Dec), so its blank pages cannot be told from its students' pages in `uploadIds`: there nothing is unlinked or deleted (the old behaviour; the retention purge takes those pages). Which tests count as old is now one rule for all three removals, `blankMayHideInUploadIds`: no assignment pages AND made before 15 Oct 2026 (`ASSIGNMENT_PAGES_RECORDED_SINCE`; every blank read in the code since it was imported to this repo, #154 on 14 Oct, is recorded in `assignmentUploadIds`; a day of margin), or no `createdAt`. Before the reviews of #235, `removeFromClass` tested `=== undefined` (never true on real data) and `removeClass` tested `!length` (true for every writing test, so a shared writing test's removed essays were never deleted). Checked read-only on production 14 Dec: of 18 tests, every one made since 15 Oct has assignment pages or is a writing test, and no test's `uploadIds` holds a page outside its assignment, key and student lists. The test's scan in progress is not cleared, since the other classes still use it. Removing a class (`removeClass` in `lib/teacher-classes.ts`, issue #146, 14 Dec 2026) deletes every page of a test used only by that class (blank test, assignment pages, answer key, students' work) and clears that test's scan too; on a test it shares with another class it deletes and unlinks only the removed class's students' pages (from `studentUploadIds` and `uploadIds`), answers and pile place, and the test moves to the next class that still exists. A page another student still lists is kept, and on an old test (`blankMayHideInUploadIds`: no assignment pages and made before 15 Oct 2026, whose blank test may live in `uploadIds`) a removed student's pages stay in `uploadIds` and wait for the retention purge, since the same bytes would be the same id as the blank test (independent review of #228; narrowed from "any test with no assignment pages" in #235, which had kept every shared writing test's essays). Before, it collected only the `uploadIds` of tests whose primary class it was, so a shared test's removed students' pages, and any page of an unshared test listed only in its answer-key, assignment or student-work fields, were left for the retention purge (a shared test's other pages were already kept, by `uploadsNoLongerUsed`, since 26 Oct). Deleting one student (`removeStudentAndPages` in `lib/teacher-classes.ts`, the student page's Remove student) unlinks their pages from `studentUploadIds`, `uploadIds` and `studentOrder` on every test and then deletes the pages nothing else uses, with the same keep rules as "Remove from this class" (another student's identical page, the blank test, a key page, a remaining crop; nothing unlinked on an old test, `blankMayHideInUploadIds`). Before this it unlinked only `studentUploadIds` and called no delete, although the dialog says the pages go with them (`tests/remove-student-photos.test.mjs`). A file still kept by a scan is counted and the teacher is told (`keptInScanMessage`). A file the workspace still uses is the other item's page and is kept silently.
@@ -146,6 +146,17 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   447 s one after another. Replayed with its recorded durations
   (`tests/grading-concurrency.test.mjs`), the old order takes 454 s and the new one 141 s,
   with identical names and grades.
+- **Waiting on a background job** (`pollScan`, `lib/analyze-client.ts`, 14 Dec 2026). Every
+  background request (grading, names, lessons, reads) is collected by polling
+  `/api/analyze/{id}`. A poll that fails in passing -- no connection, the host's own gateway
+  page instead of our JSON, a 5xx other than 503 -- is not the job failing, so the wait carries
+  on, up to `POLL_FAILURES_TOLERATED` (8) polls in a row; a good poll resets the count. Only
+  then is the last failure thrown, still retryable. A 4xx (even as an HTML page: it keeps its
+  status), a 503 (the AI account out of credit or not set up), a job the server reports failed,
+  and the 13-minute deadline end the wait at once, as before. Before this, one bad poll out of the
+  hundred or so a class set makes stopped grading mid-run. A gateway page on the POST itself
+  is now an `AnalyzeError` carrying its status (it was a plain `Error`, which no caller
+  retries). Guarded by `tests/analyze-poll-resilience.test.mjs`.
 - **Banked progress.** Progress is saved after each batch as `{graded, nextBatch, scanId,
   layout, inFlight}` (`record()` in `gradePages`, `components/teacher-class-scan.tsx`), keyed by
   **whole-scan group index**. With batches three at a time, `scanId`/`inFlight` are the job
@@ -157,7 +168,14 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     order; the run then uses the **saved** grouping, never one re-derived from the piles,
     plans only the students not yet graded (`planRemainingBatches`, whole-scan numbering),
     and waits on an in-flight job only if it was sent for exactly those students
-    (`inFlightMatches`);
+    (`inFlightMatches`). A waited-on job that fails is sent again at once. Since 14 Dec 2026
+    (`storedScanReply`, `lib/scan-poll.ts`) that includes a job whose result the 48-hour
+    `purge_scan_payloads` cleared: the poll route answers a `complete` row with no result as
+    `failed` at once, where it used to answer `analyzing` until the browser's 13-minute
+    deadline, so a class set scanned on Friday and resumed on Monday sat on a spinner for 13
+    minutes before the batch was sent again. Now it is sent again straight away; the teacher
+    sees no message, since the resume swallows the failure by design. Any other caller that
+    polls such a row gets a plain sentence instead (`tests/scan-poll.test.mjs`);
   - `changed` (pages added, removed, reordered, merged in, or progress saved before layouts
     existed) stops and asks the teacher to grade again (`askToRegrade`). Nothing is
     guessed; already-paid pages cost nothing the second time.
@@ -319,7 +337,17 @@ computer can share one scan. They are separate from the workspace.
   - debounced 800 ms (`:12`) and polled (`:196-218`);
   - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
     keeps the progress with more students graded (`mergeSessions`);
-  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`).
+  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`);
+  - a save that does not land is said out loud (14 Dec 2026, `lib/scan-sync-notice.ts`):
+    a refusal (413 too large, 401 signed out, 5xx) or a dropped connection puts a red line
+    on the panel (`sync.saveProblem`) saying the other device cannot
+    see the latest pages and that they are still on this device. Before, every one of these
+    returned in silence, and the save was not tried again until something else changed, so
+    after "Finished" the computer could keep showing an older scan. Now a passing fault
+    (5xx, 408, 429, 401, network, or a second 409 in a row: retried quietly the first time,
+    with the red line if the retry loses the race too) is sent again on the next poll even with nothing new; a 413 or other 4xx waits for the next change (the same scan gets the same answer).
+    The line clears when a save lands, or on Start over (`clear`)
+    (`tests/scan-sync-notice.test.mjs`, which drives the real hook).
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress
   (`components/teacher-class-scan.tsx:83`, `:410-421`). Its 7-day lifetime is checked only
   when it is read.
@@ -334,7 +362,7 @@ computer can share one scan. They are separate from the workspace.
 
 | What | Kept | Mechanism |
 |---|---|---|
-| Uploaded files (`teacher-documents`) and `teacher_uploads` rows | **14 days from upload** (`20261214120000_photo_retention_14_days.sql`, applied 2026-12-14: both `expires_at` defaults read `now() + 14 days` and the re-upload trigger renews 14, checked read-only the same day); rows stay, marked `purged_at`. Confirming grading deletes nothing (`approveClear` no longer releases pages; no confirm path calls `deleteUploads`, pinned by `tests/teacher-class-scan.test.mjs`). Earlier deletes happen only where the teacher removes something: a test, a class, a class's students, one student, the account, a read passage or roster photo. | `20260915005258_teacher_uploads_30_day_retention.sql:10-21`, shortened by `20261214120000_photo_retention_14_days.sql` (default + backfill, only ever shortens); edge function `supabase/functions/purge-expired-uploads/index.ts`, **200 rows per table per run** (`:18`; busiest upload day so far 169). Its cron schedule lives only in `cron.job` (`supabase/migrations/README.md:59-79`). The job recorded in `20260909175336_tbf_11_scheduled_purges.sql:2-7` calls a function since **dropped** (`20260915005628…:6-7`). Checked on production 2026-12-14 (read-only): `purge-expired-uploads` is scheduled `0 9 * * *` and active. Proof: `tests/photo-retention.test.mjs`; after applying, `supabase/checks/photo-retention-14d.sql`. |
+| Uploaded files (`teacher-documents`) and `teacher_uploads` rows | **14 days from upload** (`20261214120000_photo_retention_14_days.sql`, applied 2026-12-14: both `expires_at` defaults read `now() + 14 days` and the re-upload trigger renews 14, checked read-only the same day); rows stay, marked `purged_at`. Confirming grading deletes nothing (`approveClear` no longer releases pages; no confirm path calls `deleteUploads`, pinned by `tests/teacher-class-scan.test.mjs`). Earlier deletes happen only where the teacher removes something: a test, a class, a class's students, one student, the account, a read passage or roster photo. | `20260915005258_teacher_uploads_30_day_retention.sql:10-21`, shortened by `20261214120000_photo_retention_14_days.sql` (default + backfill, only ever shortens); edge function `supabase/functions/purge-expired-uploads/index.ts`: deployed copy **200 rows per table per run** (busiest upload day so far 169); the repo's copy drains every due row (G9), live once deployed. Its cron schedule lives only in `cron.job` (`supabase/migrations/README.md:59-79`). The job recorded in `20260909175336_tbf_11_scheduled_purges.sql:2-7` calls a function since **dropped** (`20260915005628…:6-7`). Checked on production 2026-12-14 (read-only): `purge-expired-uploads` is scheduled `0 9 * * *` and active. Proof: `tests/photo-retention.test.mjs`; after applying, `supabase/checks/photo-retention-14d.sql`. |
 | `scans.params/result/error` (AI payloads) | 48 hours | `purge_scan_payloads`, `20260921233844_clear_scan_payloads_after_48_hours.sql:99-137` (09:45 UTC) |
 | AI provider's copy of a background response | Deleted automatically by the provider within ~10 min (`store: false`, `lib/analyze-server.ts`); we also delete it on collect/failure and stamp `scans.provider_deleted_at` (`app/api/analyze/[scanId]`). A poll that finds it gone (404/410) re-reads the scan and fails it (releasing its pages) only while it is still `analyzing` -- a parallel poll may have delivered it -- and skips the DELETE for the id it knows is gone. | `lib/provider-retention.ts`; migration `20261110120000_provider_deleted_at.sql`; one-time admin backfill `app/api/admin/provider-backfill` clears the pre-store:false backlog, skipping only a job that could still be in flight (`analyzing` **and** < 1h old) -- an `analyzing` orphan older than an hour (production has four, created Oct-Nov 2026) IS cleaned up -- ordering by `provider_delete_attempts` then age, and giving up on a row after 5 failed deletes (`gaveUp`). Completeness is two counts, not one: `remaining` (`provider_response_id is not null and provider_deleted_at is null and provider_delete_attempts < 5`, expect 0) and `given_up` (same but `>= 5`, expect 0; if >0, list the ids for a human). The regression runner fails a case whose poll 404/410s rather than polling forever. The provider's own abuse-monitoring logs follow its up-to-30-day API policy and are not ours to shorten. **No cron.** |
 | Lesson scans the browser never collected | Failed after > 1h, and the credit each owes released | A background lesson request returns its scan id in the POST response; if the browser loses that response (`status 0` -- a dropped connection, a slept phone) it never polls, so the row sits `status='analyzing'` forever and a credit stays spent (Ricky, 16 Nov 2026: flow scan `7108d98b…`). Client side, `generateAI` (`components/teacher-planning.tsx`) retries the **full** lesson by its captured scan id on a retryable failure (`resumeScan`, never on `job-failed`). Server side, admin `POST /api/admin/lesson-orphan-sweep` (`lib/lesson-orphan.ts`) looks at every stale (`stage='lesson'`, `analyzing`, no result, > 1h old) lesson scan. A charged `full` orphan (told apart by `billable`, not params) is failed and its own `gen:<id>` charge released, at any age. A lost `flow` version is failed, and the run's `full` credit released by `gen:<full scan id>` when that full is `complete` and billable, **only when the link is certain**: the flow's `params.lessonRun` is still there and the run's full is found. `purge_scan_payloads` wipes `params` nightly after 48 h, so a flow orphan older than that cannot be linked: it is **never failed or refunded by the sweep**, stays `analyzing`, and is reported in `needsReview: [{id, teacherId, createdAt}]` (dry run and apply) for a person to resolve by hand (e.g. Ricky's `7108d98b…`, whose run's full credit `gen:8b461293…` needs a manual release). Held rows stay first by age, so 200+ of them would block the batch -- a known follow-up. The credit is released **before** the scan is marked failed, so a crash between the two retries cleanly rather than stranding the credit. **Dry run by default** (projects `wouldFail`/`wouldRefund`, changes nothing); `?apply=1` writes (`failed`/`refunded`). Guarded on `released_at`, counted only on a real row change, repeatable, **no cron**, no migration. Does not touch the provider copy (`provider` retention owns that). |
@@ -358,6 +386,37 @@ computer can share one scan. They are separate from the workspace.
 | Split helper data (`shownRun`) | **React state only**: lost on reload, so the split button disappears (`components/teacher-class-scan.tsx:399`, `:1161`) | — |
 | AI request/response payloads | — | `scans.params/result` (48 hours) |
 | "Grade on their own" | — | `student_responses.graded_alone` (since `20261013120000`) |
+
+### 1.14 Production monitoring (built 2026-12-14, not yet live)
+
+Nothing alerted anyone when production broke before this. `.github/workflows/production-monitor.yml`
+runs `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network and checks:
+
+- **Site up and current:** `GET /api/version` answers with a commit, and that commit is `main`
+  once `main` is 30 minutes old (`checkSite`).
+- **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
+  version" runs after a push).
+- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`, `Bearer
+  MONITOR_TOKEN`; 503 until that is set on Netlify, 401 on a wrong token) and
+  `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
+  not purged (both upload tables), scan payloads left > 74h (catalog excluded, NULL stage
+  counted), `app_events` > 32 days, 3+ `scans` failed in the last 24h, grading `scans` still
+  `analyzing` 1h-7d after they started (lesson ones are listed but never alert; the three
+  October name-pass orphans are older and ignored), and 10+ non-`forced_test` `app_events` in
+  the last 24h. These look at outcomes, not at `cron.job_run_details`, because the photo purge
+  is a pg_net call and cron records it as succeeded whatever the edge function does. A count
+  that comes back missing (supabase-js reports a HEAD on an unknown table as 204, no error) is
+  a failed check, not a 0. The route returns counts only; the monitor then publishes only the
+  failing check's name, because the issue and run log of a public repository are public.
+
+A failure must still fail on a second look ~75s later. Then one issue titled "Production alert:
+the live site needs attention" is opened and assigned to the repository owner; it is refreshed
+silently while the same checks fail, commented on when the set of failing checks changes, and
+closed after two clean runs in a row. The run stays green while the issue carries the alert and
+goes red only when the monitor itself breaks. Until the `MONITOR_TOKEN` secret exists on GitHub
+**and** Netlify, the database checks report "not set up", which is itself an alert. The smoke
+step reads the `SMOKE_BILLING_ENABLED` repository variable, as "Deployed version" now does. Setup
+and what each alert means: `docs/production-monitor.md`. Tests: `tests/production-monitor.test.mjs`.
 
 ---
 
@@ -781,6 +840,9 @@ unassigned is always allowed.
   - `scrubEventText` and `scrubDetail` (`lib/app-events.ts:126-195`), also re-applied on the
     server (`:364-381`);
   - `logAiFailure` stores counts and enums only (`lib/app-events-server.ts:42-67`);
+  - the production monitor's `/api/monitor` returns counts and enum values only
+    (`lib/production-health.ts`), and `scripts/production-monitor.mjs` publishes only the
+    names of failing database checks (`PRIVATE_DETAIL`), never their counts (§1.14);
   - placeholder names in tests, fixtures and browser-check scripts;
   - `.gitignore` excludes the orphan-photo manifests.
 - **Guarded by:** `tests/app-events-scrub-names.test.mjs` and `tests/app-events.test.mjs`
@@ -1104,8 +1166,13 @@ reading the code, as marked. None has a test in the suite, because each test wou
     `standard_id` points at either row. Reports that group by `standard_id` could count it
     under the other framework; the app itself reads `standard_code`.
 - **G9. Upload recovery could return a purged file. FIXED 26 Oct 2026:** `findUploadByHash`
-  now skips rows with `purged_at` set. Still open: the purge handles only 200 rows per table
-  per run, and each class-scan page creates two rows.
+  now skips rows with `purged_at` set. The purge took only 200 rows per table per run, and
+  each class-scan page creates two rows; since 14 Dec 2026 the repo's edge function keeps
+  taking batches until none is due (50-second budget; a batch that moves nothing stops the
+  run) and answers 500 when it could not delete everything due
+  (`tests/photo-retention.test.mjs`). **Not live until the function is deployed**: the deployed
+  copy (version 1, read 14 Dec) is still the 200-row one, and it also lacks the repo's
+  `regression-fixtures` skip (no upload row points at that bucket today, checked the same day).
 - **G10. The reuse cache key is looser than the read it caches.**
   - The page hashes are sorted and de-duplicated, so a reordered set gets the old order.
   - The passage is keyed by length only.
