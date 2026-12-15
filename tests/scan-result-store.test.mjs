@@ -71,7 +71,7 @@ test("the poll route stops before charging, completing or deleting when the writ
   const src = readFileSync("app/api/analyze/[scanId]/route.ts", "utf8");
   const store = src.indexOf("await storeScanResult(");
   const bail = src.indexOf("throw new HttpError(500, RESULT_NOT_SAVED_MESSAGE)");
-  assert.match(src, /if \(!stored\.ok && stored\.permanent\) \{[\s\S]*?\} else if \(!stored\.ok\) \{/, "only a passing failure throws");
+  assert.match(src, /if \(!resultWrite\.ok && resultWrite\.permanent\) \{[\s\S]*?\} else if \(!resultWrite\.ok\) \{/, "only a passing failure throws");
   assert.ok(store > 0 && bail > store, "the failed write throws");
   const after = src.slice(bail);
   for (const step of ["recordScanUsage(svc, scanId, {\n      ok: true", "settle(svc, user, p, scanId, !deliveredNothing)", "recordProviderDeleted(svc, scanId, providerId"])
