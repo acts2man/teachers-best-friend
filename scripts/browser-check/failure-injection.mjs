@@ -271,9 +271,7 @@ await scenario("AI answers garbage (unknown groups, no answers)", {
 }, async (ui) => {
   await gradeToMatching(ui, 30000);
   await sleep(1500);
-  const text = await ui.page.locator("main").innerText();
-  const told = ui.toasts.length > 0 || /not graded|no answers|couldn.t|try again/i.test(text);
-  check(told, `garbage: the teacher is told something went wrong (${JSON.stringify(ui.toasts)})`);
+  check(!!(await ui.toast(/No student work could be identified/)), `garbage: the teacher is told nothing usable came back (${JSON.stringify(ui.toasts)})`);
   check(await ui.pagesKept(2), "garbage: both pages still there");
   check(await ui.gradeEnabled(), "garbage: Grade can be pressed again");
   await ui.page.reload({ waitUntil: "networkidle", timeout: 30000 });

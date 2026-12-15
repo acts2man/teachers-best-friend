@@ -59,8 +59,8 @@ await page.waitForTimeout(3500);
 const events = posted.flatMap((p) => p.events);
 // Its message arrives scrubbed (#124 review: every word that is not code-shaped
 // becomes "…", quoted text becomes "\"…\""), so it is found as the one
-// client_error, not by its words.
-const forced = events.find((e) => e.type === "client_error" && /Error/.test(e.message));
+// client_error whose stack names the function that threw it (forcedError; its URL is route-templated), not by its words.
+const forced = events.find((e) => e.type === "client_error" && /at forcedError /.test(e.stack || ""));
 check(!!forced, "the forced error was sent");
 if (forced) {
   check(forced.route === "/assessments", `route is the template "/assessments" (got "${forced.route}")`);
