@@ -826,7 +826,30 @@ export function AssessmentView() {
                 // mounts and its session loads, instead of a second tap. The
                 // scroll below still runs, so if the hold runs out the teacher
                 // is left at the camera button, as before.
-                if (a) pendingCameraTap.current = { id: a.id, until: Date.now() + CAMERA_TAP_HOLD_MS };
+                // Any touch, click or key press after this tap -- the in-panel
+                // camera button, a file picker, a tab, closing a camera she
+                // opened herself -- means the teacher has taken over, so the
+                // hold is dropped then (review: tapping the in-panel button and
+                // closing the camera inside the window used to be followed by
+                // the held tap reopening it). Added during this click, so this
+                // tap's own pointerdown has already passed.
+                if (a) {
+                  const hold = { id: a.id, until: Date.now() + CAMERA_TAP_HOLD_MS };
+                  pendingCameraTap.current = hold;
+                  const drop = () => {
+                    if (pendingCameraTap.current === hold) pendingCameraTap.current = null;
+                    document.removeEventListener("pointerdown", drop, true);
+                    document.removeEventListener("keydown", drop, true);
+                  };
+                  document.addEventListener("pointerdown", drop, true);
+                  document.addEventListener("keydown", drop, true);
+                  window.setTimeout(drop, CAMERA_TAP_HOLD_MS);
+                }
+                // The tab strip switches tabs in local state only, so the URL
+                // can already say Student work while Rubric/Questions shows;
+                // set the tab directly so the skipped navigation below still
+                // brings the panel up (review: the tap used to do nothing then).
+                setTab("responses");
                 const u = new URL(window.location.href);
                 u.searchParams.set("tab", "responses");
                 // Only navigate if this actually changes the address. `go` to

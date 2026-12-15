@@ -562,6 +562,44 @@ for (const [W, H, mobile, ua] of [
   } catch (e) {
     fail.push(`${tag} 8c/leave-tab: stopped -- ${String(e.message || e).split("\n")[0]}`);
   }
+  // 8d. The reopen-after-close family, inside the window (independent review):
+  //     a 2s session, header tap, then the teacher taps the in-panel camera
+  //     button herself, closes the camera, and the session answers after that.
+  //     The held tap must NOT reopen it.
+  try {
+    const { ctx } = await makeContext(browser, view, { "writing-demo": { delayMs: 2000 } });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/assessments?id=writing-demo`, { waitUntil: "networkidle", timeout: 30000 });
+    await headerAdd(page).waitFor({ timeout: 15000 });
+    await tapHeader(page);
+    const btn = inPanelScan(page).first();
+    await btn.waitFor({ timeout: 15000 });
+    await btn.click();
+    await waitCameraUp(page);
+    await closeCamera(page);
+    check(!(await cameraDialog(page).isVisible()), `${tag} 8d: closed the camera she opened herself`);
+    await sleep(3500); // past the 2s session and the 3s hold
+    check(!(await shutter(page).count()), `${tag} 8d: the held tap did NOT reopen the camera after she closed it`);
+    await ctx.close();
+  } catch (e) {
+    fail.push(`${tag} 8d/no-reopen: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
+  // 8e. URL already says tab=responses but the teacher clicked the Rubric tab
+  //     (the tab strip is local state): one header tap still opens the camera.
+  try {
+    const { ctx } = await makeContext(browser, view);
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    await inPanelScan(page).first().waitFor({ timeout: 15000 });
+    await page.getByRole("tab", { name: /Rubric/ }).click();
+    await page.waitForFunction(() => !document.querySelector(".class-scan-panel"), null, { timeout: 10000 });
+    await tapHeader(page);
+    await waitCameraUp(page);
+    check(await cameraOnScreen(page, H), `${tag} 8e: from Rubric with tab=responses in the URL, one tap opens the camera`);
+    await ctx.close();
+  } catch (e) {
+    fail.push(`${tag} 8e/local-tab: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
 }
 
 await browser.close();

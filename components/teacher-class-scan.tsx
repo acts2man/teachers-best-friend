@@ -504,9 +504,10 @@ export function ClassScanPanel({
   // ---- The page header's "+ Add student work" -----------------------------
   // No stored request, counter or ack. This panel hands the parent an opener
   // and a live readiness `state`; the header either opens the camera now (when
-  // ready) or just navigates here. A tap that cannot be honoured the instant it
-  // happens is dropped in favour of navigating -- never queued, deferred or
-  // replayed. (Replaying a stored tap caused three rounds of camera bugs: a
+  // ready) or navigates here and holds that one tap in a ref for at most 3s,
+  // dropped on any other touch or key press (`pendingCameraTap` in
+  // teacher-assessments.tsx, Michael 14 Dec 2026). Past that, a tap is dropped
+  // in favour of navigating -- never queued or replayed. (Replaying a stored tap caused three rounds of camera bugs: a
   // stranded tap inherited by the wrong test, a tap honoured after the teacher
   // closed the camera, a note that never cleared. Removing the store removes
   // the whole family.)

@@ -546,7 +546,7 @@ unassigned is always allowed.
   (`components/teacher-assessments.tsx`, the `PageTitle` action) opens the **class-set camera** —
   the same camera `ClassScanPanel`'s "Scan student work" opens (`setCameraOpen(true)`) — on **every**
   test type, and the page **stays on `/assessments`** for every subject (it never routes to `/scan`).
-  The design stores **nothing** about a tap. Three earlier rounds all stored the camera intent and
+  The design stores **nothing** about a tap beyond the bounded 3-second hold described below. Three earlier rounds all stored the camera intent and
   replayed it, and each replay was a bug: a stranded request inherited by the wrong test, a request
   honoured *after* the teacher closed the camera, a note that never cleared (#222, blockers across
   three reviews). The third review replaced the storage outright:
@@ -575,12 +575,17 @@ unassigned is always allowed.
     `loading`), the header also sets `pendingCameraTap` -- a **ref**, never state, storage or the URL --
     to `{ id: <this test>, until: now + CAMERA_TAP_HOLD_MS (3000) }`. When the panel next reports
     `ready`/`blocked` for that test within the window, the header calls `open()` and clears the ref;
-    `unready`, a different test, an expired window, or leaving the Student-work tab clears it unopened.
+    `unready`, a different test, an expired window, leaving the Student-work tab, or **any other touch,
+    click or key press** (a capture-phase `pointerdown`/`keydown` listener added by the tap itself) clears
+    it unopened -- so a teacher who taps the in-panel camera button herself and closes it inside the
+    window is never followed by the held tap reopening it. The header tap also sets the tab directly
+    (`setTab("responses")`), because the tab strip changes tabs in local state only and the URL can
+    already say `tab=responses` while Rubric/Questions shows.
     So the camera opens on one tap from Questions/Rubric when the scan session answers within 3 s; a
     slower session leaves the old behaviour (scrolled to the in-panel button). A session read that
     errors settles the panel at once (it can still scan), so the held tap opens the camera then too.
-    Nothing outlives the window, a close, a reload, or the test. Proven by
-    `scripts/browser-check/add-student-work-camera.mjs` scenarios 8/8b/8c (and 2, 7 updated).
+    Nothing outlives the window, the teacher's next touch, a reload, or the test. Proven by
+    `scripts/browser-check/add-student-work-camera.mjs` scenarios 8/8b/8c/8d/8e (and 2, 7 updated).
   - **Otherwise a tap that cannot be honoured is dropped in favour of navigating.** It is never
     queued, retried, or replayed beyond the hold above. If the panel isn't mounted, or
     the session is still loading (`loading`), the tap navigates to the Student-work tab and brings
