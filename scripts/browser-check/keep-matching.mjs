@@ -548,20 +548,31 @@ for (const [W, H, mobile, ua] of [
   }
 
   // 8. HISTORY does not grow on a stuck (hanging) session. With the session
-  //    never resolving, the header can only navigate; four taps that target the
-  //    URL we are already on must not push four history entries.
+  //    never resolving, the header can only navigate; a tap that targets the
+  //    URL we are already on must not push a history entry. Since 15 Dec the
+  //    header is hidden on the Student-work tab while the panel shows its own
+  //    camera button (Michael: "why do we need both buttons?") -- including
+  //    while the session loads -- so the same-URL tap is made from the Rubric
+  //    tab, which the tab strip switches to without changing the URL.
   try {
     const { ctx } = await makeContext(browser, view, { hang: true });
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await headerAdd(page).waitFor({ timeout: 15000 });
+    await page.locator(".class-scan-panel").first().waitFor({ timeout: 15000 });
+    check((await headerAdd(page).count()) === 0, `${tag} 8 history: no header camera button on Student work while the session loads`);
     const before = await page.evaluate(() => history.length);
-    for (let n = 0; n < 4; n++) { await headerAdd(page).click(); await sleep(300); }
+    for (let n = 0; n < 4; n++) {
+      await page.getByRole("tab", { name: /Rubric/ }).click();
+      await headerAdd(page).click();
+      await sleep(300);
+    }
     const after = await page.evaluate(() => history.length);
-    check(after === before, `${tag} 8 history: four taps on a stuck session do not grow history (${before} -> ${after})`);
+    check(after === before, `${tag} 8 history: four same-URL taps on a stuck session do not grow history (${before} -> ${after})`);
     check(new URL(page.url()).searchParams.get("tab") === "responses", `${tag} 8 history: still on the student-work tab (${page.url()})`);
+    check(await page.locator(".class-scan-panel").first().isVisible(), `${tag} 8 history: each tap brought the Student-work panel up`);
+    await sleep(3500);
     check(!(await shutter(page).count()), `${tag} 8 history: no camera opened (session never resolved)`);
     await ctx.close();
     check(errors.length === 0, `${tag} 8 history: no page errors${errors.length ? " -- " + errors[0] : ""}`);

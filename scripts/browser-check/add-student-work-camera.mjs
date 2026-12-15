@@ -19,8 +19,9 @@
 // 1366x768, with Chromium's fake camera and /api/* mocked (no AI spend, no real
 // camera), on a WRITING test (ClassScanPanel rendered directly) and a MATH test
 // (ClassScanPanel inside StudentResponseReview), this proves:
-//   1. panel mounted + ready: the header tap opens the camera, and taps #1/#2/#3
-//      each open it (no per-mount latch, no spent request);
+//   1. panel mounted + ready: on Student work there is ONE camera button (the
+//      header's is hidden beside the panel's own, Michael 15 Dec), and header
+//      taps #1/#2/#3 from the first tab each open it (no latch, no spent request);
 //   2. slow (20s, past the 3s hold): the header switches to the student-work
 //      tab AND the in-panel camera button lands inside the viewport (40px <=
 //      top < innerHeight), and tapping THAT opens the camera; erroring (the
@@ -196,6 +197,14 @@ function noCamParam(page) {
 async function tapHeader(page) {
   await headerAdd(page).click();
 }
+// Back to the test's first tab (Rubric / Assessment review) through the tab strip.
+// Since 15 Dec the header button is hidden on Student work whenever the panel
+// shows its own camera button (Michael: "why do we need both buttons?"), so a
+// header tap is made from the first tab.
+async function toFirstTab(page) {
+  await page.getByRole("tab", { name: /Rubric|Assessment review/ }).first().click();
+  await headerAdd(page).waitFor({ timeout: 10000 });
+}
 async function waitCameraUp(page) {
   await page.waitForFunction(
     () => { const b = document.querySelector("button.scan-camera-shutter"); return b && !b.disabled; },
@@ -241,7 +250,10 @@ for (const [W, H, mobile, ua] of [
       // Nothing opened on load.
       await sleep(400);
       check(!(await shutter(page).count()), `${tag} 1 ${kind}: landing ready does NOT auto-open the camera`);
+      // ONE camera button on this tab: the panel's; the header's is hidden.
+      check((await headerAdd(page).count()) === 0, `${tag} 1 ${kind}: no header camera button beside the panel's own`);
       for (const n of [1, 2, 3]) {
+        await toFirstTab(page);
         await tapHeader(page);
         await waitCameraUp(page);
         check(await cameraOnScreen(page, H), `${tag} 1 ${kind}: header tap #${n} opens the camera on screen`);
@@ -321,13 +333,14 @@ for (const [W, H, mobile, ua] of [
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-      await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "domcontentloaded", timeout: 30000 });
-      await inPanelScan(page).first().waitFor({ timeout: 15000 });
+      await page.goto(`${BASE}/assessments?id=writing-demo${withHeaderTap ? "" : "&tab=responses"}`, { waitUntil: "domcontentloaded", timeout: 30000 });
       if (withHeaderTap) {
-        await tapHeader(page); // session still loading -> navigates, stores nothing
+        await headerAdd(page).waitFor({ timeout: 15000 });
+        await tapHeader(page); // panel mounting, session still loading -> held 3s, then spent
         await sleep(300);
         check(!(await shutter(page).count()), `${tag} 3 ${label}: the header tap did not open (session still loading)`);
       }
+      await inPanelScan(page).first().waitFor({ timeout: 15000 });
       await inPanelScan(page).first().click();
       await waitCameraUp(page);
       check(await cameraOnScreen(page, H), `${tag} 3 ${label}: the in-panel button opened the camera`);
@@ -352,9 +365,9 @@ for (const [W, H, mobile, ua] of [
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await inPanelScan(page).first().waitFor({ timeout: 15000 });
-    await tapHeader(page); // A still loading -> navigates, stores nothing
+    await page.goto(`${BASE}/assessments?id=writing-demo`, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await headerAdd(page).waitFor({ timeout: 15000 });
+    await tapHeader(page); // A still loading -> navigates, holds the tap for A only
     await sleep(500);
     check(!(await shutter(page).count()), `${tag} 4: the camera did not open while test A's session loads`);
     await page.getByRole("button", { name: "All assessments" }).click();
@@ -377,8 +390,8 @@ for (const [W, H, mobile, ua] of [
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
-    await inPanelScan(page).first().waitFor({ timeout: 15000 });
+    await page.goto(`${BASE}/assessments?id=writing-demo`, { waitUntil: "networkidle", timeout: 30000 });
+    await headerAdd(page).waitFor({ timeout: 15000 });
     await tapHeader(page);
     await waitCameraUp(page);
     check(await cameraDialog(page).isVisible(), `${tag} 5: camera opened before reload`);
@@ -392,6 +405,7 @@ for (const [W, H, mobile, ua] of [
     // (Close first -- the camera overlay sits over the whole screen, so the
     // teacher leaves by closing it, not by reaching a button behind it.)
     await inPanelScan(page).first().waitFor({ timeout: 15000 });
+    await toFirstTab(page);
     await tapHeader(page);
     await waitCameraUp(page);
     await closeCamera(page);
@@ -514,8 +528,15 @@ for (const [W, H, mobile, ua] of [
         check(new URL(page.url()).searchParams.get("tab") === "responses", `${tag} 8 ${kind} ${why}: behind the camera, the page is on Student work (${page.url()})`);
         check(noCamParam(page), `${tag} 8 ${kind} ${why}: no camera param (${page.url()})`);
         await closeCamera(page);
+        // Michael, 15 Dec: the top button "still scrolls down, but now opens
+        // it" -- the scroll ran under the camera. Closing must leave the page
+        // where it was, near the top.
+        const y8 = await page.evaluate(() => window.scrollY);
+        check(y8 < 200, `${tag} 8 ${kind} ${why}: closing the camera does not leave the page scrolled down (scrollY=${y8})`);
         await sleep(3500);
         check(!(await shutter(page).count()), `${tag} 8 ${kind} ${why}: the camera stays closed after closing`);
+        const y8b = await page.evaluate(() => window.scrollY);
+        check(y8b < 200, `${tag} 8 ${kind} ${why}: and nothing scrolls it down once the hold is over (scrollY=${y8b})`);
         check(errors.length === 0, `${tag} 8 ${kind} ${why}: no page errors${errors.length ? " -- " + errors[0] : ""}`);
         await ctx.close();
       } catch (e) {

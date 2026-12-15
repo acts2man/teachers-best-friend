@@ -4,9 +4,12 @@
 // down to the bottom one." At 412x915 (Android-sized, touch) and 1366x768, with
 // Chromium's fake camera and /api/* mocked (no AI spend, no real camera), this
 // proves, on a writing test AND a math test, with the class-set panel already
-// mounted and ready (on the Student-work tab):
+// starting on the test's first tab (Rubric / Questions):
 //   - the page-header "+ Add student work" opens the class-set camera in one
-//     tap (the shutter appears) -- not a scroll-only tap that does nothing;
+//     tap (the shutter appears) -- not a scroll-only tap that does nothing --
+//     and does not leave the page scrolled down under it (Michael, 15 Dec);
+//   - on the Student-work tab there is ONE camera button: the header's is
+//     hidden, the panel's "Scan student work" remains (Michael, 15 Dec);
 //   - closing the camera leaves you on the Student-work tab (the panel is there);
 //   - reloading does NOT reopen the camera (nothing is stored -- the header
 //     opens through a live opener the panel hands up, not a URL flag or a saved
@@ -88,9 +91,8 @@ const cameraOpen = (page) => page.locator('[role="dialog"][aria-label="Scan stud
 const shutter = (page) => page.locator("button.scan-camera-shutter");
 
 async function tapAddStudentWork(page) {
-  // The panel must be mounted and ready first, so the header opens in one tap
-  // rather than navigating: wait for its in-panel "Scan student work" button.
-  await page.locator(".class-scan-panel").getByRole("button", { name: /Scan student work/ }).first().waitFor({ timeout: 15000 });
+  // From the test's first tab (Rubric / Questions), where the panel is not
+  // mounted: ONE tap opens the camera (Michael, 14-15 Dec 2026).
   await page.getByRole("button", { name: /Add student work/ }).click();
   // The class-set camera itself: wait for the shutter to come up and be enabled,
   // which is proof the camera opened (not a scroll that did nothing).
@@ -111,7 +113,7 @@ for (const [W, H] of [[412, 915], [1366, 768]]) {
 
   // ---- Writing test ----
   try {
-    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    await page.goto(`${BASE}/assessments?id=writing-demo`, { waitUntil: "networkidle", timeout: 30000 });
     const body = await page.locator("body").innerText();
     check(/Check the rubric, then add each student/.test(body), `${tag} writing: rubric subtitle shown`);
     check(/Rubric traits/.test(body) && /Students scored/.test(body) && /Pages added/.test(body), `${tag} writing: rubric summary cells shown`);
@@ -126,6 +128,14 @@ for (const [W, H] of [[412, 915], [1366, 768]]) {
     await cameraOpen(page).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
     check(!(await cameraOpen(page).isVisible()), `${tag} writing: closing the camera returns to the panel`);
     check(await page.locator(".class-scan-panel").first().isVisible(), `${tag} writing: the class-set panel is there after closing`);
+    // One camera button on screen (Michael, 15 Dec: "why do we need both
+    // buttons?"): on Student work the header button is gone, the panel's own
+    // "Scan student work" is the one.
+    check((await page.getByRole("button", { name: /Add student work/ }).count()) === 0, `${tag} writing: no header camera button on Student work`);
+    check(await page.locator(".class-scan-panel").getByRole("button", { name: /Scan student work/ }).first().isVisible(), `${tag} writing: the panel's camera button is the one`);
+    // Closing the camera did not leave her scrolled down the page.
+    const y = await page.evaluate(() => window.scrollY);
+    check(y < 200, `${tag} writing: the page was not scrolled down under the camera (scrollY=${y})`);
 
     // Reload must NOT reopen the camera.
     await page.reload({ waitUntil: "networkidle", timeout: 30000 });
@@ -144,11 +154,16 @@ for (const [W, H] of [[412, 915], [1366, 768]]) {
 
   // ---- Math test ----
   try {
-    await page.goto(`${BASE}/assessments?id=math-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    await page.goto(`${BASE}/assessments?id=math-demo`, { waitUntil: "networkidle", timeout: 30000 });
     await tapAddStudentWork(page);
     check(await cameraOpen(page).isVisible(), `${tag} math: "+ Add student work" opens the camera in one tap`);
     check(!new URL(page.url()).searchParams.get("camera") && new URL(page.url()).searchParams.get("tab") === "responses",
       `${tag} math: on the Student-work tab, no camera flag in the URL (${page.url()})`);
+    await page.getByRole("button", { name: "Close camera" }).click();
+    await cameraOpen(page).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    check((await page.getByRole("button", { name: /Add student work/ }).count()) === 0, `${tag} math: no header camera button on Student work`);
+    const my = await page.evaluate(() => window.scrollY);
+    check(my < 200, `${tag} math: the page was not scrolled down under the camera (scrollY=${my})`);
     await page.reload({ waitUntil: "networkidle", timeout: 30000 });
     await sleep(600);
     check(!(await shutter(page).count()), `${tag} math: reload does not reopen the camera`);
