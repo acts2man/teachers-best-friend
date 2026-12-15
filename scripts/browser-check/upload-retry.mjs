@@ -103,7 +103,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await page.waitForTimeout(500);
   const text = (await notice.innerText()).replace(/\s+/g, " ");
   const counts = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-  check(/1 page didn't upload after three tries/.test(text) && /page-3\.jpg · student 2/.test(text), `${tag}: page 3 is listed as not uploaded (${text.slice(0, 120)})`);
+  check(/1 page didn't upload\./.test(text) && /didn't upload after 3 tries/.test(text) && /page-3\.jpg · student 2/.test(text), `${tag}: page 3 is listed as not uploaded (${text.slice(0, 120)})`);
   check(posts["page-3.jpg"] === 3, `${tag}: page 3 was tried 3 times (${posts["page-3.jpg"]})`);
   check(posts["page-1-name.jpg"] === 2, `${tag}: the one-off failure was retried once and went through (${posts["page-1-name.jpg"]} posts)`);
   check(!!posts["page-4.jpg"] && !!posts["page-5.jpg"], `${tag}: pages 4 and 5 still uploaded after page 3 failed`);

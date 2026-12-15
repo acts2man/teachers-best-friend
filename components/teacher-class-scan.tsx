@@ -1718,12 +1718,20 @@ export function ClassScanPanel({
       students,
       nameIds,
     ).filter((_, i) => showAll || done.has(i));
+    if (!resolved.length) {
+      // Nothing usable came back (the model answered, but for no student we
+      // sent). An empty list here used to hide the scan screen AND show no
+      // matching screen, so the panel went blank until a reload while the
+      // toast said the pages were saved (failure injection, 15 Dec 2026).
+      // Stay on the scan screen with the pages, so Grade can be pressed again.
+      setGroups(null);
+      toast.error(
+        "No student work could be identified on these pages. The pages are still here — tap Grade to try again, or re-scan them more clearly.",
+      );
+      return 0;
+    }
     setPageUploadIds(ids);
     setShownRun({ names, ids, nameIds });
-    if (!resolved.length)
-      toast.error(
-        "No student work could be identified on these pages. The pages are saved — try re-scanning them more clearly.",
-      );
     setGroups(resolved);
     return resolved.length;
   }
@@ -2670,7 +2678,7 @@ export function ClassScanPanel({
               <div>
                 <p>
                   {failedPages.length === 1 ? "1 page didn't" : failedPages.length + " pages didn't"}{" "}
-                  upload after three tries. Every other page is saved. Retry{" "}
+                  upload. Every other page is saved. Retry{" "}
                   {failedPages.length === 1 ? "it" : "each one"}, or leave it out, before grading.
                 </p>
                 <ul>
@@ -2679,6 +2687,10 @@ export function ClassScanPanel({
                       <span>
                         {f.label}
                         {!f.stack && (f.pile < 0 ? <> · a new student</> : <> · student {f.pile + 1}</>)}
+                        {/* Why, in the server's words: a refused file (too large, not an
+                            image) is never fixed by Retry, and a teacher who is not told so
+                            keeps tapping it (failure injection, 15 Dec 2026). */}
+                        {f.reason && <span className="failed-page-reason"> — {f.reason}</span>}
                       </span>
                       <Action
                         variant="secondary small"
