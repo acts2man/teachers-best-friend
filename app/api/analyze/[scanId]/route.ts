@@ -1,5 +1,6 @@
 import { withoutNameSeen } from "@/lib/name-seen";
 import { storedScanReply } from "@/lib/scan-poll";
+import { RESULT_NOT_SAVED_MESSAGE, storeScanResult } from "@/lib/scan-result-store";
 import { incompleteMessage, lessonPartIsFree } from "@/lib/lesson-billing";
 import { buildStamp } from "@/lib/build-info";
 import {
@@ -270,16 +271,53 @@ export async function GET(
     // Write the result before recording usage: record_scan_usage flips the row
     // to "complete", and a concurrent poll must not see that status with no
     // result attached.
-    const { error: writeError } = await svc
-      .from("scans")
-      // Stamped with the build that actually ran finalizeAnalysis, which is
-      // the code every "it should already be fixed" question turns on.
-      // Kept without the names read on the piles: those reach only this reply
-      // (lib/name-seen.ts withoutNameSeen, review of #203).
-      .update({ result: withoutNameSeen(output), build_ref_finish: buildStamp() })
-      .eq("id", scanId);
-    if (writeError)
-      console.error("Storing scan result failed", writeError.message);
+    const resultWrite = await storeScanResult(() =>
+      svc
+        .from("scans")
+        // Stamped with the build that actually ran finalizeAnalysis, which is
+        // the code every "it should already be fixed" question turns on.
+        // Kept without the names read on the piles: those reach only this reply
+        // (lib/name-seen.ts withoutNameSeen, review of #203).
+        .update({ result: withoutNameSeen(output), build_ref_finish: buildStamp() })
+        .eq("id", scanId),
+    );
+    if (!resultWrite.ok && resultWrite.permanent) {
+      // Postgres refused the value itself; trying again cannot help. Deliver
+      // to this tab as before -- the teacher has the grades in front of them --
+      // and log it. A later poll of this job is told the result was not kept
+      // (storedScanReply, lib/scan-poll.ts).
+      console.error("Storing scan result refused", resultWrite.message);
+      await logAiFailure({
+        teacherId: user,
+        mode: p.mode,
+        kind: "error",
+        model,
+        assessmentId: p.assessmentId,
+        scanId,
+        message: "result refused by database: " + resultWrite.message.slice(0, 200),
+        counts: { attempts: resultWrite.attempts },
+      });
+    } else if (!resultWrite.ok) {
+      // Stop before anything is charged, flipped to complete or deleted at the
+      // provider: the row stays `analyzing`, so the browser's next poll (a 500
+      // is retried, lib/analyze-client.ts) collects this same job again and
+      // tries the write once more. A later poll after the provider's copy has
+      // expired takes the 404 branch above, which hands the pages back. Before, this
+      // was a console line and the row went `complete` with no result
+      // (lib/scan-result-store.ts).
+      console.error("Storing scan result failed", resultWrite.message);
+      await logAiFailure({
+        teacherId: user,
+        mode: p.mode,
+        kind: "error",
+        model,
+        assessmentId: p.assessmentId,
+        scanId,
+        message: "result not stored: " + resultWrite.message.slice(0, 200),
+        counts: { attempts: resultWrite.attempts },
+      });
+      throw new HttpError(500, RESULT_NOT_SAVED_MESSAGE);
+    }
     await recordScanUsage(svc, scanId, {
       ok: true,
       model,

@@ -260,6 +260,51 @@ export function namesFromText(text: string) {
   return names;
 }
 
+/** The longest name a student can be renamed to (adding students also cuts names at 80). */
+export const STUDENT_NAME_MAX = 80;
+
+/**
+ * Gives one student a new name -- the fix for a typo in a roster.
+ *
+ * Everything else about the student stays: the id is what their graded
+ * answers, scanned pages, evidence and groups point at, so all of it follows
+ * the new name without being touched.
+ *
+ * Refuses a blank name, and a name another student in the same class already
+ * has (compared the way the roster review compares them, `nameKey`). Two
+ * students under one name is what a scanned page's name is matched against,
+ * so it would leave a graded page with no way to tell which of them it
+ * belongs to -- the reason adding students numbers a repeated name instead.
+ * Here the teacher chose the name, so it is refused with a sentence rather
+ * than silently numbered. Pure; the caller persists the result.
+ */
+export function renameStudent(
+  w: Workspace,
+  studentId: string,
+  name: string,
+): { ok: true; workspace: Workspace; name: string } | { ok: false; error: string } {
+  const student = w.students.find((s) => s.id === studentId);
+  if (!student) return { ok: false, error: "That student is no longer on the roster." };
+  const next = name.trim().replace(/\s+/g, " ").slice(0, STUDENT_NAME_MAX).trim();
+  if (!next) return { ok: false, error: "Type the student’s name." };
+  const clash = w.students.find(
+    (s) => s.id !== studentId && s.classId === student.classId && nameKey(s.name) === nameKey(next),
+  );
+  if (clash)
+    return {
+      ok: false,
+      error: `${clash.name} is already in this class. Use a different name, such as adding a last initial.`,
+    };
+  return {
+    ok: true,
+    name: next,
+    workspace: {
+      ...w,
+      students: w.students.map((s) => (s.id === studentId ? { ...s, name: next } : s)),
+    },
+  };
+}
+
 /**
  * Whether a test's blank pages may sit in `uploadIds` unlabelled, so that a
  * student's page with the same bytes (one upload per content hash) could BE

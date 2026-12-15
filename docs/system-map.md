@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261110120000` is applied on production. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261110120000` is applied on production. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -182,6 +182,21 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - A whole-stack upload marks its pages `stack: true`; its pile is split by names, never
     graded as one declared student, and declared piles beside it stay one student each
     (`groupMixedPiles`, `namePilesFor`; G3, G17).
+- **Collecting a finished job** (`GET /api/analyze/[scanId]`). The result is written to
+  `scans.result` **before** usage is recorded (which flips the row to `complete`), the pages are
+  settled and the provider's copy is deleted. The write is tried up to 3 times
+  (`storeScanResult`, `lib/scan-result-store.ts`). If it still fails, the poll stops there with
+  a 500 and an `app_events` row (`result not stored`): nothing is charged, the row stays
+  `analyzing` and the provider copy is kept, so the browser's next poll (5xx retried since
+  PR #233) collects the same job again and retries the write. A poll after the provider copy
+  expires (about 10 minutes) takes the 404 branch, which hands the pages back. If the browser
+  gives up and nobody resumes, the row stays `analyzing`: the reservation stops counting after
+  2 hours and the stuck-scan check flags it; the job's token usage is not recorded. A write
+  Postgres refuses outright (SQLSTATE class 22 or 54, `wontFixItself`) is not retried: the
+  tab that asked gets its result as before, the row goes `complete` with no result, a later
+  poll is told it was not kept, and `app_events` gets `result refused by database`. Before this (found 14 Dec 2026), a failed write was
+  only logged: the pages were charged, the row went `complete` with no result, and the
+  provider copy was deleted, so a resume or another device found nothing to collect.
 
 ### 1.7 Matching screen (teacher review)
 
@@ -196,6 +211,12 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - Repeated off-roster names are marked `unassigned: "repeated"` (`:870-881`).
 - Teacher edits: `updateGroup`, `toggleDiscard`, `chooseStudent`, and the split "These are 2
   different students" (`components/teacher-class-scan.tsx:1006`, `:1010`, `:1185`, `:1092`).
+- **Roster names are what pages are matched against.** A teacher fixes a typo with Rename on
+  the student page (`renameStudent`, `lib/teacher-classes.ts`; added 15 Dec 2026). It changes only
+  `name`, so grades, pages, evidence and groups (all keyed by id) follow; it refuses a blank name
+  and a name another student in the same class has (`nameKey`), since two students under one
+  name leave a page with no way to pick between them. The name persists through `students.display_label`
+  (`sync_workspace` updates it on conflict; `get_workspace_json` reads it back as `name`).
 - **Save is blocked** while any row still has candidates or is unassigned (`:1029`, button at
   `:1645`).
 
