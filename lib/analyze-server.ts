@@ -207,6 +207,16 @@ export async function startScan(
   if (error) {
     if (error.message.includes("ACCOUNT_SUSPENDED"))
       throw new HttpError(403, "This account is paused. Contact support.");
+    // The per-teacher burst cap (scans_in_flight_cap, 20 running at once;
+    // migration 20261215200000). The whole create_scan transaction rolls back,
+    // page charge included, so nothing is spent. A 4xx: the browser does not
+    // retry it, it says so.
+    if (error.message.includes("TOO_MANY_IN_FLIGHT"))
+      throw new HttpError(
+        429,
+        "Too many analyses are running on your account at once. Wait a minute for them to finish, then try again.",
+        error.message,
+      );
     // The charge failures create_scan can raise. ledgerError gives the teacher
     // the page count and scans-left wording, the same as a direct charge would.
     if (

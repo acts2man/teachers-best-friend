@@ -447,6 +447,33 @@ goes red only when the monitor itself breaks. Until the `MONITOR_TOKEN` secret e
 step reads the `SMOKE_BILLING_ENABLED` repository variable, as "Deployed version" now does. Setup
 and what each alert means: `docs/production-monitor.md`. Tests: `tests/production-monitor.test.mjs`.
 
+### 1.15 Tenant isolation and the AI burst cap (written 2026-12-15, built, not yet applied)
+
+Migration `20261215200000_close_tenant_isolation_and_burst_gaps.sql`, **in the repo, not applied
+on production** until Troy says so. What it closes, each read from production's live catalog
+(read-only, 15 Dec) and proven in a scratch Postgres with production's own grants, policies and
+trigger functions (`tests/tenant-isolation-sql.test.mjs`: every attack works before it, fails after):
+
+- **profiles is read-only to teachers.** `authenticated` held UPDATE on every column, and
+  `guard_profile_self_update()` pins `is_admin` but not `is_app_manager`, which `can_impersonate()`
+  accepts: a teacher could make themselves an app manager and "view as" any account. Nothing in
+  the app writes profiles with a teacher's token (admin screens use the service role).
+- **scans is read-only to teachers.** `scans_own_delete` let a teacher delete their own rows,
+  which `spend_gate()` sums, so deleting them reset both their daily cap and the platform's.
+  Scans are opened only by `create_scan()` and updated only with the service role.
+- **An upload row can only name its owner's file.** The purge edge function and account deletion
+  remove whatever `object_path` a `teacher_uploads`/`uploads` row names, with the service role.
+  CHECK constraints now hold `teacher_uploads.object_path = owner_id || '/' || id` (as
+  `saveDocument` writes it) and `uploads` to the owner's folder in `teacher-documents`; the legacy
+  `uploads` table is closed to teacher writes; a teacher's own insert gets `expires_at` = 14 days
+  and no `purged_at` whatever it sent (`teacher_uploads_guard_insert`).
+- **At most 20 scans running per teacher** (`queued`/`analyzing`, created in the last 15
+  minutes; trigger `scans_in_flight_cap` on every scan insert, behind a per-teacher advisory
+  lock). `spend_gate()` counts only cost already recorded, which lands when a call finishes, so a
+  parallel burst passed it whole. Production's busiest moment was 7 at once. Refused as a 429
+  ("Too many analyses are running…", `startScan` in `lib/analyze-server.ts`), which the browser
+  does not retry; the page charge rolls back with the refused `create_scan`.
+
 ---
 
 ## 2. Rules that must never break
