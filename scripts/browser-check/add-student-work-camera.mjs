@@ -508,6 +508,30 @@ for (const [W, H, mobile, ua] of [
     }
   }
 
+  // 7b. A matching emptied to [] (its only page undone): the panel shows no
+  //     scan-step camera button (it renders only while there is no matching),
+  //     so the header's must stay on Student work -- never no camera button at
+  //     all (review of the one-button change, 15 Dec 2026).
+  try {
+    const empty = { ...savedMatchingSession(), groups: [], piles: [[]], pageUploadIds: [] };
+    const { ctx } = await makeContext(browser, view, { "writing-demo": { state: empty } });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/assessments?id=writing-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+    await page.locator(".class-scan-panel").first().waitFor({ timeout: 15000 });
+    await sleep(800);
+    const panelBtn = await inPanelScan(page).count();
+    const header = headerAdd(page);
+    check(panelBtn > 0 || ((await header.count()) > 0 && !(await header.isDisabled())), `${tag} 7b: an emptied matching still leaves a camera button (panel ${panelBtn}, header ${await header.count()})`);
+    if (!panelBtn) {
+      await header.click();
+      await waitCameraUp(page);
+      check(await cameraOnScreen(page, H), `${tag} 7b: and it opens the camera`);
+    }
+    await ctx.close();
+  } catch (e) {
+    fail.push(`${tag} 7b/empty-matching: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
+
   // 8. Michael's "drops it down" (14 Dec 2026). A test opens on its first tab
   //    (Questions, or Rubric for writing), where the panel is not mounted. One
   //    header tap must open the camera -- not just scroll to the in-panel

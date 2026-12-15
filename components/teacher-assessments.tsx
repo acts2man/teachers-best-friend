@@ -224,8 +224,9 @@ export function AssessmentView() {
   // honour this instant is held for at most 3 seconds (pendingCameraTap below)
   // and otherwise never remembered. The panel reports an opener plus a live
   // readiness `state` up through `onCameraControl`; the header calls the opener
-  // directly when `state === "ready"`, and otherwise just navigates to the
-  // student-work tab and brings the camera into view. There is no stored
+  // directly when `state === "ready"`, and otherwise navigates to the
+  // student-work tab and holds the tap; only if the hold runs out is the
+  // camera button brought into view. There is no stored
   // request, counter or ack to strand, replay, or inherit by the wrong test:
   // a tap that cannot open the camera within the short hold is dropped in
   // favour of navigating. (This replaces the `{ id, n }` request mechanism,
@@ -816,6 +817,18 @@ export function AssessmentView() {
               <Download size={16} />
               Export report
             </Action>
+            {usedBy.length > 1 && (
+              <Action variant="secondary" onClick={() => setLeaving(true)}>
+                <Users size={16} />
+                Remove from this class
+              </Action>
+            )}
+            <Action variant="secondary" onClick={() => setDeleting(true)}>
+              <Trash2 size={16} />
+              Delete
+            </Action>
+            {/* Last in the row: when it hides on Student work, nothing slides
+                under the finger that just tapped it (review, 15 Dec 2026). */}
             {!panelCameraShown && (
             <Action
               onClick={() => {
@@ -831,10 +844,10 @@ export function AssessmentView() {
                 // teacher mid-match scans in ONE tap like everyone else, rather
                 // than being bounced to a scroll (Michael: the top button "still
                 // doesn't work" because it only scrolled). Otherwise ("unready" or
-                // "loading") switch to the Student-work tab and bring the panel
-                // into view, holding this one tap for up to 3 seconds so the
-                // camera opens once the panel is ready (pendingCameraTap). Past
-                // that the tap is dropped in favour of navigating, never queued
+                // "loading") switch to the Student-work tab, holding this one tap
+                // for up to 3 seconds so the camera opens once the panel is ready
+                // (pendingCameraTap). Past that the panel is brought into view
+                // and the tap is dropped in favour of navigating, never queued
                 // or replayed onto a later screen or the wrong test.
                 if (isWritingAssessment(a)) setWritingUpload("class");
                 if (cameraControl?.state === "ready" || cameraControl?.state === "blocked") {
@@ -935,16 +948,6 @@ export function AssessmentView() {
               Add student work
             </Action>
             )}
-            {usedBy.length > 1 && (
-              <Action variant="secondary" onClick={() => setLeaving(true)}>
-                <Users size={16} />
-                Remove from this class
-              </Action>
-            )}
-            <Action variant="secondary" onClick={() => setDeleting(true)}>
-              <Trash2 size={16} />
-              Delete
-            </Action>
           </PageTitle>
           <AlertDialog open={leaving} onOpenChange={(v) => !v && setLeaving(false)}>
             <AlertDialogContent>

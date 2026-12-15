@@ -661,11 +661,11 @@ unassigned is always allowed.
     `state === "blocked"` the header calls `cameraControl.open()` **directly**, no state round-trip,
     no request object, counter or ack. `blocked` opens exactly like `ready`: since the keep-the-matching
     fix (below) adding pages onto a saved matching no longer throws it away, so there is no reason to
-    withhold the camera over it. From every other step it is **navigate-then-tap**: the header switches
-    to the Student-work tab (`?tab=responses`, and for writing `setWritingUpload("class")`) and scrolls
-    the panel into view — the in-panel camera button (`.class-scan-panel .guided-primary`) on the scan
-    step, otherwise the matching screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — and the
-    teacher taps from there. The default tab (no `tab` param) is `questions`
+    withhold the camera over it. From every other step the header switches to the Student-work tab
+    (`?tab=responses`, and for writing `setWritingUpload("class")`) and holds the tap (the 3-second
+    hold below); only if the hold runs out unopened does it scroll the panel into view — the in-panel
+    camera button (`.class-scan-panel .guided-primary`) on the scan step, otherwise the matching
+    screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — for the teacher to tap from there. The default tab (no `tab` param) is `questions`
     (`teacher-assessments.tsx:190,233`), so a tap from the Rubric/Questions tab always navigates first;
     it is never "one tap" unqualified.
   - **One exception, bounded: the 3-second hold** (Michael, 14 Dec 2026: from a test's first tab the
@@ -690,7 +690,10 @@ unassigned is always allowed.
     `ready` or `loading`, or the panel still mounting), the header's "+ Add student work" is **not
     rendered** (`panelCameraShown`). It stays on every other tab (one tap opens the camera), on a saved
     matching screen (`blocked`: the panel shows no camera button then, so the header is how pages are
-    added), when the test is `unready` (disabled, as before), and in writing's one-student view. A session read that
+    added -- including a matching emptied to `[]` by undo, which the panel now reports as `blocked`
+    because its scan-step button renders only while `groups` is null), when the test is `unready`
+    (disabled, as before), and in writing's one-student view. It is the **last** header action, so
+    when it hides under the finger nothing (Delete, Remove from this class) slides into its place. A session read that
     errors settles the panel at once (it can still scan), so the held tap opens the camera then too.
     Nothing outlives the window, the teacher's next touch, a reload, or the test. Proven by
     `scripts/browser-check/add-student-work-camera.mjs` scenarios 8/8b/8c/8d/8e (and 1-5, 7 updated:
@@ -698,11 +701,11 @@ unassigned is always allowed.
     scroll left under the camera) and `keep-matching.mjs` scenario 8 (same-URL taps from Rubric).
   - **Otherwise a tap that cannot be honoured is dropped in favour of navigating.** It is never
     queued, retried, or replayed beyond the hold above. If the panel isn't mounted, or
-    the session is still loading (`loading`), the tap navigates to the Student-work tab and brings
-    that screen into view — and only navigates when that actually changes the address, because `go`
+    the session is still loading (`loading`), the tap navigates to the Student-work tab (bringing
+    that screen into view only once the hold runs out) — and only navigates when that actually changes the address, because `go`
     to the same path is a `pushState` (`lib/navigate.ts:25-27`), so repeated taps used to cost a Back
-    press each, every one landing on the same screen; the scroll still runs when the navigation is
-    skipped. **No advice, nothing destructive to tap** (an earlier draft disabled the button with a
+    press each, every one landing on the same screen; the hold (and its fallback scroll) still runs
+    when the navigation is skipped. **No advice, nothing destructive to tap** (an earlier draft disabled the button with a
     "tap Start over" line; More options → "Scan a page" opens the same camera anyway, so that line
     was false, and at the time `reset()` also cleared with no confirmation, so it was dangerous —
     removed. "Start over" now asks first, but pointing a teacher at it to solve a problem she does
