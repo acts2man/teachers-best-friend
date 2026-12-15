@@ -3,7 +3,7 @@
 > **Outcome (built 14 Dec 2026, not yet live).** Both founders chose 14-day retention
 > as the single rule (October 2026, PR #133), and Troy approved dropping "deleted on
 > confirm" from the published pages (14 Dec 2026). Once that PR merges and migration
-> `20261214120000_photo_retention_14_days.sql` is applied: confirming deletes photos on
+> `20261214205924_photo_retention_14_days.sql` is applied: confirming deletes photos on
 > no path (the one button that did, `approveClear`, no longer does), every photo is
 > deleted by the nightly purge 14 days after it was last uploaded, and the published
 > pages say that. Guard: `tests/photo-retention.test.mjs`.

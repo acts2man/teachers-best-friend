@@ -58,7 +58,7 @@ test("the lookup never reuses a superseded row, and works before the migration",
 });
 
 test("the migration replaces the trigger without DROP", () => {
-  const sql = readFileSync("supabase/migrations/20261026120000_teacher_uploads_one_live_row_per_hash.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261027214638_teacher_uploads_one_live_row_per_hash.sql", "utf8");
   assert.doesNotMatch(sql, /^\s*drop\s/im);
   assert.match(sql, /create or replace trigger teacher_uploads_reuse_live_row/);
 });
@@ -121,7 +121,7 @@ test("the server refuses (409) to delete a file something still uses", () => {
 });
 
 test("the migration never says DROP, even in a comment", () => {
-  const sql = readFileSync("supabase/migrations/20261026120000_teacher_uploads_one_live_row_per_hash.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261027214638_teacher_uploads_one_live_row_per_hash.sql", "utf8");
   assert.doesNotMatch(sql, /drop/i);
 });
 

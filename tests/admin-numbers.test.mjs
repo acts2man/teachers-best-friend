@@ -97,7 +97,7 @@ test("the two pages agree on the meter: Billed is the ledger count on both", () 
 
 test("the teacher_unit_economics view implements the split and the corrected margin", () => {
   const sql = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20260923171000_admin_numbers_agree_and_split_teaching_from_admin_cost.sql"),
+    path.join(ROOT, "supabase/migrations/20260923230538_admin_numbers_agree_and_split_teaching_from_admin_cost.sql"),
     "utf8",
   );
   // Teaching cost: billable + complete.

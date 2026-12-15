@@ -5,7 +5,7 @@
 -- charge_keys. The 25 uncounted scans of 2026-09-22 came in with null hashes
 -- because the leaked permalink's build predated the hash column. Going forward,
 -- the teacher_uploads_require_hash trigger (see migration
--- 20260923170000_a_scan_cannot_exist_uncharged.sql) refuses an INSERT with a
+-- 20260923230158_a_scan_cannot_exist_uncharged.sql) refuses an INSERT with a
 -- null hash, so this can never recur.
 --
 -- Safe to run against production: read-only.

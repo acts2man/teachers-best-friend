@@ -4,7 +4,9 @@
 // "2 Approaching" badge in the Approaching colour, the 4-point buttons read
 // "1 Beginning" ... "4 Exceeding", and the class analysis lists that student
 // under Approaching (read as 50% it was the lowest level), with the trait's
-// average level from the 0–4 cuts. Nothing scrolls sideways. /api/* mocked.
+// average level from the 0–4 cuts. A link naming a student opens that student
+// (not the class-set camera, not the first student); with none named the
+// camera is still the default. Nothing scrolls sideways. /api/* mocked.
 import { chromium } from "playwright";
 import { chromiumPath } from "./chromium.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -57,6 +59,29 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   check(JSON.stringify(buttons.slice(0, 5)) === JSON.stringify(["0", "1 Beginning", "2 Approaching", "3 Proficient", "4 Exceeding"]), `${tag}: the score buttons are named (${buttons.slice(0, 5).join(" | ")})`);
   await row.screenshot({ path: join(SHOTS, `trait-${tag}.png`) });
   check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), `${tag}: student writing: no sideways scroll`);
+
+  // The link names the student shown -- not just the first one (review, 15 Dec:
+  // a link naming a student on a writing test opened the class camera instead).
+  await page.goto(`${BASE}/assessments?id=w-demo&tab=responses&student=${kids[2].id}`, { waitUntil: "networkidle" });
+  const third = page.locator(".class-scan-row").filter({ hasText: "Evidence" }).first();
+  await third.waitFor({ timeout: 15000 });
+  const thirdBadge = third.locator(".pill").filter({ hasText: /Proficient/ });
+  check((await thirdBadge.count()) > 0, `${tag}: a link naming the student who scored 3 shows that student ("3 Proficient")`);
+  // With no student named, "Student writing" still opens on the class-set camera.
+  await page.goto(`${BASE}/assessments?id=w-demo&tab=responses`, { waitUntil: "networkidle" });
+  await page.getByText("Scan student work").first().waitFor({ timeout: 15000 });
+  check((await page.locator(".class-scan-row").filter({ hasText: "Evidence" }).count()) === 0, `${tag}: with no student named, the class-set camera is still the default`);
+
+  // Same, without a reload (review of #248): from a student link, back to the
+  // list and into the test again inside the app -- the one-student panel must
+  // not stick.
+  await page.goto(`${BASE}/assessments?id=w-demo&tab=responses&student=${kids[0].id}`, { waitUntil: "networkidle" });
+  await page.locator(".class-scan-row").filter({ hasText: "Evidence" }).first().waitFor({ timeout: 15000 });
+  await page.getByText("All assessments").first().click();
+  await page.getByText("Opinion essay").first().click();
+  await page.getByRole("tab", { name: /Student writing/ }).click();
+  await page.getByText("Scan student work").first().waitFor({ timeout: 15000 });
+  check((await page.locator(".class-scan-row").filter({ hasText: "Evidence" }).count()) === 0, `${tag}: after a student link, reopening the test in the app is back on the camera`);
 
   await page.goto(`${BASE}/assessments?id=w-demo&tab=analysis`, { waitUntil: "networkidle" });
   const card = page.locator(".student-group-card").filter({ hasText: "Evidence" }).first();

@@ -1,6 +1,6 @@
 // A whole-test points total that is not a whole number (2.5) was lost on
 // save: assessments.points_possible was `integer` and sync_workspace wrote it
-// with safe_int, which turns '2.5' into NULL. Migration 20261020130000 makes
+// with safe_int, which turns '2.5' into NULL. Migration 20261023211236 makes
 // the column numeric and writes it with safe_numeric, keeping only a total
 // above 0 and at most 1,000,000, rounded to 0.01. Proven on the database by
 // supabase/checks/points-possible-round-trip.sql (run by the reviewer).

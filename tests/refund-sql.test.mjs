@@ -1,6 +1,6 @@
 // Only a failed other VERSION of a Generate gives its credit back (review of
-// #199). Proven when, in a scratch Postgres, migrations 20261105120000 and
-// 20261106120000 apply and the hand-run check
+// #199). Proven when, in a scratch Postgres, migrations 20261105012935 and
+// 20261105045856 apply and the hand-run check
 // supabase/checks/refund-lesson-generation.sql reports exactly what it
 // expects: a run whose flow failed is refunded once; one whose only failure
 // is an Add question is NOT; a run that worked, an unknown run, another
@@ -53,8 +53,8 @@ function runCheck() {
 }
 
 test("both migrations apply, and the check reports only a failed version refunds", () => {
-  pg.file("supabase/migrations/20261105120000_refund_lesson_generation.sql");
-  pg.file("supabase/migrations/20261106120000_refund_only_on_failed_version.sql");
+  pg.file("supabase/migrations/20261105012935_refund_lesson_generation.sql");
+  pg.file("supabase/migrations/20261105045856_refund_only_on_failed_version.sql");
   const out = runCheck();
   const m = /ROLLED_BACK expect (.*?) \| got ([\d ]+)/.exec(out);
   assert.ok(m, out);
@@ -62,11 +62,11 @@ test("both migrations apply, and the check reports only a failed version refunds
 });
 
 test("the earlier rule (any failed request) refunded a failed Add question too", () => {
-  pg.file("supabase/migrations/20261105120000_refund_lesson_generation.sql");
+  pg.file("supabase/migrations/20261105012935_refund_lesson_generation.sql");
   const m = /got ([\d ]+)/.exec(runCheck());
   assert.ok(m);
   const got = m[1].trim().split(" ").map(Number);
   assert.equal(got[6], 1, "failed_question_only refunded under the old function");
   // And back to the fixed one for anything after.
-  pg.file("supabase/migrations/20261106120000_refund_only_on_failed_version.sql");
+  pg.file("supabase/migrations/20261105045856_refund_only_on_failed_version.sql");
 });

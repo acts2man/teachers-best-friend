@@ -7,7 +7,7 @@
 // the check, and the second replace deleted whatever the first had added.
 //
 // The fix is sync_workspace_if_revision
-// (supabase/migrations/20261014120000_atomic_workspace_revision.sql): it locks
+// (supabase/migrations/20261014051245_atomic_workspace_revision.sql): it locks
 // the teacher_workspaces row, compares the revision and syncs, all in one
 // transaction. These tests run the real lib/teacher-server.ts updateWorkspace
 // against an in-memory database that models that row lock, plus a slow
@@ -23,7 +23,7 @@ const S = bundle("lib/teacher-server.ts", {
   "@/lib/supabase/service": "tests/invariants/fixtures/supabase-service.cjs",
 });
 
-const MIGRATION = "supabase/migrations/20261014120000_atomic_workspace_revision.sql";
+const MIGRATION = "supabase/migrations/20261014051245_atomic_workspace_revision.sql";
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
 /**

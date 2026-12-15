@@ -6,7 +6,7 @@
 //   - the billing page says so;
 //   - if any of the three fails, the credit is asked back and the server
 //     releases it only when a request of the same run really failed
-//     (refund_lesson_generation; migration 20261105120000, NOT applied), and
+//     (refund_lesson_generation; migration 20261105012935, NOT applied), and
 //     the screen shows what came back and says whether the credit came back;
 //   - a refusal for credit says so plainly, in lesson words, not "1 page";
 //   - the full lesson has room for its two new sections, and a lesson cut off
@@ -63,7 +63,7 @@ test("all three requests of a Generate share one run id, and a failure asks the 
   const refund = readFileSync("app/api/lessons/refund/route.ts", "utf8");
   assert.match(refund, /rpc\("refund_lesson_generation", \{\s*p_teacher: user,\s*p_run: parsed\.data\.lessonRun,/);
   assert.match(refund, /refunded: !error && Number\(data \?\? 0\) > 0/, "never claims a refund it did not make");
-  const sql = readFileSync("supabase/migrations/20261105120000_refund_lesson_generation.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261105012935_refund_lesson_generation.sql", "utf8");
   assert.match(sql, /f\.params->>'lessonRun' = p_run\s+and f\.status = 'failed'/, "only when a request of the run failed");
   assert.match(sql, /coalesce\(s\.params->>'lessonPart', 'full'\) = 'full'/);
   assert.match(sql, /grant execute on function public\.refund_lesson_generation\(uuid, text\) to service_role;/);

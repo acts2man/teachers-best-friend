@@ -1,5 +1,5 @@
 -- Not a migration. Run by hand AFTER
--- supabase/migrations/20261104120000_response_check_pages.sql has been applied.
+-- supabase/migrations/20261105180118_response_check_pages.sql has been applied.
 -- Safe on production: no DDL, and every write is inside a DO block that raises
 -- at the end, so the transaction rolls back and nothing it saved survives. The
 -- final ERROR line IS the result -- read it, it is not a failure.

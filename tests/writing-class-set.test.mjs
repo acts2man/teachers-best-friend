@@ -45,6 +45,23 @@ test("the writing responses tab renders the shared ClassScanPanel by default, on
   assert.match(assessments, /<WritingReview[\s\S]*?onUseClassSet=\{\(\) => setWritingUpload\("class"\)\}/);
 });
 
+test("a link naming a student opens that student on a writing test, not the class-set camera", () => {
+  // Since 17 Nov the class-set camera is the writing default, and it has no
+  // per-student view: "Back to student work" and the one-student scan's
+  // "ready to review" (both ?student=) landed on an empty camera step, and the
+  // one-student panel then showed the class's first student (15 Dec, found by
+  // scripts/browser-check/rubric-levels.mjs).
+  // ...and only while the address names one: the next test opened from the
+  // list is back on the camera (review of #248).
+  assert.match(assessments, /setWritingUpload\(params\.get\("student"\) \? "single" : "class"\);/);
+  const review = assessments.slice(assessments.indexOf("function WritingReview("));
+  assert.match(review, /const named = params\.get\("student"\);/);
+  assert.match(review, /useState\(namedHere \? named! : students\[0\]\?\.id \|\| ""\)/);
+  assert.match(review, /if \(named !== followed\) \{[\s\S]{0,80}?if \(namedHere\) setSelected\(named!\);/);
+  // "Add student work" still goes to the camera whatever the link says.
+  assert.match(assessments, /if \(isWritingAssessment\(a\)\) setWritingUpload\("class"\);/);
+});
+
 test("ClassScanPanel reuses the class-set machinery and branches ONLY grading for writing", () => {
   assert.match(classScan, /const writing = isWritingAssessment\(a\)/);
   // Shared machinery (so photos-never-lost, session/resume, reservations, move/swap/undo all hold).

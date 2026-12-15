@@ -3,7 +3,7 @@
 // "duplicate key value violates unique constraint responses_legacy_key").
 // Proven when, in a scratch Postgres holding production's schema and live
 // sync_workspace / get_workspace_json (tests/fixtures/workspace-schema.sql)
-// plus migration 20261104120000:
+// plus migration 20261105180118:
 //   - the failure is reproduced: answers that keep their ids while changing
 //     student are refused by responses_legacy_key;
 //   - a swap and a move made with lib/answer-mixups.ts save, and read back
@@ -55,7 +55,7 @@ let pg;
 test.before(() => {
   pg = startScratchPg();
   pg.file("tests/fixtures/workspace-schema.sql");
-  pg.file("supabase/migrations/20261104120000_response_check_pages.sql");
+  pg.file("supabase/migrations/20261105180118_response_check_pages.sql");
 });
 test.after(() => pg?.stop());
 
@@ -73,7 +73,7 @@ test("the first save, as the scan left it: the marks survive a reload", () => {
   assert.ok(r.ok, r.err);
   const back = load();
   assert.equal(back.assessments[0].responses.length, 4);
-  assert.ok(back.assessments[0].responses.every((x) => x.checkPages === true), "checkPages round-trips (migration 20261104120000)");
+  assert.ok(back.assessments[0].responses.every((x) => x.checkPages === true), "checkPages round-trips (migration 20261105180118)");
 });
 
 test("reproduced: answers that keep their ids while changing student are refused", () => {

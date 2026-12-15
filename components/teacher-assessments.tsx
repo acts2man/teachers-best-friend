@@ -248,6 +248,13 @@ export function AssessmentView() {
   useEffect(() => {
     setSelected(params.get("id"));
     setTab(params.get("tab") || "questions");
+    // A link that names a student ("Back to student work", the one-student
+    // scan's "ready to review") opens that student. On a writing test that is
+    // the one-student panel: the class-set camera, the default since 17 Nov,
+    // has no per-student view, so the link landed on an empty camera step.
+    // Any other address (the next test, the list) is back on the camera, so
+    // the one-student panel does not stick to the next writing test opened.
+    setWritingUpload(params.get("student") ? "single" : "class");
   }, [params]);
   useEffect(() => {
     // Leaving the Student-work tab, or switching tests, drops a held tap.
@@ -2641,7 +2648,19 @@ function WritingReview({
   onUseClassSet?: () => void;
 }) {
   const { aiReady, busy } = useTeacher();
-  const [selected, setSelected] = useState(students[0]?.id || "");
+  const params = useSearchParams();
+  // The student a link names, when it is in this class; else the first one.
+  const named = params.get("student");
+  const namedHere = !!named && students.some((s) => s.id === named);
+  const [selected, setSelected] = useState(namedHere ? named! : students[0]?.id || "");
+  // Follows the link when it changes (adjusted during render, React's pattern
+  // for state that tracks a prop); never overrides a student the teacher
+  // picked by hand from the same link.
+  const [followed, setFollowed] = useState(named);
+  if (named !== followed) {
+    setFollowed(named);
+    if (namedHere) setSelected(named!);
+  }
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState("");
   const input = useRef<HTMLInputElement>(null);

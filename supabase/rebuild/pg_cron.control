@@ -1,0 +1,9 @@
+# Stand-in for pg_cron, used only by scripts/db/rebuild-from-migrations.sh.
+# The real pg_cron needs shared_preload_libraries and a running scheduler; the
+# rebuild only needs cron.schedule / cron.unschedule / cron.job to exist so the
+# migrations that register jobs can run. Nothing here ever runs a job.
+comment = 'stand-in pg_cron for the migration rebuild check'
+default_version = '1.0'
+schema = 'pg_catalog'
+relocatable = false
+superuser = true

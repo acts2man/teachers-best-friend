@@ -251,7 +251,7 @@ test("READ_PROMPT_VERSION has been bumped past 1", () => {
 
 test("a migration adds the reuse_fingerprint column", () => {
   const sql = readFileSync(
-    "supabase/migrations/20260930260000_scan_reuse_fingerprint.sql",
+    "supabase/migrations/20261001172331_scan_reuse_fingerprint.sql",
     "utf8",
   );
   assert.match(sql, /add column if not exists reuse_fingerprint text/i);

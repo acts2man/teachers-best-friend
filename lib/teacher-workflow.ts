@@ -272,7 +272,7 @@ export function roundPoints(n: number): number {
 /**
  * A points total as a teacher typed it (the Edit dialog, the setup screen).
  * Blank is "no total" (undefined). Otherwise it must be above 0 and at most
- * 1,000,000 -- what the database keeps (20261020130000) -- and it is kept to
+ * 1,000,000 -- what the database keeps (20261023211236) -- and it is kept to
  * 0.01 like every other points value, so 2.5 stays 2.5. null when it is not a
  * usable total. It was rounded to a whole number, so a 2.5-point test read
  * back as 3.

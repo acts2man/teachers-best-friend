@@ -1,4 +1,4 @@
--- After 20261214120000_photo_retention_14_days.sql: every student photo is
+-- After 20261214205924_photo_retention_14_days.sql: every student photo is
 -- kept 14 days from its last upload, no longer: no live row may be set to
 -- outlive now() + 14 days (a re-upload renews to 14 days from that upload).
 --

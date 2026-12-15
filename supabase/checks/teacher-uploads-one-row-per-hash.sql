@@ -1,5 +1,5 @@
 -- Not a migration. Run by hand AFTER
--- supabase/migrations/20261026120000_teacher_uploads_one_live_row_per_hash.sql
+-- supabase/migrations/20261027214638_teacher_uploads_one_live_row_per_hash.sql
 -- has been applied -- by the reviewer, not by the PR's author. Pending until then.
 -- Safe on production: no DDL, and every write is inside a DO block that raises
 -- at the end, so the transaction rolls back and nothing it wrote survives (the
@@ -10,7 +10,7 @@
 --   1. no live duplicate is left: every (owner, hash) has at most one row that
 --      is neither purged nor superseded;
 --   2. inserting a row for bytes the teacher already has adds no row, and the
---      existing row's retention is at least 14 days from now (14 since 20261214120000; it was 30);
+--      existing row's retention is at least 14 days from now (14 since 20261214205924; it was 30);
 --   3. a purged row does not block a fresh upload of the same bytes;
 --   4. the unique index that refuses a second live row (two inserts at once
 --      both passing the trigger) exists and is unique and partial. Forcing

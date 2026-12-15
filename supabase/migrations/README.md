@@ -40,19 +40,47 @@ while, and two of them merged a pair of applied migrations into one file, which
 meant `supabase migration list` and this directory disagreed about what had run
 and in what order.
 
-## Three things to know
+## What to know
 
-**`20260908054530_add_teacher_workspace_backend.sql` is not in the applied
-history.** It creates `teacher_workspaces`, `teacher_uploads`, their RLS
-policies and the `teacher-documents` storage bucket. Those objects exist in
-production, but the migration was applied before migration tracking started,
-so the remote has no record of it. It is kept here because it is the only
-written account of how they were made. Do not expect
-`supabase migration list` to show it.
+**`20260908054530_add_teacher_workspace_backend.sql` was applied before migration
+tracking began.** It creates `teacher_workspaces`, `teacher_uploads`, their RLS policies
+and the `teacher-documents` storage bucket. Those objects exist in production, but until
+it is recorded production's history starts at `20260909173020`, and anything that replays
+that history (a Supabase branch, or a restore from it) stops at
+`20260909210815_tbf_18_demo_template_and_reset` with `relation
+"public.teacher_workspaces" does not exist`. That is exactly how the Supabase branch made
+on 15 Dec 2026 failed (18 migrations applied, then `MIGRATIONS_FAILED`), and the same
+failure reproduces on a scratch Postgres. `/mnt/project-files/migration-history/record-first-migration.sql`
+(prepared 15 Dec) records it as a row without re-running it, and records the
+`custom_standards_key` drop below; until Troy runs it, `supabase migration list` will not show
+this file.
 
-**Drift against production, re-measured 2026-12-14 (read-only).** 111 `.sql` files here,
-109 rows in `schema_migrations` (105 until the four below were recorded on 14 Dec). What does
-not line up, and why:
+**Rebuilding from scratch** (checked 2026-12-15 on a scratch Postgres 16, never on a real
+project). `scripts/db/rebuild-from-migrations.sh` replays every file here, in filename order,
+on an empty database with stand-ins for what Supabase provides first (`supabase/rebuild/`:
+roles, `auth.users`, `storage.*`, `net.http_*`, a catalog-only `pg_cron`, and Supabase's
+default grants on `public`), stops at the first file that fails, and then saves and reloads
+one class through `sync_workspace` / `get_workspace_json`. The `migrations` job in
+`.github/workflows/tests.yml` runs it on every pull request. On 15 Dec two rebuilds were
+compared with production's live catalog (read-only): columns, constraints, indexes, RLS
+flags and policies, views, triggers, function options, function bodies with comments and
+whitespace removed, and grants to `anon` / `authenticated` / `service_role`.
+- *From these files* (all but the not-yet-applied `20261215200000`): identical to production.
+- *From production's recorded history* (its 110 `statements`, 99 taken from these files
+  after an MD5 match and the 11 patch versions read from the database), with the
+  first migration put back: identical except one index. Production's recorded
+  `custom_standards_per_framework` is an in-place patch that does not drop the old
+  `custom_standards_key` on `(teacher_id, code)`; production lost that index by hand.
+  `20261215210000_drop_leftover_custom_standards_key.sql` drops it (a no-op on production).
+  With both rows added, the rebuild from history matches production on every check above.
+Not compared: data in config tables (`pipeline_config`, `plans`, `model_pricing`, the
+standards catalog), and whatever Supabase itself owns (`auth`, `storage`, `cron`).
+
+**Drift against production, re-measured 2026-12-15 (read-only).** 114 `.sql` files here,
+110 rows in `schema_migrations`. Files with no row: the first migration and
+`20261215210000` (both in the SQL file above), `20260930170000_grading_verdicts_reasoning_none`
+and `20261215200000_close_tenant_isolation_and_burst_gaps` (see below and
+`docs/system-map.md` §1.15). What does not line up, and why:
 
 - *Four files are live on production but were applied outside migration tracking*, so they
   had no row: `20261012190000_app_events_and_regression_replay`,
@@ -67,19 +95,23 @@ not line up, and why:
   still runs `responses` at reasoning `low` and `class_scan` at `medium` (the latter set on
   13 Oct, after this file was written). Applying it changes how grading runs, so it is a
   founder decision, not a cleanup. Until that decision is made, do not apply it and do not
-  record it.
-- *28 files from 23 Sep on carry a hand-picked timestamp, not the version production
-  recorded* (for example `20261214120000_photo_retention_14_days.sql` is
-  `20261214205924` on the server). The name after the timestamp matches in every case. This
-  breaks the naming rule above; renaming them also touches tests and docs that cite the
-  timestamps, so it is a separate change.
-- *Seven of those 28 ran on production as a narrower or patched version of the file*
+  record it. It only updates `pipeline_config` rows, so it changes no schema; a database
+  rebuilt from these files does carry its settings.
+- *28 files carried a hand-picked timestamp instead of the version production recorded.*
+  Renamed on 2026-12-15 to the recorded version (the name after the timestamp was already
+  the same), so every applied migration now has the file name `schema_migrations` gives it.
+  Tests, docs and `lib/` comments were updated; comments *inside* older migration files were
+  left alone (they are what ran), so a few still cite a pre-rename timestamp. The old name of
+  each is in this file's git history (`git log --follow`). Replaying in the new order was
+  checked to give the same schema.
+- *Eleven applied rows ran as a narrower or patched version of their file*
   (`persist_ela_area`, `persist_student_order`, `answer_key_check`,
   `points_final_answers_stable_order`, `atomic_workspace_revision`,
-  `custom_standards_per_framework`, `provider_deleted_at`): the recorded SQL differs from the
-  file even with comments and whitespace stripped. The ones read so far carry a header saying
-  they are the schema part or an in-place patch of the file. The end state was not compared
-  object by object.
+  `custom_standards_per_framework`, `class_grading_mode`, `refund_lesson_generation`,
+  `refund_only_on_failed_version`, `response_check_pages`, `provider_deleted_at`): the
+  recorded SQL differs from the file even with comments and whitespace stripped. All eleven
+  were read on 2026-12-15 and replayed; apart from `custom_standards_key` above they end in
+  the same schema as the files.
 
 **The history is not a clean linear design.** Several migrations replace
 functions defined a few files earlier — `get_workspace_json` is defined four

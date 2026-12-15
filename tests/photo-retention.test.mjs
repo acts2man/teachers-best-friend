@@ -65,10 +65,10 @@ test("the 14-day migration pulls live uploads in to 14 days and never lengthens 
 });
 
 test("re-uploading the same file renews it to 14 days, not 30: the reuse trigger is patched", () => {
-  // The one-row-per-hash trigger (20261026120000, on production) renewed a
+  // The one-row-per-hash trigger (20261027214638, on production) renewed a
   // reused row to 30 days. The 14-day migration patches that one fragment in
   // place (R9) and refuses to run if it is not found exactly once.
-  const orig = readFileSync(`${MIGRATIONS}/20261026120000_teacher_uploads_one_live_row_per_hash.sql`, "utf8");
+  const orig = readFileSync(`${MIGRATIONS}/20261027214638_teacher_uploads_one_live_row_per_hash.sql`, "utf8");
   assert.equal(orig.split("greatest(expires_at, now() + interval '30 days')").length - 1, 1, "the fragment the patch replaces");
   const f = migrations.find((m) => m.includes("photo_retention_14_days"));
   const sql = readFileSync(`${MIGRATIONS}/${f}`, "utf8");

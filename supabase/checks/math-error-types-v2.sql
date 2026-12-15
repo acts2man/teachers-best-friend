@@ -1,5 +1,5 @@
 -- Not a migration. Run by hand BEFORE
--- supabase/migrations/20261027120000_math_error_types_v2.sql is applied -- by
+-- supabase/migrations/20261027233134_math_error_types_v2.sql is applied -- by
 -- the reviewer, not by the PR's author. Pending until then.
 -- Safe on production: it runs that migration's statements (copied below,
 -- verbatim -- tests/math-error-types.test.mjs fails if they drift) inside a
@@ -56,7 +56,7 @@ begin
     where subject in ('Math', 'Mixed')
       and (error_type in (select name from chk_old) or suggested_error_type in (select name from chk_old));
 
-  -- ---- 20261027120000_math_error_types_v2.sql, verbatim from here ----
+  -- ---- 20261027233134_math_error_types_v2.sql, verbatim from here ----
   alter table public.student_responses
     add column if not exists legacy_error_type text,
     add column if not exists legacy_suggested_error_type text;

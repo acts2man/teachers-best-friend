@@ -81,7 +81,7 @@ test("the test page edits the date given; Settings and sign-up choose the school
 });
 
 test("the migration: a date column, both functions patched exactly once, nothing existing changed", () => {
-  const sql = readFileSync("supabase/migrations/20261027140000_assessment_date_given.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261027233158_assessment_date_given.sql", "utf8");
   assert.doesNotMatch(sql, /\bdrop\b|\bdelete\b|\bupdate public\./i);
   assert.match(sql, /add column if not exists date_given date;/);
   assert.match(sql, /raise exception 'date_given migration: % fragment found % times, expected 1: %'/);

@@ -1,5 +1,5 @@
 -- Not a migration. Run by hand AFTER
--- supabase/migrations/20261110120000_provider_deleted_at.sql is applied. Safe
+-- supabase/migrations/20261117023655_provider_deleted_at.sql is applied. Safe
 -- on production: every write is inside a DO block that raises at the end, so the
 -- transaction rolls back and nothing it wrote survives. The final ERROR line IS
 -- the result -- read it, it is not a failure.
