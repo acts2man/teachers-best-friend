@@ -74,10 +74,12 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await dialog.waitFor({ timeout: 8000 });
     await input.fill("Half Typed");
     await page.evaluate((id) => history.pushState(null, "", "/students?id=" + id), other.id);
+    // Wait for the page to show the other student, not just for the address.
+    await page.waitForFunction((n) => document.querySelector("h1")?.textContent === n, other.name, { timeout: 8000 });
     await page.waitForTimeout(400);
     check(!(await dialog.isVisible()), `${tag}: the box closes when the page moves to another student`);
     await page.evaluate(() => history.back());
-    await page.waitForFunction(() => location.search.includes("id=s1"), null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Renamed Placeholder", null, { timeout: 8000 });
     await page.waitForTimeout(400);
     const reopened = await dialog.isVisible();
     check(!reopened, `${tag}: coming back does not reopen the half-typed box`);
