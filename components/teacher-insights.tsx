@@ -1262,8 +1262,9 @@ export function StudentsView() {
   // while `renaming.id` is the open student), but the typed text and any error
   // used to wait in state, so coming Back reopened the box mid-edit. Dropped on
   // any change of student, so Rename always opens on the name as saved. Reset
-  // during render, not in an effect (docs/url-derived-state.md): the render
-  // for the new student never sees the old student's box.
+  // during render, not in an effect (docs/url-derived-state.md), so no render
+  // that shows the new student holds the old student's box. (`selected` itself
+  // still arrives one render late through the params effect above.)
   const [renameKeyedTo, setRenameKeyedTo] = useState(student?.id);
   if (renameKeyedTo !== student?.id) {
     setRenameKeyedTo(student?.id);
