@@ -57,7 +57,7 @@ console.log("student count on page:", (home.body.match(/Amelia R\.|Benjamin L\./
 
 // Click every sidebar destination the way a teacher would.
 const DEST = [
-  ["Assessments","/assessments"], ["Lesson plans","/lessons"], ["Classes","/classes"],
+  ["Assessments","/assessments"], ["Lesson Planning","/lessons"], ["Classes","/classes"],
   ["Standards","/standards"], ["How to use","/guide"],
 ];
 console.log("\n=== CLICKING THROUGH THE SIDEBAR ===");

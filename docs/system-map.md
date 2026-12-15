@@ -182,6 +182,16 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - A whole-stack upload marks its pages `stack: true`; its pile is split by names, never
     graded as one declared student, and declared piles beside it stay one student each
     (`groupMixedPiles`, `namePilesFor`; G3, G17).
+- **Collecting a finished job** (`GET /api/analyze/[scanId]`). The result is written to
+  `scans.result` **before** usage is recorded (which flips the row to `complete`), the pages are
+  settled and the provider's copy is deleted. The write is tried up to 3 times
+  (`storeScanResult`, `lib/scan-result-store.ts`). If it still fails, the poll stops there with
+  a 500 and an `app_events` row (`result not stored`): nothing is charged, the row stays
+  `analyzing` and the provider copy is kept, so the browser's next poll collects the same job
+  again and retries the write. If it never lands, the provider copy expires (about 10 minutes)
+  and the 404 branch hands the pages back. Before this (found 14 Dec 2026), a failed write was
+  only logged: the pages were charged, the row went `complete` with no result, and the
+  provider copy was deleted, so a resume or another device found nothing to collect.
 
 ### 1.7 Matching screen (teacher review)
 
@@ -196,6 +206,12 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - Repeated off-roster names are marked `unassigned: "repeated"` (`:870-881`).
 - Teacher edits: `updateGroup`, `toggleDiscard`, `chooseStudent`, and the split "These are 2
   different students" (`components/teacher-class-scan.tsx:1006`, `:1010`, `:1185`, `:1092`).
+- **Roster names are what pages are matched against.** A teacher fixes a typo with Rename on
+  the student page (`renameStudent`, `lib/teacher-classes.ts`; added 15 Dec 2026). It changes only
+  `name`, so grades, pages, evidence and groups (all keyed by id) follow; it refuses a blank name
+  and a name another student in the same class has (`nameKey`), since two students under one
+  name leave a page with no way to pick between them. The name persists through `students.display_label`
+  (`sync_workspace` updates it on conflict; `get_workspace_json` reads it back as `name`).
 - **Save is blocked** while any row still has candidates or is unassigned (`:1029`, button at
   `:1645`).
 
