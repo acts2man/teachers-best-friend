@@ -17,7 +17,17 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const BATCH = 200;
 
+// One run used to take a single batch of 200 rows per table and stop. A class
+// scan writes two rows per page (the page and its name strip), so a busy day
+// -- 169 rows on 19 Nov 2026, one class set short of 200 -- would leave the
+// rest for the next day's run, a day past the 14 days the published pages
+// promise. Now a run keeps taking batches until none is left, a batch moves
+// nothing (every row in it failed; the next run tries them again), or this
+// much time has passed, well inside the edge runtime's own wall-clock limit.
+const BUDGET_MS = 50_000;
+
 type Row = { id: string; object_path: string; bucket_id?: string | null };
+type Report = { due: number; deleted: number; more?: true; failures?: string[]; error?: string };
 
 Deno.serve(async () => {
   const url = Deno.env.get("SUPABASE_URL");
@@ -29,67 +39,82 @@ Deno.serve(async () => {
     );
   }
   const db = createClient(url, key);
-  const report: Record<string, unknown> = {};
+  const report: Record<string, Report> = {};
+  const started = Date.now();
 
   for (const table of ["teacher_uploads", "uploads"] as const) {
-    const { data, error } = await db
-      .from(table)
-      .select(table === "uploads" ? "id, object_path, bucket_id" : "id, object_path")
-      .is("purged_at", null)
-      .lte("expires_at", new Date().toISOString())
-      .limit(BATCH);
-
-    if (error) {
-      report[table] = { error: error.message };
-      continue;
-    }
-    const rows = (data ?? []) as Row[];
-    if (rows.length === 0) {
-      report[table] = { due: 0, deleted: 0 };
-      continue;
-    }
-
-    // Group by bucket so one call per bucket removes its objects.
-    const byBucket = new Map<string, Row[]>();
-    for (const row of rows) {
-      const bucket = row.bucket_id ?? "teacher-documents";
-      byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), row]);
-    }
-
-    const purgedIds: string[] = [];
+    const out: Report = { due: 0, deleted: 0 };
+    report[table] = out;
     const failures: string[] = [];
-    for (const [bucket, bucketRows] of byBucket) {
-      // Never the regression fixtures: those are copies a teacher agreed to
-      // keep for testing, deleted by revoking them or with the account. No
-      // upload row points there today; this keeps it that way by construction.
-      if (bucket === "regression-fixtures") continue;
-      const paths = bucketRows.map((r) => r.object_path).filter(Boolean);
-      const { error: rmError } = await db.storage.from(bucket).remove(paths);
-      if (rmError) {
-        // Leave purged_at unset so the next run retries rather than
-        // reporting work as deleted when the file is still there.
-        failures.push(`${bucket}: ${rmError.message}`);
-        continue;
-      }
-      purgedIds.push(...bucketRows.map((r) => r.id));
-    }
 
-    if (purgedIds.length > 0) {
-      const { error: markError } = await db
+    for (;;) {
+      const { data, error } = await db
         .from(table)
-        .update({ purged_at: new Date().toISOString() })
-        .in("id", purgedIds);
-      if (markError) failures.push(`mark: ${markError.message}`);
-    }
+        .select(table === "uploads" ? "id, object_path, bucket_id" : "id, object_path")
+        .is("purged_at", null)
+        .lte("expires_at", new Date().toISOString())
+        .limit(BATCH);
 
-    report[table] = {
-      due: rows.length,
-      deleted: purgedIds.length,
-      ...(failures.length ? { failures } : {}),
-    };
+      if (error) {
+        out.error = error.message;
+        break;
+      }
+      const rows = (data ?? []) as Row[];
+      if (rows.length === 0) break;
+
+      // Group by bucket so one call per bucket removes its objects.
+      const byBucket = new Map<string, Row[]>();
+      for (const row of rows) {
+        const bucket = row.bucket_id ?? "teacher-documents";
+        byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), row]);
+      }
+
+      const purgedIds: string[] = [];
+      for (const [bucket, bucketRows] of byBucket) {
+        // Never the regression fixtures: those are copies a teacher agreed to
+        // keep for testing, deleted by revoking them or with the account. No
+        // upload row points there today; this keeps it that way by construction.
+        if (bucket === "regression-fixtures") continue;
+        const paths = bucketRows.map((r) => r.object_path).filter(Boolean);
+        const { error: rmError } = await db.storage.from(bucket).remove(paths);
+        if (rmError) {
+          // Leave purged_at unset so the next run retries rather than
+          // reporting work as deleted when the file is still there.
+          failures.push(`${bucket}: ${rmError.message}`);
+          continue;
+        }
+        purgedIds.push(...bucketRows.map((r) => r.id));
+      }
+
+      let marked = 0;
+      if (purgedIds.length > 0) {
+        const { error: markError } = await db
+          .from(table)
+          .update({ purged_at: new Date().toISOString() })
+          .in("id", purgedIds);
+        if (markError) failures.push(`mark: ${markError.message}`);
+        else marked = purgedIds.length;
+      }
+
+      out.due += rows.length;
+      out.deleted += marked;
+      if (rows.length < BATCH) break;
+      // Nothing moved: the same rows would come back forever. Stop; the next
+      // run tries them again, and the overdue count shows they are waiting.
+      if (marked === 0 || Date.now() - started > BUDGET_MS) {
+        out.more = true;
+        break;
+      }
+    }
+    if (failures.length) out.failures = failures;
   }
 
-  return new Response(JSON.stringify({ ok: true, ...report }), {
+  // A run that could not delete everything it was due to answers 500, so the
+  // call's own record (net._http_response) shows it. pg_cron marks the job
+  // "succeeded" either way: it only records that the request was sent.
+  const ok = Object.values(report).every((r) => !r.error && !r.failures && !r.more);
+  return new Response(JSON.stringify({ ok, ...report }), {
+    status: ok ? 200 : 500,
     headers: { "Content-Type": "application/json" },
   });
 });
