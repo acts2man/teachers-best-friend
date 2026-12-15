@@ -4,6 +4,8 @@
 // refused with a sentence and nothing is saved; a new name is saved (the PUT
 // to /api/workspace carries it, same id) and shows as the heading. Demo data
 // with placeholder names; /api/* mocked; nothing is requested from the AI.
+// Also: a half-typed rename is dropped when the page moves to another student,
+// so coming back never reopens the box on stale text.
 import { chromium } from "playwright";
 import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
@@ -63,6 +65,31 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check((await page.locator("h1").first().innerText()) === "Renamed Placeholder", `${tag}: the heading shows the new name`);
     check(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${tag}: nothing scrolls sideways`);
     await page.screenshot({ path: join(OUT, `rename-student-saved-${W}.png`) });
+
+    // A half-typed rename does not follow the teacher around. Type into the
+    // box, let the address move to another student (the browser's Back/Forward
+    // does this while the box is open), then come back: the box is closed, and
+    // Rename opens on the saved name, not on what was typed before.
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    await dialog.waitFor({ timeout: 8000 });
+    await input.fill("Half Typed");
+    await page.evaluate((id) => history.pushState(null, "", "/students?id=" + id), other.id);
+    // Wait for the page to show the other student, not just for the address.
+    await page.waitForFunction((n) => document.querySelector("h1")?.textContent === n, other.name, { timeout: 8000 });
+    await page.waitForTimeout(400);
+    check(!(await dialog.isVisible()), `${tag}: the box closes when the page moves to another student`);
+    await page.evaluate(() => history.back());
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Renamed Placeholder", null, { timeout: 8000 });
+    await page.waitForTimeout(400);
+    const reopened = await dialog.isVisible();
+    check(!reopened, `${tag}: coming back does not reopen the half-typed box`);
+    if (reopened) await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    await dialog.waitFor({ timeout: 8000 });
+    check(
+      (await input.inputValue()) === "Renamed Placeholder",
+      `${tag}: Rename opens on the saved name, not the text typed before ("${await input.inputValue()}")`,
+    );
   } catch (e) {
     fail.push(`${tag}: ${String(e).split("\n")[0]}`);
   }

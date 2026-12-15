@@ -1257,6 +1257,20 @@ export function StudentsView() {
   const setFocus = (code: string) =>
     setFocusOverride({ for: student?.id ?? null, code });
   useEffect(() => setNote(student?.notes || ""), [student?.id]);
+  // A rename left half-typed belongs to the student it was typed for. The box
+  // already closes when the page moves to another student (it is open only
+  // while `renaming.id` is the open student), but the typed text and any error
+  // used to wait in state, so coming Back reopened the box mid-edit. Dropped on
+  // any change of student, so Rename always opens on the name as saved. Reset
+  // during render, not in an effect (docs/url-derived-state.md), so no render
+  // that shows the new student holds the old student's box. (`selected` itself
+  // still arrives one render late through the params effect above.)
+  const [renameKeyedTo, setRenameKeyedTo] = useState(student?.id);
+  if (renameKeyedTo !== student?.id) {
+    setRenameKeyedTo(student?.id);
+    setRenaming(null);
+    setRenameError("");
+  }
   // Grade-book order: by last initial, then first name. The roster grid and the
   // exported report both read from this, so a teacher sees the same order they
   // keep their grade book in rather than insertion order.
