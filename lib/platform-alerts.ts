@@ -16,7 +16,8 @@ import { createServiceClient } from "@/lib/supabase/service";
 export type AlertKind =
   | "out_of_credit"
   | "platform_cost_cap"
-  | "teacher_cost_cap";
+  | "teacher_cost_cap"
+  | "teacher_burst_cap";
 
 /**
  * Files an alert. Never throws.
@@ -112,5 +113,20 @@ export async function alertTeacherCap(
     `A teacher reached their $${cap.toFixed(2)} daily safety limit.`,
     { teacher_id: teacherId, cap_usd: cap, spent_usd: spent },
     `teacher_cost_cap:${teacherId}:${pacificDay()}`,
+  );
+}
+
+/**
+ * A teacher hit the burst cap: 20 analyses running at once (scans_in_flight_cap,
+ * migration 20261215200000). The app itself runs at most 7, so this means
+ * several tabs or devices at once, a client stuck in a loop, or someone
+ * scripting the API. Deduped per teacher per day.
+ */
+export async function alertTeacherBurst(teacherId: string, detail: string): Promise<void> {
+  await recordAlert(
+    "teacher_burst_cap",
+    "A teacher had 20 analyses running at once and a new one was refused.",
+    { teacher_id: teacherId, detail },
+    `teacher_burst_cap:${teacherId}:${pacificDay()}`,
   );
 }
