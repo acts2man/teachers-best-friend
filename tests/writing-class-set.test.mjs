@@ -51,7 +51,9 @@ test("a link naming a student opens that student on a writing test, not the clas
   // "ready to review" (both ?student=) landed on an empty camera step, and the
   // one-student panel then showed the class's first student (15 Dec, found by
   // scripts/browser-check/rubric-levels.mjs).
-  assert.match(assessments, /if \(params\.get\("student"\)\) setWritingUpload\("single"\);/);
+  // ...and only while the address names one: the next test opened from the
+  // list is back on the camera (review of #248).
+  assert.match(assessments, /setWritingUpload\(params\.get\("student"\) \? "single" : "class"\);/);
   const review = assessments.slice(assessments.indexOf("function WritingReview("));
   assert.match(review, /const named = params\.get\("student"\);/);
   assert.match(review, /useState\(namedHere \? named! : students\[0\]\?\.id \|\| ""\)/);

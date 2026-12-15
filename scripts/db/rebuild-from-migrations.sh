@@ -24,7 +24,7 @@ PG_CONFIG="${PG_CONFIG:-$(command -v pg_config || echo /usr/lib/postgresql/16/bi
 BIN="${PGBIN:-$("$PG_CONFIG" --bindir)}"
 SHARE="$("$PG_CONFIG" --sharedir)/extension"
 PORT="${PGPORT_REBUILD:-55432}"
-WORK="$(mktemp -d)"
+WORK=""
 DB=rebuild
 
 # pg_config on Debian/Ubuntu can point at a client-only bindir; prefer the server's.
@@ -32,6 +32,13 @@ if [ ! -x "$BIN/initdb" ] && [ -x /usr/lib/postgresql/16/bin/initdb ]; then BIN=
 [ -x "$BIN/initdb" ] || { echo "No initdb in $BIN. Install the Postgres 16 server." >&2; exit 2; }
 [ -f "$SHARE/vector.control" ] || { echo "pgvector is not installed in $SHARE (apt: postgresql-16-pgvector)." >&2; exit 2; }
 
+# Never overwrite a real pg_cron: the stand-in replaces its control file, which
+# would break the real extension on a developer's machine (review of #248).
+if [ -f "$SHARE/pg_cron.control" ] && ! grep -q "stand-in pg_cron" "$SHARE/pg_cron.control"; then
+  echo "A real pg_cron is installed in $SHARE; this script would replace it with a stand-in." >&2
+  echo "Run it on a machine without pg_cron (CI does), or remove the postgresql-16-cron package first." >&2
+  exit 2
+fi
 if ! cmp -s "$REBUILD/pg_cron--1.0.sql" "$SHARE/pg_cron--1.0.sql" || ! cmp -s "$REBUILD/pg_cron.control" "$SHARE/pg_cron.control"; then
   if [ -w "$SHARE" ]; then SUDO=""; else SUDO="sudo"; fi
   $SUDO rm -f "$SHARE"/pg_cron--*.sql
@@ -39,9 +46,10 @@ if ! cmp -s "$REBUILD/pg_cron--1.0.sql" "$SHARE/pg_cron--1.0.sql" || ! cmp -s "$
 fi
 
 cleanup() {
-  if [ -z "${KEEP:-}" ]; then "$BIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"; fi
+  if [ -n "$WORK" ] && [ -z "${KEEP:-}" ]; then "$BIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"; fi
 }
 trap cleanup EXIT
+WORK="$(mktemp -d)"
 
 "$BIN/initdb" -D "$WORK/data" -U postgres -A trust -E UTF8 --locale=C.UTF-8 >/dev/null
 "$BIN/pg_ctl" -D "$WORK/data" -o "-p $PORT -k $WORK -c listen_addresses=''" -l "$WORK/log" -w start >/dev/null
@@ -53,7 +61,7 @@ PSQL=("$BIN/psql" -h "$WORK" -p "$PORT" -U postgres -X -q -v ON_ERROR_STOP=1)
 applied=0
 for f in "$MIGRATIONS"/*.sql; do
   if ! "${PSQL[@]}" -d "$DB" --single-transaction -f "$f" >/dev/null 2>"$WORK/err"; then
-    grep -v '^psql:.*NOTICE' "$WORK/err" | head -20 >&2
+    { grep -v '^psql:.*NOTICE' "$WORK/err" || true; } | head -20 >&2
     echo "FAILED at $(basename "$f") after $applied migrations applied cleanly." >&2
     exit 1
   fi

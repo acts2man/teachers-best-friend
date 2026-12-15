@@ -252,7 +252,9 @@ export function AssessmentView() {
     // scan's "ready to review") opens that student. On a writing test that is
     // the one-student panel: the class-set camera, the default since 17 Nov,
     // has no per-student view, so the link landed on an empty camera step.
-    if (params.get("student")) setWritingUpload("single");
+    // Any other address (the next test, the list) is back on the camera, so
+    // the one-student panel does not stick to the next writing test opened.
+    setWritingUpload(params.get("student") ? "single" : "class");
   }, [params]);
   useEffect(() => {
     // Leaving the Student-work tab, or switching tests, drops a held tap.

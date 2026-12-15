@@ -72,6 +72,17 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await page.getByText("Scan student work").first().waitFor({ timeout: 15000 });
   check((await page.locator(".class-scan-row").filter({ hasText: "Evidence" }).count()) === 0, `${tag}: with no student named, the class-set camera is still the default`);
 
+  // Same, without a reload (review of #248): from a student link, back to the
+  // list and into the test again inside the app -- the one-student panel must
+  // not stick.
+  await page.goto(`${BASE}/assessments?id=w-demo&tab=responses&student=${kids[0].id}`, { waitUntil: "networkidle" });
+  await page.locator(".class-scan-row").filter({ hasText: "Evidence" }).first().waitFor({ timeout: 15000 });
+  await page.getByText("All assessments").first().click();
+  await page.getByText("Opinion essay").first().click();
+  await page.getByRole("tab", { name: /Student writing/ }).click();
+  await page.getByText("Scan student work").first().waitFor({ timeout: 15000 });
+  check((await page.locator(".class-scan-row").filter({ hasText: "Evidence" }).count()) === 0, `${tag}: after a student link, reopening the test in the app is back on the camera`);
+
   await page.goto(`${BASE}/assessments?id=w-demo&tab=analysis`, { waitUntil: "networkidle" });
   const card = page.locator(".student-group-card").filter({ hasText: "Evidence" }).first();
   await card.waitFor({ timeout: 15000 });
