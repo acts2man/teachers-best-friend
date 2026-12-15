@@ -118,7 +118,7 @@ jobs:
           # at random is the furniture CLAUDE.md warns about, and it would
           # teach everyone to ignore this job. Stabilise that assertion (wait
           # for the scroll to settle rather than a fixed sleep), then add it.
-          for c in scan-safety keep-matching add-student-work upload-reload page-mixup writing-class-set confirm-matches routes; do
+          for c in scan-safety keep-matching add-student-work upload-reload page-mixup writing-class-set confirm-matches remove-student-photos routes; do
             echo "::group::$c"
             if node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; fail=1; fi
             echo "::endgroup::"

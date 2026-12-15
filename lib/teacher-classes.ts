@@ -261,6 +261,31 @@ export function namesFromText(text: string) {
 }
 
 /**
+ * Whether a test's blank pages may sit in `uploadIds` unlabelled, so that a
+ * student's page with the same bytes (one upload per content hash) could BE
+ * the blank test -- in which case no student page may be unlinked from
+ * `uploadIds` (it waits for the retention purge instead).
+ *
+ * In all the code since it was imported to this repo (#154, 14 Oct 2026) every read of a blank test records its pages in
+ * `assignmentUploadIds`; the answer key's in `answerKeyUploadIds`; every
+ * student path in `studentUploadIds`. So a test made after that with no
+ * assignment pages HAS no blank test (a writing test, a typed key). Only a
+ * test made before it can hide one. Note the database returns a missing list
+ * as `[]` (get_workspace_json coalesces it), never undefined, so `[]` alone
+ * cannot mark an old test: that check never fired on real data, and the
+ * `!length` check that replaced it treated every writing test as old and
+ * deleted none of its essays (reviews of #235). A test with no `createdAt`
+ * counts as old.
+ */
+export const ASSIGNMENT_PAGES_RECORDED_SINCE = "2026-10-15";
+export function blankMayHideInUploadIds(
+  a: Pick<Assessment, "assignmentUploadIds" | "createdAt">,
+): boolean {
+  if (a.assignmentUploadIds?.length) return false;
+  return !(a.createdAt && a.createdAt >= ASSIGNMENT_PAGES_RECORDED_SINCE);
+}
+
+/**
  * Takes one student off a roster: the record itself, their graded responses on
  * every assessment, the scanned pages linked to them, and their place in any
  * group.
@@ -271,28 +296,65 @@ export function namesFromText(text: string) {
  * without this they were permanent. Pure; the caller persists the result.
  */
 export function removeStudent(w: Workspace, studentId: string): Workspace {
-  return {
+  return removeStudentAndPages(w, studentId).workspace;
+}
+
+/**
+ * removeStudent, plus the upload ids the caller must then delete from storage.
+ *
+ * The delete dialog tells the teacher the student's "scanned pages go with
+ * them". They did not: the pages were unlinked from `studentUploadIds` only,
+ * while a class scan, the one-student scan and the writing upload also list
+ * each student's pages in the test's `uploadIds` -- so the test kept naming
+ * them, `uploadsNoLongerUsed` never returned them, and nothing deleted them
+ * (the same under-delete #228/#229 fixed for removing a class). Now they are
+ * unlinked there too, and returned for deletion when nothing else uses them.
+ *
+ * The same bytes are one upload, so the student's page can also be another
+ * student's page, the blank test, a key page or a remaining answer's crop:
+ * those stay linked and are never deleted. On a test made before assignment
+ * pages were recorded (blankMayHideInUploadIds), its blank pages may sit only
+ * in `uploadIds`, mixed with the students' pages: nothing is unlinked there,
+ * and those pages wait for the retention purge.
+ */
+export function removeStudentAndPages(w: Workspace, studentId: string) {
+  const pages = new Set<string>();
+  const assessments = w.assessments.map((a): Assessment => {
+    const mine = a.studentUploadIds?.[studentId];
+    const inPile = a.studentOrder?.includes(studentId);
+    if (!mine && !inPile && !a.responses.some((r) => r.studentId === studentId)) return a;
+    for (const u of mine || []) pages.add(u);
+    const studentUploadIds = Object.fromEntries(
+      Object.entries(a.studentUploadIds || {}).filter(([id]) => id !== studentId),
+    );
+    const responses = a.responses.filter((r) => r.studentId !== studentId);
+    const kept = new Set<string>([
+      ...Object.values(studentUploadIds).flatMap((list) => list || []),
+      ...(a.assignmentUploadIds || []),
+      ...(a.answerKeyUploadIds || []),
+      ...responses.flatMap((r) => (r.answerRegion?.uploadId ? [r.answerRegion.uploadId] : [])),
+    ]);
+    const legacy = blankMayHideInUploadIds(a);
+    const unlinked = new Set(legacy ? [] : (mine || []).filter((u) => !kept.has(u)));
+    return {
+      ...a,
+      responses,
+      uploadIds: (a.uploadIds || []).filter((u) => !unlinked.has(u)),
+      studentUploadIds,
+      ...(a.studentOrder ? { studentOrder: a.studentOrder.filter((id) => id !== studentId) } : {}),
+    };
+  });
+  const workspace: Workspace = {
     ...w,
     students: w.students.filter((s) => s.id !== studentId),
-    assessments: w.assessments.map((a) => {
-      if (!a.studentUploadIds?.[studentId] && !a.responses.some((r) => r.studentId === studentId))
-        return a;
-      return {
-        ...a,
-        responses: a.responses.filter((r) => r.studentId !== studentId),
-        studentUploadIds: Object.fromEntries(
-          Object.entries(a.studentUploadIds || {}).filter(
-            ([id]) => id !== studentId,
-          ),
-        ),
-      };
-    }),
+    assessments,
     groups: (w.groups || []).map((g) =>
       g.studentIds?.includes(studentId)
         ? { ...g, studentIds: g.studentIds.filter((id) => id !== studentId) }
         : g,
     ),
   };
+  return { workspace, uploadIds: uploadsNoLongerUsed(workspace, pages) };
 }
 
 /**
@@ -410,8 +472,9 @@ export function removeFromClass(w: Workspace, assessmentId: string, classId: str
   // sit only in uploadIds, mixed with the students' pages, and a leaving
   // student's page with the blank's bytes cannot be told from the blank. Unlink
   // nothing there (the old behaviour: those pages wait for the retention
-  // purge) rather than risk deleting the blank test.
-  const legacy = a.assignmentUploadIds === undefined;
+  // purge) rather than risk deleting the blank test. Which tests those are:
+  // blankMayHideInUploadIds (reviews of #235).
+  const legacy = blankMayHideInUploadIds(a);
   const unlinked = new Set(legacy ? [] : [...pages].filter((u) => !kept.has(u)));
   const next: Assessment = {
     ...a,
@@ -504,8 +567,10 @@ export function removeClass(w: Workspace, classId: string) {
     // assignment pages of its own: there uploadIds IS the blank test (the test
     // page falls back to it), and a student's page with the same bytes is the
     // same upload id, so stripping it could delete the blank test. Such a
-    // test keeps the id, and its file waits for the retention purge.
-    const blankInUploads = !a.assignmentUploadIds?.length;
+    // test keeps the id, and its file waits for the retention purge. Only a
+    // test from before assignment pages were recorded can be such a test
+    // (blankMayHideInUploadIds; a newer writing test has no blank at all).
+    const blankInUploads = blankMayHideInUploadIds(a);
     assessments.push({
       ...a,
       ...(inClass ? { classId: rest[0], classIds: rest.slice(1) } : {}),
