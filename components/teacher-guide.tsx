@@ -23,6 +23,7 @@ const steps = [
     points: [
       "Open Classes and press Add class. Name it the way you think about it, such as Period 3 · Math 7, and choose your state’s standards.",
       "Open the class and press Add students. Photograph a printed roster or upload a PDF and the names fill in for your review, or type them one per line.",
+      "Spelled a name wrong? Open the student and press Rename. Their grades, scanned pages, and evidence stay with them.",
       "Switch between classes anytime with the classroom switcher in the top bar.",
     ],
     tip: "The Explorers sample class is fictional. Use it to explore, then add your own classes when you’re ready.",
@@ -81,7 +82,7 @@ const steps = [
   },
   {
     title: "Plan the reteach lesson",
-    where: "Lesson plans",
+    where: "Lesson Planning",
     lead: "Choose a different way to teach the skill, generate a full plan, and keep it where you can find it.",
     points: [
       "Start from a missed problem, a shared skill gap, or a student’s standards report. The student, standard, and observations carry over.",
@@ -111,7 +112,7 @@ const legend = [
   },
   {
     icon: BookOpen,
-    name: "Lesson plans",
+    name: "Lesson Planning",
     text: "Build a reteach lesson for a student or group, then keep it on your saved plans.",
   },
   {

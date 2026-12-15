@@ -165,6 +165,53 @@ test("the purge removes a 15-day-old upload and keeps a 13-day-old one", async (
   assert.equal(tables.teacher_uploads.find((r) => r.id === "u13").purged_at, null, "13-day row untouched");
 });
 
+// 14 Dec 2026: one run used to purge one batch of 200 rows per table and stop,
+// so a day with more than 200 due rows left the rest a day past 14 days.
+test("one run purges every due row, however many batches that takes", async () => {
+  const now = Date.now();
+  const rows = Array.from({ length: 450 }, (_, i) => upload("old" + i, 15, now));
+  rows.push(upload("new", 13, now));
+  const tables = { teacher_uploads: rows, uploads: [] };
+  const bucket = new Set(rows.map((r) => "teacher-documents/" + r.object_path));
+  const handler = await loadPurge(fakeSupabase(tables, bucket));
+  const res = await handler(new Request("http://fake/"));
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.ok, true);
+  assert.deepEqual(body.teacher_uploads, { due: 450, deleted: 450 });
+  assert.deepEqual([...bucket], ["teacher-documents/t/new"]);
+  assert.equal(tables.teacher_uploads.filter((r) => !r.purged_at).length, 1);
+});
+
+test("a storage failure leaves the rows for the next run, stops after one pass, and answers 500", async () => {
+  const now = Date.now();
+  const tables = { teacher_uploads: Array.from({ length: 250 }, (_, i) => upload("x" + i, 15, now)), uploads: [] };
+  const fake = fakeSupabase(tables, new Set());
+  let removes = 0;
+  fake.storage.from = () => ({ remove: () => { removes++; return Promise.resolve({ error: { message: "503 from storage" } }); } });
+  const handler = await loadPurge(fake);
+  const res = await handler(new Request("http://fake/"));
+  const body = await res.json();
+  assert.equal(res.status, 500, "pg_cron only logs 'succeeded'; the reply itself has to say it failed");
+  assert.equal(body.ok, false);
+  assert.equal(removes, 1, "one failed batch, not a loop over the same rows");
+  assert.equal(body.teacher_uploads.deleted, 0);
+  assert.equal(body.teacher_uploads.more, true);
+  assert.deepEqual(body.teacher_uploads.failures, ["teacher-documents: 503 from storage"]);
+  assert.ok(tables.teacher_uploads.every((r) => r.purged_at === null), "nothing marked purged that is still there");
+});
+
+test("the purge never touches the regression-fixtures bucket", async () => {
+  const now = Date.now();
+  const fixture = { ...upload("f", 15, now), bucket_id: "regression-fixtures" };
+  const tables = { teacher_uploads: [], uploads: [fixture] };
+  const bucket = new Set(["regression-fixtures/t/f"]);
+  const handler = await loadPurge(fakeSupabase(tables, bucket));
+  await handler(new Request("http://fake/"));
+  assert.deepEqual([...bucket], ["regression-fixtures/t/f"]);
+  assert.equal(fixture.purged_at, null);
+});
+
 // ---- 3. what the pages and the app say -----------------------------------
 
 const LEGAL = ["privacy", "how-we-use-ai", "student-data-privacy", "dpa"].map((p) => [p, readFileSync(`content/legal/${p}.md`, "utf8")]);

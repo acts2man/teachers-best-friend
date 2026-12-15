@@ -252,7 +252,7 @@ test("every caller tells the teacher about pages a scan kept", () => {
     // Delete, re-read, and "Remove from this class" (review of #202).
     "components/teacher-assessments.tsx": 3,
     "components/teacher-classes.tsx": 2,
-    "components/teacher-insights.tsx": 1,
+    "components/teacher-insights.tsx": 2, // clear the roster; delete one student
     // teacher-review.tsx: none since confirming stopped deleting (photo retention, #133).
     "components/teacher-scan.tsx": 2,
   };

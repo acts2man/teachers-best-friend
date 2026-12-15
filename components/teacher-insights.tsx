@@ -82,7 +82,9 @@ import {
   clearClassStudents,
   compareByLastName,
   ensureDistinctNames,
-  removeStudent,
+  removeStudentAndPages,
+  renameStudent,
+  STUDENT_NAME_MAX,
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
 import { MAX_PER_ADD } from "@/lib/roster-import";
@@ -1230,6 +1232,11 @@ export function StudentsView() {
     [date, setDate] = useState(new Date().toISOString().slice(0, 10)),
     [note, setNote] = useState(""),
     [removing, setRemoving] = useState(false),
+    // The rename box: whose name it is and what is typed; null while closed.
+    // Keyed to the student it opened on, so going Back to another student
+    // never saves this name onto them.
+    [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null),
+    [renameError, setRenameError] = useState(""),
     [clearing, setClearing] = useState(false),
     [reporting, setReporting] = useState(false);
   useEffect(() => {
@@ -1381,6 +1388,17 @@ export function StudentsView() {
             <Action variant="secondary" onClick={() => setReporting(true)}>
               <FileText size={16} />
               Student report
+            </Action>
+            <Action
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                setRenameError("");
+                setRenaming({ id: student.id, name: student.name });
+              }}
+            >
+              <Pencil size={16} />
+              Rename
             </Action>
             <Action
               variant="secondary"
@@ -1595,6 +1613,55 @@ export function StudentsView() {
               <Check size={16} />
             </Action>
           </div>
+          <Modal
+            open={renaming?.id === student.id}
+            onClose={() => setRenaming(null)}
+            title="Rename student"
+            description="Fix a typo in the name. Their grades, scanned pages and evidence stay with them."
+          >
+            <form
+              className="form-stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (renaming?.id !== student.id) return;
+                const result = renameStudent(w, renaming.id, renaming.name);
+                if (!result.ok) {
+                  setRenameError(result.error);
+                  return;
+                }
+                if (result.name === student.name) {
+                  setRenaming(null);
+                  return;
+                }
+                if (await save(result.workspace, "Renamed to " + result.name)) setRenaming(null);
+              }}
+            >
+              <label>
+                Name
+                <input
+                  autoFocus
+                  required
+                  maxLength={STUDENT_NAME_MAX}
+                  value={renaming?.name ?? ""}
+                  aria-invalid={renameError ? true : undefined}
+                  aria-describedby={renameError ? "rename-student-error" : undefined}
+                  onChange={(e) => {
+                    setRenaming({ id: student.id, name: e.target.value });
+                    setRenameError("");
+                  }}
+                />
+              </label>
+              {renameError && (
+                <p id="rename-student-error" className="error-banner" role="alert">
+                  {renameError}
+                </p>
+              )}
+              <Action type="submit" disabled={busy || !(renaming?.name ?? "").trim()}>
+                <Check size={16} />
+                Save name
+              </Action>
+            </form>
+          </Modal>
           <AlertDialog open={removing} onOpenChange={(v) => !v && setRemoving(false)}>
             <AlertDialogContent>
               <AlertDialogHeader>
@@ -1614,14 +1681,26 @@ export function StudentsView() {
                   className="action danger"
                   disabled={busy}
                   onClick={async () => {
+                    // Their pages go too, as this dialog promises: unlinked
+                    // by removeStudentAndPages, then deleted from storage
+                    // once the save has landed (the order removeClass uses).
+                    const out = removeStudentAndPages(w, student.id);
                     if (
                       await save(
-                        removeStudent(w, student.id),
+                        out.workspace,
                         student.name + " was removed from the roster",
                       )
                     ) {
                       setRemoving(false);
                       go("/students");
+                      const { failed: kept, keptInScan } = await deleteUploads(out.uploadIds);
+                      if (keptInScan) toast.warning(keptInScanMessage(keptInScan));
+                      if (kept)
+                        toast.error(
+                          kept +
+                            (kept === 1 ? " scanned page" : " scanned pages") +
+                            " couldn't be deleted just now. They'll be removed automatically.",
+                        );
                     }
                   }}
                 >

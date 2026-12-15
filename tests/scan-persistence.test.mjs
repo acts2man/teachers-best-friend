@@ -55,7 +55,7 @@ test("closing with pages in hand asks first, with Keep scanning as default", () 
 
 test("each page is saved as it's captured, and deletes are mirrored", () => {
   assert.match(src, /void saveShot\(\{ id, assessmentId, group: captureGroup, seq, blob \}\)/, "saved on capture");
-  assert.match(src, /void saveShot\([\s\S]*\.catch\(\(\) => \{\}\)/, "save is guarded and fire-and-forget");
+  assert.match(src, /void saveShot\(\{ id, assessmentId, group: captureGroup, seq, blob \}\)\.then\(keptOrWarn\);/, "fire-and-forget; a copy not kept is said (tests/camera-silent-loss.test.mjs)");
   assert.match(src, /removeShot[\s\S]*void deleteShot\(id\)/, "deleting a thumbnail removes the saved page");
 });
 
