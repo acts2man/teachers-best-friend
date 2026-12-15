@@ -8,7 +8,7 @@ import type { ElaArea, Subject } from "./teacher-types";
  *
  * The Math list is Ricky's (Slack, 24 Oct 2026; it replaced his 30 Sep list --
  * the old tags were copied to student_responses.legacy_error_type and cleared,
- * migration 20261027120000). Its last entry, "Other", lets the teacher type
+ * migration 20261027233134). Its last entry, "Other", lets the teacher type
  * their own label (otherErrorLabel). The ELA lists are
  * Michael's (Slack, 20 Oct 2026): one for reading, one for writing. ELA's
  * Language area has no list of its own yet, so it shows no error-type picker --

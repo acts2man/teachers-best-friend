@@ -86,7 +86,7 @@ test("the client's catalog loader de-duplicates on the same identity", () => {
 // get_workspace_json and lib/teacher-server.ts normalizeStandard fill every
 // missing extra (skills [], dok 2, a stock misconception and example), and the
 // client sends them straight back. If the save stored them, the first save
-// after 20261014130000 would write the defaults into every teacher row, and a
+// after 20261014051729 would write the defaults into every teacher row, and a
 // row with meta never saw the shared catalog's later enrichment again.
 const defs = currentDefinitions(files);
 const stdCte = (() => {

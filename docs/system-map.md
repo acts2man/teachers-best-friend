@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242). §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261110120000` is applied on production. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 against `claude/project-thread-4gfkzs` (failure injection) -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242). §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 against `claude/project-thread-4gfkzs` (failure injection) -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -52,7 +52,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - stores the file in bucket **`teacher-documents`** at `<ownerId>/<id>`;
   - inserts a **`teacher_uploads`** row with `page_count` and `content_sha256`.
 - An insert trigger refuses a row with no hash
-  (`supabase/migrations/20260923170000_a_scan_cannot_exist_uncharged.sql:158-178`).
+  (`supabase/migrations/20260923230158_a_scan_cannot_exist_uncharged.sql:158-178`).
 - Recovery after a lost reply: `findUploadByHash` (`lib/teacher-server.ts:680-703`). It skips
   purged rows (26 Oct 2026; was gap G9).
 - **Retries** (20 Oct 2026: a 72-page class scan stopped twice on one storage 520):
@@ -61,9 +61,9 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     hash (`GET /api/uploads?sha256=`), so a retry never makes a second row or a second charge.
   - `saveDocument` retries the storage write itself (`lib/storage-retry.ts`, 3 tries) on a 5xx
     or no answer. A retry's "already exists" is success: the path is this upload's own.
-  - **One live row per teacher per content hash** (`20261026120000`; its trigger was found
+  - **One live row per teacher per content hash** (`20261027214638`; its trigger was found
     on production 2026-12-14, read-only check): a unique index over rows not purged and not superseded, and a
-    BEFORE INSERT trigger that reuses the existing row (renewing its retention: 14 days since `20261214120000`, applied 2026-12-14) (the trigger function is not callable through `/rest/v1/rpc` since `20261215071209`, applied 2026-12-15: `anon` and `authenticated` lack EXECUTE, checked read-only the same day) instead of
+    BEFORE INSERT trigger that reuses the existing row (renewing its retention: 14 days since `20261214205924`, applied 2026-12-14) (the trigger function is not callable through `/rest/v1/rpc` since `20261215071209`, applied 2026-12-15: `anon` and `authenticated` lack EXECUTE, checked read-only the same day) instead of
     adding a second; `saveDocument` answers with the id kept. The 2 duplicate pairs already in
     production are marked `superseded_by`, not deleted. Deleting a test, clearing or removing
     a class keeps any upload another test still uses (`uploadsNoLongerUsed`). So do the passage read (test page and setup, the setup counting its unsaved pages), and the roster read, and the setup screen's remove-file X: since one row serves every identical file, no delete of raw ids is left. The server enforces it too: `DELETE /api/uploads/<id>` answers 409 while the saved workspace (an assessment's pages, answer key, students' work or an answer's crop; a resource) or an unexpired class scan in progress still names the file (`uploadStillReferenced`). Since the #187 review, `deleteUploads` sends one `POST /api/uploads/delete` per call, which checks the whole list with one workspace read and one read of the unexpired scans (`uploadsStillReferenced`) and says why each kept file was kept. A file kept only by scans whose tests the database holds as archived makes the app clear those scans and ask once more -- never a scan whose test is merely missing from the saved workspace (an unsaved new test, another device's): since `sync_workspace` deletes a removed test's row rather than archiving it, today that never happens. Deleting a test clears that test's own scan first (`clearClassScanSession`). "Remove from this class" on a shared test (`removeFromClass` in `lib/teacher-classes.ts`) deletes that class's students' pages and unlinks them from both `studentUploadIds` and `uploadIds` (a class scan, the one-student scan and the writing upload list a student's pages in both); before 14 Dec 2026 it unlinked only `studentUploadIds`, so `uploadsNoLongerUsed` kept every page and nothing was deleted (live since 14 Dec, `f47a7b1`; `tests/remove-from-class-photos.test.mjs`). A page that is also a staying student's page, the blank test, a key page or a remaining answer's crop (identical bytes are one upload) stays linked and is never deleted. A test made before assignment pages were recorded has no `assignmentUploadIds` (the database returns it as `[]`: `get_workspace_json` coalesces it, checked on production 14 Dec), so its blank pages cannot be told from its students' pages in `uploadIds`: there nothing is unlinked or deleted (the old behaviour; the retention purge takes those pages). Which tests count as old is now one rule for all three removals, `blankMayHideInUploadIds`: no assignment pages AND made before 15 Oct 2026 (`ASSIGNMENT_PAGES_RECORDED_SINCE`; every blank read in the code since it was imported to this repo, #154 on 14 Oct, is recorded in `assignmentUploadIds`; a day of margin), or no `createdAt`. Before the reviews of #235, `removeFromClass` tested `=== undefined` (never true on real data) and `removeClass` tested `!length` (true for every writing test, so a shared writing test's removed essays were never deleted). Checked read-only on production 14 Dec: of 18 tests, every one made since 15 Oct has assignment pages or is a writing test, and no test's `uploadIds` holds a page outside its assignment, key and student lists. The test's scan in progress is not cleared, since the other classes still use it. Removing a class (`removeClass` in `lib/teacher-classes.ts`, issue #146, 14 Dec 2026) deletes every page of a test used only by that class (blank test, assignment pages, answer key, students' work) and clears that test's scan too; on a test it shares with another class it deletes and unlinks only the removed class's students' pages (from `studentUploadIds` and `uploadIds`), answers and pile place, and the test moves to the next class that still exists. A page another student still lists is kept, and on an old test (`blankMayHideInUploadIds`: no assignment pages and made before 15 Oct 2026, whose blank test may live in `uploadIds`) a removed student's pages stay in `uploadIds` and wait for the retention purge, since the same bytes would be the same id as the blank test (independent review of #228; narrowed from "any test with no assignment pages" in #235, which had kept every shared writing test's essays). Before, it collected only the `uploadIds` of tests whose primary class it was, so a shared test's removed students' pages, and any page of an unshared test listed only in its answer-key, assignment or student-work fields, were left for the retention purge (a shared test's other pages were already kept, by `uploadsNoLongerUsed`, since 26 Oct). Deleting one student (`removeStudentAndPages` in `lib/teacher-classes.ts`, the student page's Remove student) unlinks their pages from `studentUploadIds`, `uploadIds` and `studentOrder` on every test and then deletes the pages nothing else uses, with the same keep rules as "Remove from this class" (another student's identical page, the blank test, a key page, a remaining crop; nothing unlinked on an old test, `blankMayHideInUploadIds`). Before this it unlinked only `studentUploadIds` and called no delete, although the dialog says the pages go with them (`tests/remove-student-photos.test.mjs`). A file still kept by a scan is counted and the teacher is told (`keptInScanMessage`). A file the workspace still uses is the other item's page and is kept silently.
@@ -274,7 +274,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 6. `updateWorkspace` (`lib/teacher-server.ts:472-482`). On Supabase it makes **one** call,
    `sync_workspace_if_revision(p_teacher, p_data, p_expected_revision)` (`:481`, helper
    `syncWorkspaceIfRevision` at `:342-354`;
-   `supabase/migrations/20261014120000_atomic_workspace_revision.sql`). In one transaction
+   `supabase/migrations/20261014051245_atomic_workspace_revision.sql`). In one transaction
    that function:
    - locks the `teacher_workspaces` row (`select ... for update`), so a second save for the
      same teacher waits;
@@ -292,14 +292,14 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
      the workspace row last, the opposite lock order, so the two together can deadlock.
 7. `sync_workspace(p_teacher, p_data)` is the current body as rebuilt by
    `tests/invariants/lib/workspace-sql.mjs`: the whole definition in
-   `supabase/migrations/20261008190000_points_final_answers_stable_order.sql:37-317`, plus the
+   `supabase/migrations/20261008193825_points_final_answers_stable_order.sql:37-317`, plus the
    patches in `20261012200000` (answerParts), `20261013120000` (gradedAlone),
-   `20261013130000` (secondChoice), `20261014130000` (custom standards keyed per framework,
+   `20261013130000` (secondChoice), `20261014051729` (custom standards keyed per framework,
    their extras saved in `meta`) and
-   `20261020120000` (assessment `gradingMode`, only `'sbg'` stored),
-   `20261027130000` (class `gradingMode`, `'percentage'` or
+   `20261020050037` (assessment `gradingMode`, only `'sbg'` stored),
+   `20261027233153` (class `gradingMode`, `'percentage'` or
    `'sbg'`, existing classes backfilled) and
-   `20261027140000` (assessment `dateGiven`, a real `YYYY-MM-DD` day or nothing). All of these
+   `20261027233158` (assessment `dateGiven`, a real `YYYY-MM-DD` day or nothing). All of these
    are applied on production (checked 2026-12-14, read-only: the columns exist and the live
    `sync_workspace` writes each of them). The school year (`settings.schoolYear`) rides in
    the settings blob below, which needs no patch.
@@ -308,7 +308,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 
    | Table | Delete statement |
    |---|---|
-   | classes | `20261008190000…:59` |
+   | classes | `20261008193825…:59` |
    | students | `:77` |
    | student_evidence | `:98` |
    | assessments | `:133` |
@@ -318,7 +318,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    | lessons | `:244` |
    | resources | `:253` |
    | student_groups and student_group_members | `:265-268` |
-   | standards (custom) | `:288`, replaced by `20261014130000`: deletes a row only when no payload row has its framework, grade, subject **and** code |
+   | standards (custom) | `:288`, replaced by `20261014051729`: deletes a row only when no payload row has its framework, grade, subject **and** code |
 
    - Responses are inserted through **inner joins** on the question and the student
      (`:188-189`). A response whose question or student is missing from the payload is
@@ -326,7 +326,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    - Responses upsert `on conflict (question_id, student_id)` (`:191`). **Two payload rows
      hitting the same key fail the entire save** (rule R14). Custom standards upserted
      `on conflict (teacher_id, code)` (`:283`), which failed every save of a teacher with one
-     code in two frameworks (gap G8); `20261014130000` upserts them on
+     code in two frameworks (gap G8); `20261014051729` upserts them on
      `(teacher_id, framework, grade, subject, code)` from a `distinct on` over the same four
      fields, so a repeated row keeps the last copy instead of failing.
    - The function then bumps `teacher_workspaces.revision` (`:301-306`).
@@ -336,7 +336,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - `GET /api/workspace` (`app/api/workspace/route.ts:90-115`) calls `readWorkspace`
   (`lib/teacher-server.ts:446-465`). It reads the **revision first, then the data**, so a save
   in between shows up as a 409 on the next PUT.
-- `get_workspace_json` (`20261008190000…:320-468` plus the four patches) builds the JSON from
+- `get_workspace_json` (`20261008193825…:320-468` plus the four patches) builds the JSON from
   a **fixed list of columns**. `jsonb_strip_nulls` removes null keys.
 - `normalizeWorkspace` (`lib/teacher-server.ts:411-444`) and `withAssessmentDefaults`
   (`lib/workspace-safety.ts:24-32`) put back the defaults a stripped key loses.
@@ -354,7 +354,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   the model settings; and the **sorted, de-duplicated** page hashes.
 - **Lookup.** `reusablePriorResult` (`:342-385`) requires the same teacher, a complete and
   billable scan, and an exact key match. It is skipped on `freshRead`.
-- Column and index: `supabase/migrations/20260930260000_scan_reuse_fingerprint.sql:83-91`.
+- Column and index: `supabase/migrations/20261001172331_scan_reuse_fingerprint.sql:83-91`.
 - Two limits in practice:
   - The synchronous path never writes `scans.result` (`app/api/analyze/route.ts:372-400`), so
     only async scans are ever reused.
@@ -367,7 +367,7 @@ These are the server copy and the local copy of a scan **in progress**, so a pho
 computer can share one scan. They are separate from the workspace.
 
 - **Table.** One row per (teacher, assessment), holding `state jsonb` and `revision`, expiring
-  after 7 days (`supabase/migrations/20261008170000_class_scan_sessions.sql:29-40`). It is
+  after 7 days (`supabase/migrations/20261008182503_class_scan_sessions.sql:29-40`). It is
   purged daily at 09:30 UTC (`:59-68`).
 - **What it holds** (`lib/scan-session.ts:36-54`): piles, progress (**transcribed answers**),
   groups (**names read**), discarded rows, upload ids, and the grading lock.
@@ -403,9 +403,9 @@ computer can share one scan. They are separate from the workspace.
 
 | What | Kept | Mechanism |
 |---|---|---|
-| Uploaded files (`teacher-documents`) and `teacher_uploads` rows | **14 days from upload** (`20261214120000_photo_retention_14_days.sql`, applied 2026-12-14: both `expires_at` defaults read `now() + 14 days` and the re-upload trigger renews 14, checked read-only the same day); rows stay, marked `purged_at`. Confirming grading deletes nothing (`approveClear` no longer releases pages; no confirm path calls `deleteUploads`, pinned by `tests/teacher-class-scan.test.mjs`). Earlier deletes happen only where the teacher removes something: a test, a class, a class's students, one student, the account, a read passage or roster photo. | `20260915005258_teacher_uploads_30_day_retention.sql:10-21`, shortened by `20261214120000_photo_retention_14_days.sql` (default + backfill, only ever shortens); edge function `supabase/functions/purge-expired-uploads/index.ts`: takes batches until no row is due (50-second budget) and answers 500 when it could not delete everything due (G9). Deployed as **version 2** from the repo copy on 2026-12-15 (before that, version 1 took 200 rows per table per run); the cron job's `net.http_post` passes `timeout_milliseconds := 60000` since the same day. Its cron schedule lives only in `cron.job` (`supabase/migrations/README.md`, the section on cron jobs not represented by a file). The job recorded in `20260909175336_tbf_11_scheduled_purges.sql:2-7` calls a function since **dropped** (`20260915005628…:6-7`). Checked on production 2026-12-14 (read-only): `purge-expired-uploads` is scheduled `0 9 * * *` and active. Proof: `tests/photo-retention.test.mjs`; after applying, `supabase/checks/photo-retention-14d.sql`. |
+| Uploaded files (`teacher-documents`) and `teacher_uploads` rows | **14 days from upload** (`20261214205924_photo_retention_14_days.sql`, applied 2026-12-14: both `expires_at` defaults read `now() + 14 days` and the re-upload trigger renews 14, checked read-only the same day); rows stay, marked `purged_at`. Confirming grading deletes nothing (`approveClear` no longer releases pages; no confirm path calls `deleteUploads`, pinned by `tests/teacher-class-scan.test.mjs`). Earlier deletes happen only where the teacher removes something: a test, a class, a class's students, one student, the account, a read passage or roster photo. | `20260915005258_teacher_uploads_30_day_retention.sql:10-21`, shortened by `20261214205924_photo_retention_14_days.sql` (default + backfill, only ever shortens); edge function `supabase/functions/purge-expired-uploads/index.ts`: takes batches until no row is due (50-second budget) and answers 500 when it could not delete everything due (G9). Deployed as **version 2** from the repo copy on 2026-12-15 (before that, version 1 took 200 rows per table per run); the cron job's `net.http_post` passes `timeout_milliseconds := 60000` since the same day. Its cron schedule lives only in `cron.job` (`supabase/migrations/README.md`, the section on cron jobs not represented by a file). The job recorded in `20260909175336_tbf_11_scheduled_purges.sql:2-7` calls a function since **dropped** (`20260915005628…:6-7`). Checked on production 2026-12-14 (read-only): `purge-expired-uploads` is scheduled `0 9 * * *` and active. Proof: `tests/photo-retention.test.mjs`; after applying, `supabase/checks/photo-retention-14d.sql`. |
 | `scans.params/result/error` (AI payloads) | 48 hours | `purge_scan_payloads`, `20260921233844_clear_scan_payloads_after_48_hours.sql:99-137` (09:45 UTC) |
-| AI provider's copy of a background response | Deleted automatically by the provider within ~10 min (`store: false`, `lib/analyze-server.ts`); we also delete it on collect/failure and stamp `scans.provider_deleted_at` (`app/api/analyze/[scanId]`). A poll that finds it gone (404/410) re-reads the scan and fails it (releasing its pages) only while it is still `analyzing` -- a parallel poll may have delivered it -- and skips the DELETE for the id it knows is gone. | `lib/provider-retention.ts`; migration `20261110120000_provider_deleted_at.sql`; one-time admin backfill `app/api/admin/provider-backfill` clears the pre-store:false backlog, skipping only a job that could still be in flight (`analyzing` **and** < 1h old) -- an `analyzing` orphan older than an hour (production has four, created Oct-Nov 2026) IS cleaned up -- ordering by `provider_delete_attempts` then age, and giving up on a row after 5 failed deletes (`gaveUp`). Completeness is two counts, not one: `remaining` (`provider_response_id is not null and provider_deleted_at is null and provider_delete_attempts < 5`, expect 0) and `given_up` (same but `>= 5`, expect 0; if >0, list the ids for a human). The regression runner fails a case whose poll 404/410s rather than polling forever. The provider's own abuse-monitoring logs follow its up-to-30-day API policy and are not ours to shorten. **No cron.** |
+| AI provider's copy of a background response | Deleted automatically by the provider within ~10 min (`store: false`, `lib/analyze-server.ts`); we also delete it on collect/failure and stamp `scans.provider_deleted_at` (`app/api/analyze/[scanId]`). A poll that finds it gone (404/410) re-reads the scan and fails it (releasing its pages) only while it is still `analyzing` -- a parallel poll may have delivered it -- and skips the DELETE for the id it knows is gone. | `lib/provider-retention.ts`; migration `20261117023655_provider_deleted_at.sql`; one-time admin backfill `app/api/admin/provider-backfill` clears the pre-store:false backlog, skipping only a job that could still be in flight (`analyzing` **and** < 1h old) -- an `analyzing` orphan older than an hour (production has four, created Oct-Nov 2026) IS cleaned up -- ordering by `provider_delete_attempts` then age, and giving up on a row after 5 failed deletes (`gaveUp`). Completeness is two counts, not one: `remaining` (`provider_response_id is not null and provider_deleted_at is null and provider_delete_attempts < 5`, expect 0) and `given_up` (same but `>= 5`, expect 0; if >0, list the ids for a human). The regression runner fails a case whose poll 404/410s rather than polling forever. The provider's own abuse-monitoring logs follow its up-to-30-day API policy and are not ours to shorten. **No cron.** |
 | Lesson scans the browser never collected | Failed after > 1h, and the credit each owes released | A background lesson request returns its scan id in the POST response; if the browser loses that response (`status 0` -- a dropped connection, a slept phone) it never polls, so the row sits `status='analyzing'` forever and a credit stays spent (Ricky, 16 Nov 2026: flow scan `7108d98b…`). Client side, `generateAI` (`components/teacher-planning.tsx`) retries the **full** lesson by its captured scan id on a retryable failure (`resumeScan`, never on `job-failed`). Server side, admin `POST /api/admin/lesson-orphan-sweep` (`lib/lesson-orphan.ts`) looks at every stale (`stage='lesson'`, `analyzing`, no result, > 1h old) lesson scan. A charged `full` orphan (told apart by `billable`, not params) is failed and its own `gen:<id>` charge released, at any age. A lost `flow` version is failed, and the run's `full` credit released by `gen:<full scan id>` when that full is `complete` and billable, **only when the link is certain**: the flow's `params.lessonRun` is still there and the run's full is found. `purge_scan_payloads` wipes `params` nightly after 48 h, so a flow orphan older than that cannot be linked: it is **never failed or refunded by the sweep**, stays `analyzing`, and is reported in `needsReview: [{id, teacherId, createdAt}]` (dry run and apply) for a person to resolve by hand (e.g. Ricky's `7108d98b…`, whose run's full credit `gen:8b461293…` needs a manual release). Held rows stay first by age, so 200+ of them would block the batch -- a known follow-up. The credit is released **before** the scan is marked failed, so a crash between the two retries cleanly rather than stranding the credit. **Dry run by default** (projects `wouldFail`/`wouldRefund`, changes nothing); `?apply=1` writes (`failed`/`refunded`). Guarded on `released_at`, counted only on a real row change, repeatable, **no cron**, no migration. Does not touch the provider copy (`provider` retention owns that). |
 | `class_scan_sessions` | 7 days | 09:30 UTC job (above) |
 | `app_events` | 30 days | `20261012190000_app_events_and_regression_replay.sql:91-95` (09:50 UTC) |
@@ -418,7 +418,7 @@ computer can share one scan. They are separate from the workspace.
 
 | State | Browser only | Server |
 |---|---|---|
-| Workspace (classes, students, assessments, responses…) | React state plus the module `workspaceSnapshot` (`components/teacher-app.tsx:89`, `:141`) | Relational tables via `sync_workspace`; `teacher_workspaces` keeps only settings, `activeClassId` and `revision` (`20261008190000…:301-306`) |
+| Workspace (classes, students, assessments, responses…) | React state plus the module `workspaceSnapshot` (`components/teacher-app.tsx:89`, `:141`) | Relational tables via `sync_workspace`; `teacher_workspaces` keeps only settings, `activeClassId` and `revision` (`20261008193825…:301-306`) |
 | Workspace revision | React state (`components/teacher-app.tsx:144`) | `teacher_workspaces.revision` |
 | Camera shots not yet handed off | IndexedDB | — |
 | Pages uploaded | — | Storage plus `teacher_uploads` |
@@ -518,7 +518,7 @@ deletes anything the payload leaves out.
 
 **R2. Every field of a workspace type is named in BOTH `sync_workspace` and `get_workspace_json`.**
 - **Why:** `response.errorType` (#84, 30 Sep 2026) and `assessment.pointsPossible` both
-  vanished on reload; fixed by `20260930220000_persist_dropped_workspace_fields.sql`. See
+  vanished on reload; fixed by `20260930215855_persist_dropped_workspace_fields.sql`. See
   CLAUDE.md "Workspace persistence".
 - **Enforced by:** migrations. Use the patch style of `20261013130000_question_second_choice.sql`
   for any new field.
@@ -530,7 +530,7 @@ deletes anything the payload leaves out.
   - `tests/workspace-persistence-guard.test.mjs`: the hand-kept list.
 - **Known exception:** none. `Standard`'s skills, prerequisites, next, vocabulary,
   misconception, example, dok, source and officialCode were not saved (gap G11); since
-  `20261014130000` they ride the row's `meta` column and the allow-list in the test is empty.
+  `20261014051729` they ride the row's `meta` column and the allow-list in the test is empty.
   That migration is applied on production (checked 2026-12-14, read-only: `standards.meta`
   exists, `custom_standards_identity_key` is the live unique index and the live
   `sync_workspace` writes `meta`).
@@ -549,7 +549,7 @@ unassigned is always allowed.
     holds 2-3 pages (`gradePagesPerBatch`) and reports the name it reads per group
     (`nameSeen`); a mismatch marks the answers `checkPages` for the teacher, who can
     move or swap them (`lib/answer-mixups.ts`). Nothing is moved automatically.
-    *Built 4 Nov 2026; merged to `main`, and migration 20261104120000 is applied on production (checked 2026-12-14).*
+    *Built 4 Nov 2026; merged to `main`, and migration 20261105180118 is applied on production (checked 2026-12-14).*
 - **Enforced by:**
   - `planNameBatches` (`lib/teacher-class-scan.ts:69`);
   - `mergeNameReads` failed-stays-unknown (`:178`);
@@ -903,7 +903,7 @@ unassigned is always allowed.
 - **Enforced by:**
   - the revision check in `updateWorkspace` (`lib/teacher-server.ts:481`), made under a
     row lock inside `sync_workspace_if_revision`
-    (`supabase/migrations/20261014120000_atomic_workspace_revision.sql`), and the 409 in the
+    (`supabase/migrations/20261014051245_atomic_workspace_revision.sql`), and the 409 in the
     route (`app/api/workspace/route.ts:170-175`);
   - `readWorkspace` reads the revision before the data (`lib/teacher-server.ts:446-457`).
 - **Guarded by:**
@@ -957,19 +957,29 @@ unassigned is always allowed.
     `lock_timeout` and may not drop a table, column, function, view, type, schema or index; a
     dropped policy or trigger must be re-created in the same file. Exceptions are named one
     statement at a time in `ALLOWED_DROPS` in that test, and only an index may be listed;
-  - **the one exception so far:** `20261014130000_custom_standards_per_framework.sql` drops the
+  - **the one exception so far:** `20261014051729_custom_standards_per_framework.sql` drops the
     index `custom_standards_key` on `(teacher_id, code)` (gap G8). A unique index cannot be made
     non-unique except by dropping it, and it rejected the same code in two frameworks. An index
     holds no data; the file builds the wider unique index and re-points `sync_workspace` at it
     first, in the same transaction;
-  - **the second exception (#215 review):** `20261110120000_provider_deleted_at.sql` drops the
+  - **the second exception (#215 review):** `20261117023655_provider_deleted_at.sql` drops the
     partial index `scans_provider_copy_pending` to move it from `(created_at)` to
     `(provider_delete_attempts, created_at)` — the backfill now orders its pending set by attempts
     then age so a wedged row sinks to the back, and an index's columns cannot be changed in place.
     The file re-creates it under the same name in the same file, right after adding the column it
     indexes; an index holds no data;
+  - **the third exception (15 Dec 2026):** `20261215210000_drop_leftover_custom_standards_key.sql`
+    drops `custom_standards_key` again. Production's recorded copy of
+    `custom_standards_per_framework` is a patch that never dropped it (production lost it by
+    hand), so a rebuild from production's history kept the old key; on production it is a no-op;
   - `tests/invariants/workspace-field-round-trip.test.mjs`: replays every patch migration and
     fails where one would raise on the database.
+  - the `migrations` job in `.github/workflows/tests.yml` (`scripts/db/rebuild-from-migrations.sh`):
+    replays every file on an empty Postgres 16 with stand-ins for Supabase's own schemas
+    (`supabase/rebuild/`), fails on the first file that does not apply, then saves and reloads a
+    class. Added 15 Dec 2026, when the history was found unable to build a database: the first
+    migration had no row in production's history, so a Supabase branch stopped at tbf_18
+    (`supabase/migrations/README.md`, "Rebuilding from scratch").
 
 **R10. Viewing another teacher's account is read-only.**
 - **Why:** if a view-as session lapsed, the next save would write the teacher's classroom into
@@ -983,7 +993,7 @@ unassigned is always allowed.
 
 **R11. A page is charged at most once, and no scan exists uncharged.**
 - **Enforced by:** `unique (teacher_id, content_sha256)` and `create_scan` charging in the same
-  transaction (`20260923170000_a_scan_cannot_exist_uncharged.sql:68-139`); `settleCharge` in
+  transaction (`20260923230158_a_scan_cannot_exist_uncharged.sql:68-139`); `settleCharge` in
   `app/api/analyze/route.ts:223-227`.
 - **Guarded by:** `tests/retry-charges-once.test.mjs` and `tests/page-metering.test.mjs`.
 
@@ -1002,15 +1012,15 @@ page, and matched to a student on our side.
 - **Enforced by:**
   - titles clamped in the route (`app/api/workspace/route.ts:165-166`);
   - patched fields clamp or null bad values instead of raising
-    (`20261012200000…:41`, `20261013120000`, `20261013130000`, `20261020120000`);
+    (`20261012200000…:41`, `20261013120000`, `20261013130000`, `20261020050037`);
   - the `safe_int`, `safe_numeric`, `safe_bool` and `safe_date` casts.
   - `assessments.points_possible` is `numeric` and written with `safe_numeric`, only when it
-    is above 0 and at most 1,000,000 (`20261020130000`, applied on
+    is above 0 and at most 1,000,000 (`20261023211236`, applied on
     production: `assessments.points_possible` is `numeric`, checked 2026-12-14). It was `integer` via `safe_int`, which dropped a 2.5 total on save; the bound
     also keeps out `NaN`/`Infinity`, which jsonb cannot hold.
 - **Guarded by:** `tests/assessment-title-and-empty-read.test.mjs`.
 - **NO TEST YET:** `createdAt` is cast with a bare `::timestamptz`
-  (`20261008190000…:119`), so a malformed `createdAt` fails the whole save.
+  (`20261008193825…:119`), so a malformed `createdAt` fails the whole save.
 
 **R14. One save never holds two rows for the same database key.** `ON CONFLICT DO UPDATE`
 fails the whole save if one statement touches the same row twice.
@@ -1018,7 +1028,7 @@ fails the whole save if one statement touches the same row twice.
   (`lib/teacher-workflow.ts:501`); `mergeSplitGroups` merges two rows for one student
   (`lib/teacher-class-scan.ts:973`). Custom standards: the database key is the key the app
   uses, `(teacher_id, framework, grade, subject, code)`, and `sync_workspace` reads them through
-  a `distinct on` that key (`20261014130000`, applied on production, checked 2026-12-14).
+  a `distinct on` that key (`20261014051729`, applied on production, checked 2026-12-14).
 - **Guarded by:** `tests/invariants/no-wrong-student.test.mjs` (no student and question pair
   saved twice); `tests/invariants/custom-standards-key.test.mjs` (the upsert's target, the
   live unique indexes on `public.standards` after replaying every migration, the payload
@@ -1230,7 +1240,7 @@ reading the code, as marked. None has a test in the suite, because each test wou
   together both passed; the second whole-workspace replace won, and whatever the first added
   was deleted.
   - The fix: `sync_workspace_if_revision` checks the revision under a row lock and syncs in
-    the same transaction (`supabase/migrations/20261014120000_atomic_workspace_revision.sql`;
+    the same transaction (`supabase/migrations/20261014051245_atomic_workspace_revision.sql`;
     `lib/teacher-server.ts:342-354`, `:481`). The reset (`replaceWorkspace`) takes the same
     path. Guarded by `tests/invariants/atomic-revision.test.mjs`.
   - Confirmed in real use on 14 Oct: 4 of 4 production saves went through
@@ -1270,7 +1280,7 @@ reading the code, as marked. None has a test in the suite, because each test wou
   - Reproduced 14 Oct on a full replay of `supabase/migrations` (PGlite): "ON CONFLICT DO
     UPDATE command cannot affect row a second time".
   - **FIXED (migration applied on production; checked 2026-12-14):**
-    `20261014130000_custom_standards_per_framework.sql` keys custom standards on
+    `20261014051729_custom_standards_per_framework.sql` keys custom standards on
     `(teacher_id, framework, grade, subject, code)` and drops the old index (the one R9
     exception). The live unique index is `custom_standards_identity_key` on those five
     columns. The round trip `supabase/checks/custom-standards-round-trip.sql` was not re-run
@@ -1297,9 +1307,9 @@ reading the code, as marked. None has a test in the suite, because each test wou
   - No student data is involved, but a wrong key grades everyone wrong. Today this is limited
     to async scans (§1.10).
 - **G11. Custom standards lose their skills, misconception, example and DOK on reload** (R2).
-  `sync_workspace` writes none of them (`20261008190000…:278-288`). The teacher's own "skills"
+  `sync_workspace` writes none of them (`20261008193825…:278-288`). The teacher's own "skills"
   field in Standards > Add (`components/teacher-insights.tsx:167`) is gone after a refresh.
-  - **FIXED (migration applied on production; checked 2026-12-14):** `20261014130000` writes skills,
+  - **FIXED (migration applied on production; checked 2026-12-14):** `20261014051729` writes skills,
     prerequisites, next, vocabulary, misconception, example, dok, source and officialCode into
     the row's `meta` jsonb, and `get_workspace_json` reads all of them back (prerequisites,
     next and vocabulary were hard-coded `[]`).

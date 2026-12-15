@@ -56,7 +56,7 @@ export function gradingModeOf(a: Pick<Assessment, "gradingMode">): GradingMode {
  * A class's grading mode: the one chosen when it was created. A class made
  * before classes had one reads as Standards-Based only when it has tests and
  * every one of them is Standards-Based; otherwise Percentage -- the same rule
- * migration 20261027130000 writes into the database, so the class reads the
+ * migration 20261027233153 writes into the database, so the class reads the
  * same before and after it is applied.
  */
 export function classGradingMode(

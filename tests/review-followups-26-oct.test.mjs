@@ -1,7 +1,7 @@
 // Reviewer follow-ups (26 Oct 2026):
 //   a. findUploadByHash never returns a row the 30-day purge emptied;
 //   b. one live teacher_uploads row per owner + content hash -- a retried POST
-//      reuses the row instead of adding a second (migration 20261026120000) --
+//      reuses the row instead of adding a second (migration 20261027214638) --
 //      and, since the same bytes are now one upload, deleting a test (or
 //      clearing / removing a class) never deletes a page another test uses;
 //   c. a lesson planned from a DOK cell aims at that cell's own common errors,
@@ -29,7 +29,7 @@ test("a: a purged upload is never found by its hash", () => {
 });
 
 test("b: the migration keeps one live row per owner + hash and reuses it on insert", () => {
-  const sql = readFileSync("supabase/migrations/20261026120000_teacher_uploads_one_live_row_per_hash.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261027214638_teacher_uploads_one_live_row_per_hash.sql", "utf8");
   assert.match(sql, /create unique index if not exists teacher_uploads_one_live_row_per_hash\s+on public\.teacher_uploads \(owner_id, content_sha256\)\s+where purged_at is null and superseded_by is null;/);
   assert.match(sql, /set superseded_by = r\.keep[\s\S]*r\.rn > 1;/, "existing duplicates are marked, not deleted");
   assert.doesNotMatch(sql, /delete from public\.teacher_uploads/i);

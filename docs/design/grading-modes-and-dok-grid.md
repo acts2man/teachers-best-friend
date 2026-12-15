@@ -133,7 +133,7 @@ The mode is a new field, **`Assessment.gradingMode?: "percentage" | "sbg"`**. A 
 - It replaces exact fragments.
 - It stops with an error if a fragment is not found exactly once.
 
-The four fragments below each occur once in the current definitions. Those come from the last full rewrite, `20261008190000_points_final_answers_stable_order.sql`: the insert column list and select at `:102-128`, and the read at `:395-405`. No later patch touches them. **They must be re-checked against production's `pg_get_functiondef` before applying.** Below is the file to add (not added in this PR, and never to be applied by the author):
+The four fragments below each occur once in the current definitions. Those come from the last full rewrite, `20261008193825_points_final_answers_stable_order.sql`: the insert column list and select at `:102-128`, and the read at `:395-405`. No later patch touches them. **They must be re-checked against production's `pg_get_functiondef` before applying.** Below is the file to add (not added in this PR, and never to be applied by the author):
 
 ```sql
 -- supabase/migrations/2026MMDDHHMMSS_assessment_grading_mode.sql

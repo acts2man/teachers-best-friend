@@ -207,7 +207,7 @@ test("Grade by question shows the mark, the move and the edit; the mark is saved
   assert.match(review, /Edit reading/);
   const scan = readFileSync("components/teacher-class-scan.tsx", "utf8");
   assert.match(scan, /detectedName: g\.detectedName,\s*seenFits: g\.seenFits,/, "the save carries both reads");
-  const migration = readFileSync("supabase/migrations/20261104120000_response_check_pages.sql", "utf8");
+  const migration = readFileSync("supabase/migrations/20261105180118_response_check_pages.sql", "utf8");
   assert.match(migration, /add column if not exists check_pages boolean/);
   assert.match(migration, /''checkPages'', r\.check_pages/);
   assert.match(readFileSync("supabase/checks/check-pages-round-trip.sql", "utf8"), /ROLLED_BACK/);

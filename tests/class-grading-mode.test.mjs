@@ -64,7 +64,7 @@ test("the save keeps a class's mode", () => {
 });
 
 test("the migration: a checked column, both functions patched exactly once, the same backfill rule", () => {
-  const sql = readFileSync("supabase/migrations/20261027130000_class_grading_mode.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261027233153_class_grading_mode.sql", "utf8");
   assert.doesNotMatch(sql, /\bdrop\b/i);
   assert.match(sql, /add column if not exists grading_mode text\s+check \(grading_mode is null or grading_mode in \('percentage', 'sbg'\)\)/);
   assert.match(sql, /raise exception 'class grading_mode migration: % fragment found % times, expected 1: %'/);

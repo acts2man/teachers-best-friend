@@ -5,7 +5,7 @@
 // writes a fixed, hand-written list of JSON keys into columns and the reload
 // reads a fixed list back; a key either function leaves out is dropped on save
 // or missing on reload, and the app looks perfect until a refresh. Shipped
-// broken twice: response.errorType (#84, fixed by 20260930220000) and
+// broken twice: response.errorType (#84, fixed by 20260930215855) and
 // assessment.pointsPossible (same migration).
 //
 // tests/workspace-persistence-guard.test.mjs keeps a HAND-WRITTEN list of what
@@ -36,7 +36,7 @@ const read = jsonReads(defs.get_workspace_json);
  * docs/system-map.md. "I forgot the migration" is not a reason.
  */
 const NOT_PERSISTED = {
-  // Empty since 20261014130000_custom_standards_per_framework.sql: Standard's
+  // Empty since 20261014051729_custom_standards_per_framework.sql: Standard's
   // skills, prerequisites, next, vocabulary, misconception, example, dok,
   // source and officialCode were dropped on save (gap G11) and now ride the
   // row's `meta` column.

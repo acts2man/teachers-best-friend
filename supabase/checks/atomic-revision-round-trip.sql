@@ -1,5 +1,5 @@
 -- Not a migration. Run by hand AFTER
--- supabase/migrations/20261014120000_atomic_workspace_revision.sql has been
+-- supabase/migrations/20261014051245_atomic_workspace_revision.sql has been
 -- applied.
 --
 -- What it proves (gap G4, rule R7 in docs/system-map.md): the revision check

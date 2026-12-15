@@ -128,3 +128,25 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: cat /tmp/server.log
+
+  # The migration history has to build the database from nothing. It could not
+  # until December 2026: the first migration was applied before tracking began,
+  # so a Supabase branch replaying production's history stopped at tbf_18, and
+  # nothing ran the files in order on an empty database to notice. This job
+  # replays every file in supabase/migrations/ on a throwaway Postgres 16 (with
+  # stand-ins for Supabase's auth/storage/cron pieces) and fails on the first
+  # file that does not apply, then round-trips a workspace save on the result.
+  migrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Postgres 16 server and pgvector
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 postgresql-16-pgvector >/dev/null
+          sudo systemctl stop postgresql || true
+
+      - name: Rebuild the database from supabase/migrations/ alone
+        run: PGBIN=/usr/lib/postgresql/16/bin PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config scripts/db/rebuild-from-migrations.sh

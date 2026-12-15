@@ -98,7 +98,7 @@ test("the grading screen's pickers both take a typed Other label", () => {
   assert.match(review, /maxLength=\{OTHER_LABEL_MAX\}/);
 });
 
-const MIGRATION = "supabase/migrations/20261027120000_math_error_types_v2.sql";
+const MIGRATION = "supabase/migrations/20261027233134_math_error_types_v2.sql";
 const CHECK = "supabase/checks/math-error-types-v2.sql";
 
 test("the migration moves exactly the old five, copy first, Math and Mixed only, and never drops", () => {
@@ -119,7 +119,7 @@ test("the check runs the migration's own statements, verbatim, and rolls back", 
   const sql = readFileSync(MIGRATION, "utf8");
   const check = readFileSync(CHECK, "utf8");
   const body = sql.slice(sql.indexOf("with old(name) as ("));
-  const copied = check.slice(check.indexOf("-- ---- 20261027120000"), check.indexOf("-- ---- to here ----"));
+  const copied = check.slice(check.indexOf("-- ---- 20261027233134"), check.indexOf("-- ---- to here ----"));
   assert.ok(copied.includes(body.trim()), "the update is copied verbatim");
   assert.match(copied, /add column if not exists legacy_error_type text,\s*add column if not exists legacy_suggested_error_type text;/);
   assert.match(check, /raise exception 'ROLLED_BACK/);

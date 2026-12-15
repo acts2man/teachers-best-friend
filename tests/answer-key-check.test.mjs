@@ -123,7 +123,7 @@ test("the check is free to the teacher, like the name pass", () => {
   assert.match(ledger, /FREE_MODES = new Set<Mode>\(\["name_strip", "catalog", "key_check"\]\)/);
   const route = readFileSync("app/api/analyze/route.ts", "utf8");
   assert.match(route, /p\.mode !== "key_check"/, "not billable, so create_scan charges nothing");
-  const sql = readFileSync("supabase/migrations/20261008180000_answer_key_check.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261008182546_answer_key_check.sql", "utf8");
   assert.match(sql, /'key_check',\s*'gpt-5\.6-luna',\s*'medium'/);
 });
 

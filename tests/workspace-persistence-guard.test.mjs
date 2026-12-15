@@ -22,7 +22,7 @@ const src = readFileSync("lib/teacher-types.ts", "utf8");
  * Keep this in lockstep with sync_workspace/get_workspace_json. */
 const PERSISTED = {
   Classroom: ["id", "name", "grade", "framework", "demo",
-    // Grading mode per class (20261027130000).
+    // Grading mode per class (20261027233153).
     "gradingMode"],
   Student: ["id", "classId", "name", "color", "evidence", "notes"],
   Evidence: ["id", "standard", "score", "date", "source", "assessmentId"],
@@ -40,11 +40,11 @@ const PERSISTED = {
     "misconception", "confidence", "verified", "errorType",
     // Writing only, via student_writing_scores.
     "rubricScore", "rubricReason",
-    // Grade by question (20261008190000).
+    // Grade by question (20261008193825).
     "finalAnswer", "answerRegion", "suggestedErrorType",
     // Grade on their own, kept (20261013120000).
     "gradedAlone",
-    // Answers may belong to another page (20261104120000, NOT YET APPLIED).
+    // Answers may belong to another page (20261105180118, NOT YET APPLIED).
     "checkPages",
   ],
   Assessment: [
@@ -55,10 +55,10 @@ const PERSISTED = {
     "pointsPossible", "studentOrder",
     // Grading mode (docs/design/grading-modes-and-dok-grid.md, G1).
     "gradingMode",
-    // The day it was given (20261027140000).
+    // The day it was given (20261027233158).
     "dateGiven",
   ],
-  // Custom standards (20261014130000): the columns, plus everything else in
+  // Custom standards (20261014051729): the columns, plus everything else in
   // the row's `meta` jsonb. Unlisted until then because half of it was lost.
   Standard: [
     "code", "title", "subject", "grade", "domain", "cluster", "summary",

@@ -335,7 +335,7 @@ async function syncWorkspace(id: string, workspace: Workspace) {
 /**
  * One atomic save: sync_workspace_if_revision locks the teacher_workspaces
  * row, compares the revision and runs sync_workspace in one transaction
- * (supabase/migrations/20261014120000_atomic_workspace_revision.sql; gap G4).
+ * (supabase/migrations/20261014051245_atomic_workspace_revision.sql; gap G4).
  * Returns the new revision, or null when the revision is stale or there is no
  * row. Any error -- a missing function included -- fails the save
  * with a 500: there is no non-atomic fallback any more (confirmed applied and
@@ -564,7 +564,7 @@ export async function saveDocument(
     }).select("id");
     if (rowError) {
       await supabase.storage.from(DOCUMENT_BUCKET).remove([objectPath]);
-      // One live row per owner + content (20261026120000): a retried POST,
+      // One live row per owner + content (20261027214638): a retried POST,
       // or the same bytes uploaded again, finds the row already there. Reuse
       // it -- the copy just stored is removed above -- instead of failing.
       if (rowError.code === "23505") {
@@ -694,7 +694,7 @@ export async function findUploadByHash(
       // page with nothing behind it.
       .is("purged_at", null);
     // Nor an older duplicate marked superseded by the one-row-per-hash
-    // migration (20261026120000): the live row is the one to reuse.
+    // migration (20261027214638): the live row is the one to reuse.
     if (skipSuperseded) q = q.is("superseded_by", null);
     return q.order("created_at", { ascending: false }).limit(1).maybeSingle();
   };
@@ -730,7 +730,7 @@ export type UploadUse =
  * Which of `ids` anything the teacher has still uses: an assessment (its
  * pages, answer key, students' work or an answer's crop), a class's resource,
  * or a class scan in progress that has not expired. One upload row now
- * serves every identical file (migration 20261026120000), so deleting a file
+ * serves every identical file (migration 20261027214638), so deleting a file
  * one place stops using can take it from another; DELETE /api/uploads
  * refuses (409) while one is in use, whatever the caller checked. Reads the
  * saved workspace once and the scan sessions once for the whole list (#187

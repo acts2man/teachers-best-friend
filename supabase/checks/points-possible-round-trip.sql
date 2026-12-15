@@ -1,5 +1,5 @@
 -- Not a migration. Run by hand AFTER
--- supabase/migrations/20261020130000_points_possible_numeric.sql has been
+-- supabase/migrations/20261023211236_points_possible_numeric.sql has been
 -- applied -- by the reviewer, not by the PR's author. Pending until then.
 -- Safe on production: no DDL, and every write is inside a DO block that raises
 -- at the end, so the transaction rolls back and nothing it saved survives. The

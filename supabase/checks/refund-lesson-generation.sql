@@ -1,6 +1,6 @@
 -- Not a migration. Run by hand AFTER
--- supabase/migrations/20261105120000_refund_lesson_generation.sql and
--- 20261106120000_refund_only_on_failed_version.sql have been applied. Safe on production: every write is inside a DO block that raises at
+-- supabase/migrations/20261105012935_refund_lesson_generation.sql and
+-- 20261105045856_refund_only_on_failed_version.sql have been applied. Safe on production: every write is inside a DO block that raises at
 -- the end, so the transaction rolls back and nothing it wrote survives. The
 -- final ERROR line IS the result -- read it, it is not a failure.
 --

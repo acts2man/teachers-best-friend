@@ -124,7 +124,7 @@ test("a trait with no name is dropped", () => {
 
 test("a migration routes the rubric stage on Supabase", () => {
   const sql = readFileSync(
-    "supabase/migrations/20260930250000_rubric_pipeline_stage.sql",
+    "supabase/migrations/20261001172326_rubric_pipeline_stage.sql",
     "utf8",
   );
   assert.match(sql, /insert into public\.pipeline_config/i);

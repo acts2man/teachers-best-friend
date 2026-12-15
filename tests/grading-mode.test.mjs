@@ -3,7 +3,7 @@
 // Standards-Based (0–4). Decided: chosen at setup and switchable any time; a
 // new test starts in the mode the teacher used last; switching changes no
 // stored grade. Saving the mode is proven by the persistence guard and the
-// round-trip invariant (migration 20261020120000) and, on the database, by
+// round-trip invariant (migration 20261020050037) and, on the database, by
 // supabase/checks/grading-mode-round-trip.sql. Made-up data only (rule R8).
 import test from "node:test";
 import assert from "node:assert/strict";

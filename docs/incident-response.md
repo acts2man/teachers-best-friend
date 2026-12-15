@@ -108,7 +108,7 @@ scans.
   permalinks of older builds.
 - **The charge moved into the database.** `create_scan` now performs the page charge as it
   opens the scan row, in one transaction, so a scan cannot exist uncharged regardless of
-  which copy of the app calls it (`supabase/migrations/20260923170000_...`). Proven by
+  which copy of the app calls it (`supabase/migrations/20260923230158_...`). Proven by
   `supabase/checks/pages-charged.sql`.
 - **Uploads must carry their content hash** (`teacher_uploads_require_hash` trigger),
   proven by `supabase/checks/uploads-hashed.sql`.

@@ -452,7 +452,7 @@ export function clearClassStudents(w: Workspace, classId: string) {
 /**
  * Of these upload ids, the ones nothing left in the workspace still uses: no
  * assessment's pages, answer key or student work, and no resource. Since one
- * live upload row is kept per teacher per content hash (20261026120000), the
+ * live upload row is kept per teacher per content hash (20261027214638), the
  * same bytes uploaded to two tests are ONE upload -- so deleting the first
  * test must not delete the page the second still shows.
  */

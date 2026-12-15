@@ -129,7 +129,7 @@ test("the account copy is wired in: route, table, and the panel", () => {
   const route = readFileSync("app/api/scans/session/route.ts", "utf8");
   assert.match(route, /\.eq\("revision", baseRevision\)/, "writes are conditional on the revision");
   assert.match(route, /status: 409/);
-  const sql = readFileSync("supabase/migrations/20261008170000_class_scan_sessions.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261008182503_class_scan_sessions.sql", "utf8");
   assert.match(sql, /on delete cascade/);
   assert.match(sql, /expires_at/);
   assert.match(sql, /enable row level security/);

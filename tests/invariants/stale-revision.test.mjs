@@ -9,7 +9,7 @@
 // Runs the real lib/teacher-server.ts updateWorkspace against an in-memory
 // stand-in for the Supabase service client: teacher_workspaces.revision, the
 // sync_workspace RPC (which bumps it, as the real function does) and
-// sync_workspace_if_revision (supabase/migrations/20261014120000_atomic_
+// sync_workspace_if_revision (supabase/migrations/20261014051245_atomic_
 // workspace_revision.sql), which checks the revision and syncs in one step.
 //
 // The race -- two saves carrying the SAME current revision at the same moment

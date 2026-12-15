@@ -2,7 +2,7 @@
 -- Read-only from the production catalog on 2026-11-05: the 13 tables sync_workspace and
 -- get_workspace_json touch (columns, keys, unique indexes, foreign keys among them), the
 -- safe_* helpers, and both functions as they are live, before migration
--- 20261104120000 (check_pages). Schema only: no rows, no data. standards.embedding is
+-- 20261105180118 (check_pages). Schema only: no rows, no data. standards.embedding is
 -- jsonb here (no pgvector in the test database) and its vector index is left out.
 -- Regenerate when either function changes on production.
 
