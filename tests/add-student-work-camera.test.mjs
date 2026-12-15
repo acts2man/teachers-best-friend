@@ -76,6 +76,23 @@ test("1. the header opens the camera through a live opener, with nothing stored 
   assert.match(assess, /onCameraControl=\{setCameraControl\}/);
   // The whole stored-request mechanism and the camera URL flag are gone.
   assert.doesNotMatch(assess, /cameraRequest|cameraHandled|setCameraRequest/);
+  // The ONE thing held is a header tap made before the panel can open (Michael,
+  // 14 Dec 2026: from the Questions/Rubric tab the tap only scrolled -- "it
+  // drops it down"). It lives in a ref (never state, storage or the URL), is
+  // bounded in time, is keyed to the test, and is dropped on leaving the tab.
+  assert.match(assess, /const CAMERA_TAP_HOLD_MS = 3000;/);
+  assert.match(assess, /pendingCameraTap = useRef<\{ id: string; until: number \} \| null>\(null\)/);
+  assert.match(assess, /const hold = \{ id: a\.id, until: Date\.now\(\) \+ CAMERA_TAP_HOLD_MS \};\s*pendingCameraTap\.current = hold;/);
+  assert.match(assess, /tab !== "responses" \|\| held\.id !== selected\)\) pendingCameraTap\.current = null/);
+  assert.match(assess, /held\.id !== selected \|\| Date\.now\(\) > held\.until/);
+  assert.doesNotMatch(assess, /localStorage\.setItem\([^)]*(camera|Camera)/);
+  assert.doesNotMatch(assess, /sessionStorage/);
+  // The teacher's next touch or key press drops the hold, so tapping the
+  // in-panel button and closing the camera inside the window never reopens it
+  // (independent review of this change).
+  assert.match(assess, /document\.addEventListener\("pointerdown", drop, true\)/);
+  assert.match(assess, /document\.addEventListener\("keydown", drop, true\)/);
+  assert.match(assess, /if \(pendingCameraTap\.current === hold\) pendingCameraTap\.current = null/);
   assert.doesNotMatch(scan, /cameraRequest|cameraHandled/);
   assert.doesNotMatch(assess, /camera=1|searchParams\.set\("camera"/);
   assert.doesNotMatch(scan, /camera=1/);
