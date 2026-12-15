@@ -13,8 +13,9 @@
 #
 # Needs: Postgres 16 server binaries (initdb, pg_ctl, psql) and pgvector. The
 # pg_cron stand-in in supabase/rebuild/ is copied into the server's extension
-# directory (with sudo when that directory is not writable). Must not run as
-# root: initdb refuses.
+# directory (with sudo when that directory is not writable); the script refuses
+# to run where a real pg_cron is installed rather than replace it. Must not run
+# as root: initdb refuses.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
