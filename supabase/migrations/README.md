@@ -93,7 +93,11 @@ database. Read the *last* definition of anything to know its current shape.
 `public.roll_expired_billing_periods()`) were all scheduled from the SQL
 editor, so `cron.job` is the only record of them. The functions they call do
 have migrations; the schedules do not. Check `select * from cron.job` before
-assuming a nightly job exists.
+assuming a nightly job exists. Since 2026-12-15 `purge-expired-uploads`'s
+`net.http_post` passes `timeout_milliseconds := 60000` (the edge function now
+checks its 50-second budget between batches, so a run can go slightly past it;
+pg_net's default is 5), also set only in `cron.job` (checked read-only on
+production 2026-12-15).
 
 A fourth, `purge-scan-payloads` (09:45 UTC, calling
 `public.purge_scan_payloads()`), **is** in a migration --
