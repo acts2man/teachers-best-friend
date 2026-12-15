@@ -57,7 +57,7 @@ console.log("student count on page:", (home.body.match(/Amelia R\.|Benjamin L\./
 
 // Click every sidebar destination the way a teacher would.
 const DEST = [
-  ["Assessments","/assessments"], ["Lesson Planning","/lessons"], ["Classes","/classes"],
+  ["Assessment Library","/library"], ["Lesson Planning","/lessons"], ["Classes","/classes"],
   ["Standards","/standards"], ["How to use","/guide"],
 ];
 console.log("\n=== CLICKING THROUGH THE SIDEBAR ===");
@@ -66,9 +66,9 @@ for (const [text, expect] of DEST) {
     await page.getByRole("link", { name: text, exact: false }).first().click({ timeout: 8000 });
     await page.waitForURL("**" + expect, { timeout: 12000 });
     const v = await look(text);
-    console.log(`OK    ${text.padEnd(14)} -> ${expect.padEnd(14)} h1="${v.h1}" (${v.chars} chars)`);
+    console.log(`OK    ${text.padEnd(18)} -> ${expect.padEnd(14)} h1="${v.h1}" (${v.chars} chars)`);
   } catch (e) {
-    console.log(`FAIL  ${text.padEnd(14)} -> ${expect.padEnd(14)} ${String(e).split("\n")[0].slice(0,110)}`);
+    console.log(`FAIL  ${text.padEnd(18)} -> ${expect.padEnd(14)} ${String(e).split("\n")[0].slice(0,110)}`);
   }
 }
 
