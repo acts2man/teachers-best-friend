@@ -82,7 +82,7 @@ import {
   clearClassStudents,
   compareByLastName,
   ensureDistinctNames,
-  removeStudent,
+  removeStudentAndPages,
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
 import { MAX_PER_ADD } from "@/lib/roster-import";
@@ -1614,14 +1614,26 @@ export function StudentsView() {
                   className="action danger"
                   disabled={busy}
                   onClick={async () => {
+                    // Their pages go too, as this dialog promises: unlinked
+                    // by removeStudentAndPages, then deleted from storage
+                    // once the save has landed (the order removeClass uses).
+                    const out = removeStudentAndPages(w, student.id);
                     if (
                       await save(
-                        removeStudent(w, student.id),
+                        out.workspace,
                         student.name + " was removed from the roster",
                       )
                     ) {
                       setRemoving(false);
                       go("/students");
+                      const { failed: kept, keptInScan } = await deleteUploads(out.uploadIds);
+                      if (keptInScan) toast.warning(keptInScanMessage(keptInScan));
+                      if (kept)
+                        toast.error(
+                          kept +
+                            (kept === 1 ? " scanned page" : " scanned pages") +
+                            " couldn't be deleted just now. They'll be removed automatically.",
+                        );
                     }
                   }}
                 >

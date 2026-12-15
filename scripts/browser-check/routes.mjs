@@ -25,6 +25,7 @@ const ROUTES = [
   ["/guide",                 "How to use"],
   ["/support",               "Support"],
   ["/signup",                "signup -> /login redirect"],
+  ["/reset-password",        "set a new password (from the reset email)"],
   ["/review",                "review -> /assessments redirect"],
 ];
 

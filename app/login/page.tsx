@@ -12,13 +12,11 @@ import {
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { authMessage, safeNext } from "@/lib/auth-messages";
 import { currentSchoolYear, schoolYearLabel, schoolYearOptions } from "@/lib/school-year";
 
 const ADMIN_HOME = "/admin";
 
-function safeNext(value: string | null) {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/app";
-}
 
 function wantsAdmin(search: string) {
   const next = new URLSearchParams(search).get("next") ?? "";
@@ -27,7 +25,9 @@ function wantsAdmin(search: string) {
 
 export default function LoginPage() {
   const [admin, setAdmin] = useState(false);
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  // "reset": the forgot-password form (email only). There was no way back into
+  // an account whose password was forgotten.
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // Sign-up only: the school year the workspace starts in (lib/school-year.ts).
@@ -35,6 +35,13 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // A reset link was just sent. The button rests so a second click can't
+  // send another by accident: each request replaces the browser's half of the
+  // link, so the first email's link then fails -- and opening that one first
+  // breaks the second too. Only this page's state: a reload, another tab or
+  // "Send another link" can still send a second one, which is why the message
+  // says to use only the newest email.
+  const [sent, setSent] = useState(false);
 
   // The admin variant is chosen by the URL (?next=/admin) so the landing
   // page and the admin gate can both deep-link straight to it.
@@ -45,8 +52,19 @@ export default function LoginPage() {
   useEffect(() => {
     const search = window.location.search;
     setAdmin(wantsAdmin(search));
-    if (new URLSearchParams(search).get("mode") === "signup" && !wantsAdmin(search))
-      setMode("signup");
+    const params = new URLSearchParams(search);
+    if (params.get("mode") === "signup" && !wantsAdmin(search)) setMode("signup");
+    if (params.get("mode") === "reset" && !wantsAdmin(search)) setMode("reset");
+    // /auth/callback sends a link that could not be used here
+    // (?error=confirmation). Nothing read it, so a teacher whose confirm or
+    // reset link had expired -- or was opened in another browser than the one
+    // they signed up in -- landed on a blank sign-in form with no idea why.
+    if (params.get("error") === "confirmation")
+      setError(
+        wantsAdmin(search)
+          ? "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. Try signing in, or choose “Forgot your password?” below for a new link."
+          : "That email link didn’t work. It may have expired, or been opened in a different browser from the one you started in. If you were confirming a new account, try signing in — it may already be confirmed. If you were resetting your password, choose “Forgot your password?” below for a new link.",
+      );
   }, []);
 
   function switchToAdmin() {
@@ -74,6 +92,19 @@ export default function LoginPage() {
       const next = admin
         ? ADMIN_HOME
         : safeNext(new URLSearchParams(window.location.search).get("next"));
+      if (!admin && mode === "reset") {
+        const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/reset-password")}`,
+        });
+        if (authError) throw authError;
+        // The same words whether or not the address has an account, so the
+        // form does not tell a stranger who has one.
+        setMessage(
+          "If an account uses that email, a link to choose a new password is on its way. Open it in this same browser. If you ask for another, only the newest email’s link will work.",
+        );
+        setSent(true);
+        return;
+      }
       if (admin || mode === "signin") {
         const { error: authError } = await supabase.auth.signInWithPassword({
           email,
@@ -100,11 +131,7 @@ export default function LoginPage() {
           "Check your email to confirm your account, then return here to sign in.",
         );
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "We couldn’t complete that sign-in request.",
-      );
+      setError(authMessage(caught, "We couldn’t complete that sign-in request."));
     } finally {
       setBusy(false);
     }
@@ -172,14 +199,18 @@ export default function LoginPage() {
               ? "Sign in as an administrator"
               : mode === "signin"
                 ? "Open your classroom"
-                : "Create your account"}
+                : mode === "reset"
+                  ? "Reset your password"
+                  : "Create your account"}
           </h2>
           <p className="auth-intro">
             {admin
               ? "Use the same email and password as your teaching account. Admin access is attached to approved accounts, so there’s nothing extra to set up."
               : mode === "signin"
                 ? "Sign in to continue where you left off."
-                : "Start with a secure personal teaching workspace."}
+                : mode === "reset"
+                  ? "Enter your account’s email and we’ll send you a link to choose a new password."
+                  : "Start with a secure personal teaching workspace."}
           </p>
           <form onSubmit={submit} className="form-stack auth-form">
             <label>
@@ -192,6 +223,7 @@ export default function LoginPage() {
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
+            {(admin || mode !== "reset") && (
             <label>
               Password
               <input
@@ -207,6 +239,7 @@ export default function LoginPage() {
                 onChange={(event) => setPassword(event.target.value)}
               />
             </label>
+            )}
             {!admin && mode === "signup" && (
               <label>
                 School year
@@ -226,7 +259,7 @@ export default function LoginPage() {
             {message && <p className="auth-message success">{message}</p>}
             <button
               className="action auth-submit"
-              disabled={busy}
+              disabled={busy || (!admin && mode === "reset" && sent)}
               type="submit"
             >
               {busy && <LoaderCircle className="spin" size={16} />}
@@ -234,7 +267,11 @@ export default function LoginPage() {
                 ? "Open the admin dashboard"
                 : mode === "signin"
                   ? "Sign in"
-                  : "Create account"}
+                  : mode === "reset"
+                    ? sent
+                      ? "Link sent"
+                      : "Send reset link"
+                    : "Create account"}
             </button>
           </form>
           {admin ? (
@@ -253,6 +290,22 @@ export default function LoginPage() {
                   AI pipeline
                 </li>
               </ul>
+              {/* An admin account is a teacher account, so its password resets
+                  through the teacher form. */}
+              <button
+                className="auth-switch"
+                type="button"
+                onClick={() => {
+                  setAdmin(false);
+                  setMode("reset");
+                  setSent(false);
+                  setError("");
+                  setMessage("");
+                  window.history.replaceState(null, "", "/login?mode=reset");
+                }}
+              >
+                Forgot your password?
+              </button>
               <button
                 className="auth-switch"
                 type="button"
@@ -263,6 +316,32 @@ export default function LoginPage() {
             </>
           ) : (
             <>
+              {mode === "reset" && sent && (
+                <button
+                  className="auth-switch"
+                  type="button"
+                  onClick={() => {
+                    setSent(false);
+                    setMessage("");
+                  }}
+                >
+                  Didn’t get it? Send another link
+                </button>
+              )}
+              {mode === "signin" && (
+                <button
+                  className="auth-switch"
+                  type="button"
+                  onClick={() => {
+                    setMode("reset");
+                    setSent(false);
+                    setError("");
+                    setMessage("");
+                  }}
+                >
+                  Forgot your password?
+                </button>
+              )}
               <button
                 className="auth-switch"
                 type="button"
@@ -274,7 +353,9 @@ export default function LoginPage() {
               >
                 {mode === "signin"
                   ? "New here? Create an account"
-                  : "Already have an account? Sign in"}
+                  : mode === "reset"
+                    ? "Remembered it? Sign in"
+                    : "Already have an account? Sign in"}
               </button>
               <a
                 className="auth-switch auth-switch-admin"
