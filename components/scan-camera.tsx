@@ -21,6 +21,7 @@ import {
   videoConstraints,
 } from "@/lib/camera";
 import { clearShots, deleteShot, loadShots, restorableShots, saveShot, settleHandoff, type HandoffOutcome } from "@/lib/scan-store";
+import { logAppEvent } from "@/lib/app-events-client";
 
 /**
  * One captured page. `blob` is the full-size JPEG that is uploaded; `url` is an
@@ -295,6 +296,15 @@ export function ScanCamera({
     null,
   );
   const [tooBlurry, setTooBlurry] = useState(false);
+  // Said out loud instead of swallowed (silent-failure audit, 14 Dec 2026):
+  // a shutter press whose photo the browser could not encode (canvas.toBlob
+  // answered null -- the flash fired, no page was added), and a phone that
+  // would not keep the spare copy in IndexedDB that a reload brings back.
+  const [shotLost, setShotLost] = useState(false);
+  const shotLostTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [noBackup, setNoBackup] = useState(false);
+  const backupWarned = useRef(false);
+  const noBackupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Hidden diagnostic panel (tap the "i"), and a tick that refreshes its live
   // numbers while it is open.
   const [diag, setDiag] = useState(false);
@@ -457,19 +467,49 @@ export function ScanCamera({
     canvas.toBlob(
       (blob) => {
         release(canvas);
-        if (!blob) return;
+        if (!blob) {
+          // The flash already fired, so without this the teacher believes the
+          // page was taken. Usually the phone running short of memory.
+          flashShotLost();
+          logAppEvent("client_error", { message: "camera: a captured page could not be encoded (toBlob null)" });
+          return;
+        }
         const id = crypto.randomUUID();
         void thumb.then((small) => {
           const url = URL.createObjectURL(small ?? blob);
           setShots((s) => [...s, { id, url, blob, group: captureGroup, seq }]);
         });
-        void saveShot({ id, assessmentId, group: captureGroup, seq, blob }).catch(() => {});
+        void saveShot({ id, assessmentId, group: captureGroup, seq, blob }).then(keptOrWarn);
       },
       "image/jpeg",
       0.92,
     );
     setFlash(true);
     setTimeout(() => setFlash(false), 120);
+  }
+
+  function flashShotLost() {
+    setShotLost(true);
+    if (shotLostTimer.current) clearTimeout(shotLostTimer.current);
+    shotLostTimer.current = setTimeout(() => setShotLost(false), 4000);
+  }
+
+  /** The spare copy on this phone could not be written. The page itself is
+   * still in memory and still uploads; what is lost is the copy a reload or a
+   * closed tab would bring back. Said once per camera session. */
+  function keptOrWarn(kept: boolean) {
+    if (!kept) backupFailed();
+  }
+
+  function backupFailed() {
+    if (backupWarned.current) return;
+    backupWarned.current = true;
+    setNoBackup(true);
+    if (noBackupTimer.current) clearTimeout(noBackupTimer.current);
+    noBackupTimer.current = setTimeout(() => setNoBackup(false), 8000);
+    logAppEvent("client_error", {
+      message: "camera: spare copy not saved on the device",
+    });
   }
 
   function flashBlurryHint() {
@@ -681,6 +721,8 @@ export function ScanCamera({
       cancelled = true;
       stop();
       if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      if (shotLostTimer.current) clearTimeout(shotLostTimer.current);
+      if (noBackupTimer.current) clearTimeout(noBackupTimer.current);
       shotsRef.current.forEach((s) => URL.revokeObjectURL(s.url));
     };
   }, [stop]);
@@ -761,7 +803,7 @@ export function ScanCamera({
 
   /** A page's saved copy, with or without the "sent" mark. */
   const stored = (shot: Shot, sent: boolean) =>
-    saveShot({ id: shot.id, assessmentId, group: shot.group, seq: shot.seq, blob: shot.blob, sent }).catch(() => {});
+    saveShot({ id: shot.id, assessmentId, group: shot.group, seq: shot.seq, blob: shot.blob, sent }).then(keptOrWarn);
 
   /** Hands pages to the panel and keeps each in exactly one place: its saved
    * copy goes the moment it lands, and settleHandoff says what happens to the
@@ -972,7 +1014,18 @@ export function ScanCamera({
           </button>
         </div>
       )}
-      {!starting && settled && tooBlurry && (
+      {!starting && shotLost && (
+        <div className="scan-camera-hint cap" role="alert">
+          That photo didn&rsquo;t save. Please take it again.
+        </div>
+      )}
+      {!starting && !shotLost && !atCap && noBackup && (
+        <div className="scan-camera-hint cap" role="alert">
+          This phone couldn&rsquo;t keep a spare copy of your photos. Keep this page open until
+          they&rsquo;ve uploaded.
+        </div>
+      )}
+      {!starting && settled && !shotLost && !noBackup && tooBlurry && (
         <div className="scan-camera-hint" role="status">
           Too blurry — hold steady, a little farther from the page
         </div>

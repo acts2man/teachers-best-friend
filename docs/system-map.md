@@ -14,7 +14,7 @@ Migrations listed here are the repo's copies; production is applied **by hand**
 Every "applied on production" note below was re-checked read-only on 2026-12-14 against the
 live schema (columns, indexes and the bodies of `sync_workspace` / `get_workspace_json`); the
 same day `main` at `0d7195d` was confirmed serving by the Deployed version workflow
-(run 49391309841, 15/15 smoke checks).
+(run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) the scan-session save notice (§1.11) and the camera's lost-photo notices (§1.1) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged.
 
 Contents:
 
@@ -36,7 +36,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 |---|---|
 | Four ways in: in-app camera, Import from Photos, file pickers, desktop whole-stack upload | `components/teacher-class-scan.tsx:1272` (camera), `:1288` (photos), `:497` (`addPages`), `:971` (`startStackScan`) |
 | Camera shot → JPEG → **IndexedDB** `tbf-scan-camera/shots`, keyed by assessment, pile and sequence number | `components/scan-camera.tsx:373-396`, `lib/scan-store.ts:22-23`, `:62` |
-| "Next student" starts a new pile. **The piles are the teacher's own student boundaries.** Since 26 Oct 2026 it also **hands that student's pages to the panel, which uploads them in the background** while the teacher scans on (`onStudent` → `queueCameraStudent`, one student after another, each into its own pile; a page that still fails waits with Retry). The handed-over shots are marked `sent` (no longer deletable in the camera), and the mark is saved in IndexedDB so a reopened camera never offers them again (`restorableShots`). Each page leaves IndexedDB once it has landed in its pile. A page that fails after its retries keeps its saved copy, flagged `failed` with its pile and place (`markShotFailed`, 27 Oct review of #188): the scan screen's Retry holds it, and after a reload the scan screen reads the flagged copies back (`failedShots`) and lists them with Retry in their student's place, so Grade still refuses to start. The camera never offers a page the scan screen holds (`heldByPanel` → `restorableShots`), so the two never both add it. A page still uploading when the tab reloads (sent, not failed) is picked up too (`pagesToPickUp`, review of #188): the scan screen saves where each page is going as its upload starts (`placeAt`), retries it at once with `recoverFirst`, and drops it rather than place a file a pile already holds; a page whose student had not started uploading gets a new pile, shared by that student's pages. Each tab's failed-page count is saved with the synced scan session (`failed`, keyed by device and tab, so two tabs never overwrite each other's), so a failed page on the phone also blocks grading on the computer -- until the phone settles it, the teacher leaves it out from the computer after a confirm (`dismissed`: it blocks again only if that device reports more), or Start over. A save that changes only the counts keeps the scan's expiry (`onlyFailedChanged`), so a count alone never keeps a scan alive. Retry landing, "Leave it out", or starting a fresh batch deletes the copy. A page the panel refused (setup checks, page limit) is un-marked and comes back from Finished. If the queue itself fails, only the pages that had not landed go back (`settleHandoff`). Until Next student a photo can be deleted. | `nextStudent` in `components/scan-camera.tsx`; `queueCameraStudent`/`landCameraStudent` in `components/teacher-class-scan.tsx`; `lib/camera.ts:222-230` |
+| "Next student" starts a new pile. **The piles are the teacher's own student boundaries.** Since 26 Oct 2026 it also **hands that student's pages to the panel, which uploads them in the background** while the teacher scans on (`onStudent` → `queueCameraStudent`, one student after another, each into its own pile; a page that still fails waits with Retry). The handed-over shots are marked `sent` (no longer deletable in the camera), and the mark is saved in IndexedDB so a reopened camera never offers them again (`restorableShots`). Each page leaves IndexedDB once it has landed in its pile. A page that fails after its retries keeps its saved copy, flagged `failed` with its pile and place (`markShotFailed`, 27 Oct review of #188): the scan screen's Retry holds it, and after a reload the scan screen reads the flagged copies back (`failedShots`) and lists them with Retry in their student's place, so Grade still refuses to start. The camera never offers a page the scan screen holds (`heldByPanel` → `restorableShots`), so the two never both add it. A page still uploading when the tab reloads (sent, not failed) is picked up too (`pagesToPickUp`, review of #188): the scan screen saves where each page is going as its upload starts (`placeAt`), retries it at once with `recoverFirst`, and drops it rather than place a file a pile already holds; a page whose student had not started uploading gets a new pile, shared by that student's pages. Each tab's failed-page count is saved with the synced scan session (`failed`, keyed by device and tab, so two tabs never overwrite each other's), so a failed page on the phone also blocks grading on the computer -- until the phone settles it, the teacher leaves it out from the computer after a confirm (`dismissed`: it blocks again only if that device reports more), or Start over. A save that changes only the counts keeps the scan's expiry (`onlyFailedChanged`), so a count alone never keeps a scan alive. Retry landing, "Leave it out", or starting a fresh batch deletes the copy. A page the panel refused (setup checks, page limit) is un-marked and comes back from Finished. If the queue itself fails, only the pages that had not landed go back (`settleHandoff`). Until Next student a photo can be deleted. Since 14 Dec 2026 two silent losses are said out loud: a capture the browser could not encode (`canvas.toBlob` null, after the flash had fired) shows "That photo didn't save. Please take it again.", and a spare copy IndexedDB did not keep (`saveShot` now resolves `false`: storage full, a private window, no IndexedDB; it still never throws) shows once per camera session that the phone couldn't keep a spare copy and the page should stay open until the photos upload; both are logged to `app_events` as `client_error` (`flashShotLost`, `backupFailed`; `tests/camera-silent-loss.test.mjs`: `saveShot` driven against a fake IndexedDB, the camera wiring by source). | `nextStudent` in `components/scan-camera.tsx`; `queueCameraStudent`/`landCameraStudent` in `components/teacher-class-scan.tsx`; `lib/camera.ts:222-230` |
 | Done ("Finished"): the shots **not yet handed over** are partitioned by pile and queued for upload **per page, as at Next student** (`onFinish`): nothing is wiped up front, and a page the panel refuses stays in IndexedDB, with the teacher told how many were kept. The panel stays busy (Grade waits) until the queue is empty, and the account-copy sync does not apply the other device's copy while the camera is open or a student is uploading. | `done` in `components/scan-camera.tsx`; `busyScanning` and `paused` in `components/teacher-class-scan.tsx` |
 | Photo import: EXIF order; default split is **2 pages per student** until the teacher fixes it | `lib/photo-import.ts:14`, `:169-188`; `components/photo-import.tsx:55`, `:90-91` |
 | Page prep: upright, long edge ≤ 2000px, plus a separate **name-area copy (top 45%)** | `lib/image-prep.ts:128-140`, `:155-181`, `NAME_AREA` `:35` |
@@ -157,7 +157,14 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     order; the run then uses the **saved** grouping, never one re-derived from the piles,
     plans only the students not yet graded (`planRemainingBatches`, whole-scan numbering),
     and waits on an in-flight job only if it was sent for exactly those students
-    (`inFlightMatches`);
+    (`inFlightMatches`). A waited-on job that fails is sent again at once. Since 14 Dec 2026
+    (`storedScanReply`, `lib/scan-poll.ts`) that includes a job whose result the 48-hour
+    `purge_scan_payloads` cleared: the poll route answers a `complete` row with no result as
+    `failed` at once, where it used to answer `analyzing` until the browser's 13-minute
+    deadline, so a class set scanned on Friday and resumed on Monday sat on a spinner for 13
+    minutes before the batch was sent again. Now it is sent again straight away; the teacher
+    sees no message, since the resume swallows the failure by design. Any other caller that
+    polls such a row gets a plain sentence instead (`tests/scan-poll.test.mjs`);
   - `changed` (pages added, removed, reordered, merged in, or progress saved before layouts
     existed) stops and asks the teacher to grade again (`askToRegrade`). Nothing is
     guessed; already-paid pages cost nothing the second time.
@@ -319,7 +326,17 @@ computer can share one scan. They are separate from the workspace.
   - debounced 800 ms (`:12`) and polled (`:196-218`);
   - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
     keeps the progress with more students graded (`mergeSessions`);
-  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`).
+  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`);
+  - a save that does not land is said out loud (14 Dec 2026, `lib/scan-sync-notice.ts`):
+    a refusal (413 too large, 401 signed out, 5xx) or a dropped connection puts a red line
+    on the panel (`sync.saveProblem`) saying the other device cannot
+    see the latest pages and that they are still on this device. Before, every one of these
+    returned in silence, and the save was not tried again until something else changed, so
+    after "Finished" the computer could keep showing an older scan. Now a passing fault
+    (5xx, 408, 429, 401, network, or a second 409 in a row: retried quietly the first time,
+    with the red line if the retry loses the race too) is sent again on the next poll even with nothing new; a 413 or other 4xx waits for the next change (the same scan gets the same answer).
+    The line clears when a save lands, or on Start over (`clear`)
+    (`tests/scan-sync-notice.test.mjs`, which drives the real hook).
 - **Local draft.** `localStorage['tbf.scan-draft.<assessmentId>']` holds piles and progress
   (`components/teacher-class-scan.tsx:83`, `:410-421`). Its 7-day lifetime is checked only
   when it is read.
