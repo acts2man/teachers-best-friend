@@ -1,11 +1,13 @@
 // The page-header "+ Add student work" camera, driven against the running app
-// (review of #222, THIRD review). The design is "act now, or just navigate --
-// never remember": when the class-set panel is mounted and ready the header
-// opens the camera in one tap, through an opener the panel hands up; otherwise
-// it just switches to the student-work tab and brings the in-panel camera
-// button into view. Nothing is stored, so a tap that cannot open the camera the
-// instant it happens is dropped in favour of navigating -- never queued,
-// deferred, replayed onto a later screen, or inherited by the wrong test.
+// (review of #222, THIRD review). When the class-set panel is mounted and ready
+// the header opens the camera in one tap, through an opener the panel hands up;
+// otherwise it switches to the student-work tab, brings the in-panel camera
+// button into view, AND holds that one tap for at most 3 seconds (Michael,
+// 14 Dec 2026: tapping the camera from the Questions/Rubric tab "drops it
+// down" -- it only scrolled, so he had to tap twice; Troy chose the 3-second
+// hold, 15 Dec). The hold is a ref, for that one test, spent on first use and
+// dropped on leaving the tab, so a tap is still never replayed after a close,
+// after a reload, onto a later screen, or inherited by the wrong test.
 //
 // These checks assert POSITION, not mere existence. That is the lesson from the
 // off-screen note: an element that renders but sits at y=1071 on a 915px phone
@@ -19,9 +21,10 @@
 // (ClassScanPanel inside StudentResponseReview), this proves:
 //   1. panel mounted + ready: the header tap opens the camera, and taps #1/#2/#3
 //      each open it (no per-mount latch, no spent request);
-//   2. slow/erroring + not-ready: the header switches to the student-work tab
-//      AND the in-panel camera button lands inside the viewport (40px <= top <
-//      innerHeight), and tapping THAT opens the camera;
+//   2. slow (20s, past the 3s hold): the header switches to the student-work
+//      tab AND the in-panel camera button lands inside the viewport (40px <=
+//      top < innerHeight), and tapping THAT opens the camera; erroring (the
+//      panel settles at once and can scan): the header tap opens the camera;
 //   3. the reopen-after-close blocker: a 6s-delayed session, header tap, open
 //      from the in-panel button, close -- and 15s later (session long since
 //      resolved, several polls in) the camera STAYS closed; with a no-header-tap
@@ -37,9 +40,13 @@
 //      saved screen does NOT disable it) and NO "Start over" advice renders
 //      anywhere; with the keep-the-matching fix "blocked" behaves like "ready"
 //      -- from the Student-work tab (panel mounted) the header OPENS the camera
-//      in one tap over the preserved matching screen, from the Rubric tab
-//      (panel not mounted) it navigates and brings the matching screen into the
-//      viewport (review of #222, and the keep-the-matching fix);
+//      in one tap over the preserved matching screen, and from the Rubric tab
+//      (panel not mounted) the held tap opens it too once the panel mounts;
+//   8. Michael's "drops it down": from the Questions/Rubric tab, with the
+//      session answering at once and after 1.5s, ONE header tap opens the
+//      camera (writing and math) and it stays closed after closing; a 5s
+//      session (past the hold) leaves the camera closed and the in-panel button
+//      in view; switching back to the first tab during the hold drops the tap;
 //   and in every scenario, no `camera=1` (or any camera-ish search param) is
 //   ever present.
 //
@@ -273,9 +280,23 @@ for (const [W, H, mobile, ua] of [
         const btn = inPanelScan(page).first();
         await btn.waitFor({ timeout: 15000 });
         const box = await btn.boundingBox();
+        if (why === "erroring") {
+          // A session read that fails settles the panel at once (it can still
+          // scan -- its own button opens the camera), so the held tap opens
+          // the camera with no second tap.
+          await waitCameraUp(page);
+          check(await cameraOnScreen(page, H), `${tag} 2 ${kind} ${why}: the held header tap opened the camera`);
+          check(noCamParam(page), `${tag} 2 ${kind} ${why}: no camera param (${page.url()})`);
+          check(errors.length === 0, `${tag} 2 ${kind} ${why}: no page errors${errors.length ? " -- " + errors[0] : ""}`);
+          await ctx.close();
+          continue;
+        }
         check(!!box && box.y >= 40 && box.y < H, `${tag} 2 ${kind} ${why}: the camera button is in the viewport (top=${box ? Math.round(box.y) : "none"}, h=${H})`);
         // The header did not open the camera itself (it navigated instead).
         check(!(await shutter(page).count()), `${tag} 2 ${kind} ${why}: the header did NOT open the camera over an unready panel`);
+        // Past the 3s hold, the session is still loading: the tap is spent.
+        await sleep(3500);
+        check(!(await shutter(page).count()), `${tag} 2 ${kind} ${why}: still closed after the 3s hold ran out`);
         // Tapping the in-panel button opens it.
         await btn.click();
         await waitCameraUp(page);
@@ -448,16 +469,19 @@ for (const [W, H, mobile, ua] of [
         await groups.waitFor({ timeout: 15000 });
         check(await groups.isVisible(), `${tag} 7 from ${from}: the matching screen is still there after closing the camera`);
       } else {
-        // The panel is not mounted on this tab, so the header navigates...
+        // The panel is not mounted on this tab, so the header navigates and
+        // holds the tap; the panel mounts, reads the saved matching, and the
+        // held tap opens the camera over it (no second tap).
         await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "responses", null, { timeout: 10000 });
+        await waitCameraUp(page);
+        check(await cameraOnScreen(page, H), `${tag} 7 from ${from}: one tap opens the camera over a saved matching`);
+        check(noCamParam(page), `${tag} 7 from ${from}: no camera param (${page.url()})`);
+        await closeCamera(page);
         const groups = page.locator(".class-scan-groups").first();
         await groups.waitFor({ timeout: 15000 });
-        await sleep(900); // let the smooth scroll settle
-        const box = await groups.boundingBox();
-        check(!!box && box.y >= 40 && box.y < H, `${tag} 7 from ${from}: the matching screen is in the viewport (top=${box ? Math.round(box.y) : "none"}, h=${H})`);
-        // Navigating did not itself throw the camera over the screen.
-        check(!(await shutter(page).count()), `${tag} 7 from ${from}: navigating did not open the camera`);
-        check(noCamParam(page), `${tag} 7 from ${from}: no camera param (${page.url()})`);
+        check(await groups.isVisible(), `${tag} 7 from ${from}: the matching screen is still there after closing the camera`);
+        await sleep(3500);
+        check(!(await shutter(page).count()), `${tag} 7 from ${from}: the camera stays closed after closing`);
       }
       // No destructive advice anywhere -- neither the element nor its sentence.
       check((await page.locator(".add-work-reason").count()) === 0, `${tag} 7 from ${from}: no .add-work-reason advice element`);
@@ -468,6 +492,75 @@ for (const [W, H, mobile, ua] of [
     } catch (e) {
       fail.push(`${tag} 7 from ${from}/blocked: stopped -- ${String(e.message || e).split("\n")[0]}`);
     }
+  }
+
+  // 8. Michael's "drops it down" (14 Dec 2026). A test opens on its first tab
+  //    (Questions, or Rubric for writing), where the panel is not mounted. One
+  //    header tap must open the camera -- not just scroll to the in-panel
+  //    button -- once the panel mounts and its session answers within the hold.
+  for (const [kind, id] of [["writing", "writing-demo"], ["math", "math-ready"]]) {
+    for (const [why, cfg] of [["at once", {}], ["after 1.5s", { delayMs: 1500 }]]) {
+      try {
+        const { ctx } = await makeContext(browser, view, { [id]: cfg });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+        await page.goto(`${BASE}/assessments?id=${id}`, { waitUntil: "networkidle", timeout: 30000 });
+        await headerAdd(page).waitFor({ timeout: 15000 });
+        check(!(await inPanelScan(page).count()), `${tag} 8 ${kind} ${why}: the panel is not mounted on the first tab`);
+        await tapHeader(page);
+        await waitCameraUp(page);
+        check(await cameraOnScreen(page, H), `${tag} 8 ${kind} ${why}: ONE header tap from the first tab opens the camera`);
+        check(new URL(page.url()).searchParams.get("tab") === "responses", `${tag} 8 ${kind} ${why}: behind the camera, the page is on Student work (${page.url()})`);
+        check(noCamParam(page), `${tag} 8 ${kind} ${why}: no camera param (${page.url()})`);
+        await closeCamera(page);
+        await sleep(3500);
+        check(!(await shutter(page).count()), `${tag} 8 ${kind} ${why}: the camera stays closed after closing`);
+        check(errors.length === 0, `${tag} 8 ${kind} ${why}: no page errors${errors.length ? " -- " + errors[0] : ""}`);
+        await ctx.close();
+      } catch (e) {
+        fail.push(`${tag} 8 ${kind} ${why}/one-tap: stopped -- ${String(e.message || e).split("\n")[0]}`);
+      }
+    }
+  }
+  // 8b. A session slower than the hold (5s): the tap is spent at 3s, the camera
+  //     never opens on its own, and the in-panel button is in view to tap.
+  try {
+    const { ctx } = await makeContext(browser, view, { "writing-demo": { delayMs: 5000 } });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/assessments?id=writing-demo`, { waitUntil: "networkidle", timeout: 30000 });
+    await headerAdd(page).waitFor({ timeout: 15000 });
+    await tapHeader(page);
+    await sleep(7000);
+    check(!(await shutter(page).count()), `${tag} 8b: a session slower than the hold does NOT open the camera later`);
+    const btn = inPanelScan(page).first();
+    await btn.waitFor({ timeout: 15000 });
+    await btn.scrollIntoViewIfNeeded();
+    check(await btn.isVisible(), `${tag} 8b: the in-panel camera button is there to tap`);
+    await ctx.close();
+  } catch (e) {
+    fail.push(`${tag} 8b/hold-expires: stopped -- ${String(e.message || e).split("\n")[0]}`);
+  }
+  // 8c. Leaving the Student-work tab during the hold drops the tap: a 2s
+  //     session, header tap, straight back to the first tab -- no camera.
+  try {
+    const { ctx } = await makeContext(browser, view, { "writing-demo": { delayMs: 2000 } });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/assessments?id=writing-demo`, { waitUntil: "networkidle", timeout: 30000 });
+    await headerAdd(page).waitFor({ timeout: 15000 });
+    await tapHeader(page);
+    await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "responses", null, { timeout: 10000 });
+    await page.getByRole("tab", { name: /Rubric/ }).click();
+    await sleep(4000);
+    check(!(await shutter(page).count()), `${tag} 8c: leaving the tab during the hold drops the tap`);
+    // And coming back later does not fire it either.
+    await page.getByRole("tab", { name: /Student writing/ }).click();
+    await inPanelScan(page).first().waitFor({ timeout: 15000 });
+    await sleep(2500);
+    check(!(await shutter(page).count()), `${tag} 8c: returning to Student work later does not open the camera`);
+    await ctx.close();
+  } catch (e) {
+    fail.push(`${tag} 8c/leave-tab: stopped -- ${String(e.message || e).split("\n")[0]}`);
   }
 }
 

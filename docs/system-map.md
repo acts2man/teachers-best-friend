@@ -569,8 +569,20 @@ unassigned is always allowed.
     teacher taps from there. The default tab (no `tab` param) is `questions`
     (`teacher-assessments.tsx:190,233`), so a tap from the Rubric/Questions tab always navigates first;
     it is never "one tap" unqualified.
-  - **A tap that cannot be honoured the instant it happens is deliberately dropped in favour of
-    navigating.** It is never queued, deferred, retried, or replayed. If the panel isn't mounted, or
+  - **One exception, bounded: the 3-second hold** (Michael, 14 Dec 2026: from a test's first tab the
+    camera "still drops it down" -- the navigate path only scrolled to the in-panel button, so it took
+    two taps; Troy chose the hold, 15 Dec). When the tap has to navigate (panel not mounted, or
+    `loading`), the header also sets `pendingCameraTap` -- a **ref**, never state, storage or the URL --
+    to `{ id: <this test>, until: now + CAMERA_TAP_HOLD_MS (3000) }`. When the panel next reports
+    `ready`/`blocked` for that test within the window, the header calls `open()` and clears the ref;
+    `unready`, a different test, an expired window, or leaving the Student-work tab clears it unopened.
+    So the camera opens on one tap from Questions/Rubric when the scan session answers within 3 s; a
+    slower session leaves the old behaviour (scrolled to the in-panel button). A session read that
+    errors settles the panel at once (it can still scan), so the held tap opens the camera then too.
+    Nothing outlives the window, a close, a reload, or the test. Proven by
+    `scripts/browser-check/add-student-work-camera.mjs` scenarios 8/8b/8c (and 2, 7 updated).
+  - **Otherwise a tap that cannot be honoured is dropped in favour of navigating.** It is never
+    queued, retried, or replayed beyond the hold above. If the panel isn't mounted, or
     the session is still loading (`loading`), the tap navigates to the Student-work tab and brings
     that screen into view — and only navigates when that actually changes the address, because `go`
     to the same path is a `pushState` (`lib/navigate.ts:25-27`), so repeated taps used to cost a Back

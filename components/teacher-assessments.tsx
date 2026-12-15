@@ -181,6 +181,11 @@ import type {
   Subject,
 } from "@/lib/teacher-types";
 
+/** How long a header "+ Add student work" tap waits for the Student-work
+ * panel to mount and load before it gives up and leaves the teacher at the
+ * in-panel camera button. */
+const CAMERA_TAP_HOLD_MS = 3000;
+
 export function AssessmentView() {
   const { w, classroom, assessments, students, save, busy, aiReady, go } = useTeacher();
   const params = useSearchParams();
@@ -215,23 +220,54 @@ export function AssessmentView() {
     // with the one-student-at-a-time panel as the secondary option.
     [writingUpload, setWritingUpload] = useState<"class" | "single">("class");
   // "+ Add student work" (page header, every test type) opens the class-set
-  // camera in ONE tap when the scan panel is mounted and ready -- and never
-  // remembers a tap it cannot honour. The panel reports an opener plus a live
+  // camera in ONE tap when the scan panel is mounted and ready. A tap it cannot
+  // honour this instant is held for at most 3 seconds (pendingCameraTap below)
+  // and otherwise never remembered. The panel reports an opener plus a live
   // readiness `state` up through `onCameraControl`; the header calls the opener
   // directly when `state === "ready"`, and otherwise just navigates to the
   // student-work tab and brings the camera into view. There is no stored
   // request, counter or ack to strand, replay, or inherit by the wrong test:
-  // a tap that cannot open the camera the instant it happens is dropped in
+  // a tap that cannot open the camera within the short hold is dropped in
   // favour of navigating. (This replaces the `{ id, n }` request mechanism,
   // whose replay caused three rounds of camera bugs -- review of #222.)
   const [cameraControl, setCameraControl] = useState<
     { state: "ready" | "blocked" | "unready" | "loading"; open: () => void } | null
   >(null);
+  // A header tap made while the Student-work panel is not mounted yet (the
+  // test opens on Questions/Rubric) or is still loading its scan session.
+  // Michael, 14 Dec 2026: tapping the camera "still drops it down" -- the tap
+  // only switched tabs and scrolled to the in-panel camera button, so a second
+  // tap was needed. Held for this ONE test, for at most
+  // CAMERA_TAP_HOLD_MS, and only while the Student-work tab stays up; spent
+  // the first time the panel reports it can open (or that it can't), so it can
+  // never open the camera after a close, on another test, after a reload (a
+  // ref, never stored), or seconds later out of nowhere. Not a queue: a
+  // second tap replaces it.
+  const pendingCameraTap = useRef<{ id: string; until: number } | null>(null);
   const autoRead = useRef<string | null>(null);
   useEffect(() => {
     setSelected(params.get("id"));
     setTab(params.get("tab") || "questions");
   }, [params]);
+  useEffect(() => {
+    // Leaving the Student-work tab, or switching tests, drops a held tap.
+    const held = pendingCameraTap.current;
+    if (held && (tab !== "responses" || held.id !== selected)) pendingCameraTap.current = null;
+  }, [tab, selected]);
+  useEffect(() => {
+    const held = pendingCameraTap.current;
+    if (!held || !cameraControl) return;
+    if (held.id !== selected || Date.now() > held.until) {
+      pendingCameraTap.current = null;
+      return;
+    }
+    if (cameraControl.state === "ready" || cameraControl.state === "blocked") {
+      pendingCameraTap.current = null;
+      cameraControl.open();
+    } else if (cameraControl.state === "unready") {
+      pendingCameraTap.current = null;
+    }
+  }, [cameraControl, selected]);
   // Overview's "Pick up where you left off" (lib/last-worked-on.ts): a test
   // opened on this device counts, even if nothing is saved on it.
   const openedId = params.get("id");
@@ -775,15 +811,22 @@ export function AssessmentView() {
                 // than being bounced to a scroll (Michael: the top button "still
                 // doesn't work" because it only scrolled). Otherwise ("unready" or
                 // "loading") switch to the Student-work tab and bring the panel
-                // into view; the teacher taps the camera there. Nothing is stored,
-                // so a tap that can't open the camera right now is dropped in
-                // favour of navigating, never queued or replayed onto a later
-                // screen or the wrong test.
+                // into view, holding this one tap for up to 3 seconds so the
+                // camera opens once the panel is ready (pendingCameraTap). Past
+                // that the tap is dropped in favour of navigating, never queued
+                // or replayed onto a later screen or the wrong test.
                 if (isWritingAssessment(a)) setWritingUpload("class");
                 if (cameraControl?.state === "ready" || cameraControl?.state === "blocked") {
+                  pendingCameraTap.current = null;
                   cameraControl.open();
                   return;
                 }
+                // Not openable this instant: hold this one tap briefly (see
+                // pendingCameraTap) so the camera opens as soon as the panel
+                // mounts and its session loads, instead of a second tap. The
+                // scroll below still runs, so if the hold runs out the teacher
+                // is left at the camera button, as before.
+                if (a) pendingCameraTap.current = { id: a.id, until: Date.now() + CAMERA_TAP_HOLD_MS };
                 const u = new URL(window.location.href);
                 u.searchParams.set("tab", "responses");
                 // Only navigate if this actually changes the address. `go` to
