@@ -1068,6 +1068,19 @@ Where a small change has the widest effect, roughly in order.
   "Your lesson is still being written" — switching classes mid-generate spent the credit and
   dropped the lesson.
 
+## Correcting a student's name (15 Dec 2026)
+
+- A student's page has **Edit name** (`renameStudent` in `lib/teacher-classes.ts`). Only `name`
+  changes; answers, pages, evidence and groups are keyed to the student's id. Before, a roster typo
+  could only be fixed by deleting the student, with every grade.
+- Refused, in plain words, when empty or when a classmate in the same class already has the name
+  (`nameKey`: case, spacing and punctuation ignored, as on Add students), because a class scan matches
+  each page's written name against the roster (R3). A student in another class may share it.
+- A class scan's matching rows for an already-rostered student keep that student by id, and
+  `applyScannedGroups` never writes a matched student's name, so a rename mid-scan is not undone.
+- Tests: `tests/rename-student.test.mjs`; browser check `scripts/browser-check/rename-student.mjs`
+  (in the CI browser job).
+
 ## Sign-in, email links and password reset (14 Dec 2026)
 
 - `/login` (`app/login/page.tsx`) has three teacher modes: sign in, create account (`?mode=signup`),

@@ -260,6 +260,46 @@ export function namesFromText(text: string) {
   return names;
 }
 
+/** The longest student name the roster keeps (Add students cuts at this too). */
+export const MAX_STUDENT_NAME = 80;
+
+/**
+ * Corrects one student's name -- a typo on the roster, a misread name from a
+ * scanned stack, or a nickname. There was no way to do this: the only fix was
+ * deleting the student, which took every grade and page with them.
+ *
+ * The name is the only thing that changes: answers, pages, evidence and groups
+ * are all keyed to the student's id. Refused (with the reason, in plain words)
+ * when the name is empty, or when another student in the SAME class already
+ * has it -- case, spacing and punctuation ignored, as on Add students -- since
+ * a class scan matches each page's written name against the roster, and two
+ * students sharing a name cannot be told apart. Students in other classes may
+ * share it. Pure; the caller saves the workspace.
+ */
+export function renameStudent(
+  w: Workspace,
+  studentId: string,
+  name: string,
+): { workspace: Workspace; error?: undefined } | { workspace?: undefined; error: string } {
+  const student = w.students.find((s) => s.id === studentId);
+  if (!student) return { error: "That student is no longer on the roster." };
+  const next = name.replace(/\s+/g, " ").trim().slice(0, MAX_STUDENT_NAME).trim();
+  if (!next) return { error: "Type the student’s name." };
+  const clash = w.students.find(
+    (s) => s.id !== studentId && s.classId === student.classId && nameKey(s.name) === nameKey(next),
+  );
+  if (clash)
+    return {
+      error: `${clash.name} is already in this class. Use a different name — for example, add a last initial — so scanned pages can tell them apart.`,
+    };
+  return {
+    workspace: {
+      ...w,
+      students: w.students.map((s) => (s.id === studentId ? { ...s, name: next } : s)),
+    },
+  };
+}
+
 /**
  * Whether a test's blank pages may sit in `uploadIds` unlabelled, so that a
  * student's page with the same bytes (one upload per content hash) could BE

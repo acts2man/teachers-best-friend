@@ -83,6 +83,8 @@ import {
   compareByLastName,
   ensureDistinctNames,
   removeStudentAndPages,
+  renameStudent,
+  MAX_STUDENT_NAME,
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
 import { MAX_PER_ADD } from "@/lib/roster-import";
@@ -1230,6 +1232,9 @@ export function StudentsView() {
     [date, setDate] = useState(new Date().toISOString().slice(0, 10)),
     [note, setNote] = useState(""),
     [removing, setRemoving] = useState(false),
+    // Edit name: the text being typed (null = closed) and why a save was refused.
+    [renaming, setRenaming] = useState<string | null>(null),
+    [renameError, setRenameError] = useState(""),
     [clearing, setClearing] = useState(false),
     [reporting, setReporting] = useState(false);
   useEffect(() => {
@@ -1304,7 +1309,7 @@ export function StudentsView() {
     const next = distinct.map((name, i) => ({
       id: crypto.randomUUID(),
       classId: classroom.id,
-      name: name.slice(0, 80),
+      name: name.slice(0, MAX_STUDENT_NAME),
       color: classroomColors[(students.length + i) % 6],
       evidence: [],
       notes: "",
@@ -1385,12 +1390,69 @@ export function StudentsView() {
             <Action
               variant="secondary"
               disabled={busy}
+              onClick={() => {
+                setRenameError("");
+                setRenaming(student.name);
+              }}
+            >
+              <Pencil size={16} />
+              Edit name
+            </Action>
+            <Action
+              variant="secondary"
+              disabled={busy}
               onClick={() => setRemoving(true)}
             >
               <Trash2 size={16} />
               Remove from roster
             </Action>
           </div>
+          <Modal
+            open={renaming !== null}
+            onClose={() => setRenaming(null)}
+            title="Edit name"
+            description="Fix a spelling or use the name the student writes on their work. Their grades, pages and evidence stay with them."
+          >
+            <form
+              className="form-stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const out = renameStudent(w, student.id, renaming || "");
+                if (out.error !== undefined) {
+                  setRenameError(out.error);
+                  return;
+                }
+                const name = out.workspace.students.find((s) => s.id === student.id)?.name;
+                if (name === student.name) {
+                  setRenaming(null);
+                  return;
+                }
+                if (await save(out.workspace, "Name changed to " + name)) setRenaming(null);
+              }}
+            >
+              <label>
+                Student name
+                <input
+                  autoFocus
+                  value={renaming || ""}
+                  maxLength={MAX_STUDENT_NAME}
+                  onChange={(e) => {
+                    setRenaming(e.target.value);
+                    setRenameError("");
+                  }}
+                />
+              </label>
+              {renameError && (
+                <p className="key-notice" role="alert">
+                  {renameError}
+                </p>
+              )}
+              <Action type="submit" disabled={busy}>
+                <Check size={16} />
+                Save name
+              </Action>
+            </form>
+          </Modal>
           <StudentSuperGrid w={w} classroom={classroom} student={student} />
           {reporting && (
             <StudentReportDialog w={w} classroom={classroom} student={student} open onClose={() => setReporting(false)} />
