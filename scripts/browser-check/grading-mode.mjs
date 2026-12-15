@@ -4,10 +4,10 @@
 // Proven when: a test's page shows its mode ("Percentage" or
 // "Standards-Based (0–4)") with no way to switch it; on a Standards-Based test
 // every question's points read a locked 4 (no points editor), the total says
-// it can't be changed, the "coming next" note is shown, and the Edit dialog
+// it can't be changed, and the Edit dialog
 // has no total -- renaming saves the name and nothing else; a Percentage test
-// keeps its points editor; the setup screen for a NEW test offers the choice,
-// starts in the mode used last and says it is final; editing an existing test
+// keeps its points editor; the setup screen for a NEW test shows the class's
+// mode with no choice (since 27 Oct); editing an existing test
 // in setup shows its mode without a choice. (Hiding "Points possible" for a
 // Standards-Based test is on setup's second step; tests/sbg-setup-only.) Nothing scrolls sideways. Seeded demo data; /api/* is mocked and
 // every save is captured.
@@ -59,7 +59,9 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await page.goto(`${BASE}/assessments?id=${SBG}&tab=questions`, { waitUntil: "networkidle" });
   await page.waitForSelector(".grading-mode-row", { timeout: 15000 });
   const row = (await page.locator(".grading-mode-row").innerText()).replace(/\s+/g, " ");
-  check(/Standards-Based \(0–4\)/.test(row) && /Scoring out of 4 is coming next/.test(row), `${tag} SBG test: shows its mode and the coming-next note (${row})`);
+  // The "Scoring out of 4 is coming next" note went when SBG scoring shipped
+  // (sbg-scoring.mjs covers the scoring itself).
+  check(/Standards-Based \(0–4\)/.test(row) && !/coming next/.test(row), `${tag} SBG test: shows its mode, no "coming next" note now that scoring is built (${row})`);
   check((await page.locator(".grading-mode-row button").count()) === 0, `${tag} SBG test: no switch on the test page`);
   const locked = await page.locator(".locked-points").allInnerTexts();
   const active = sbgTest.questions.filter((q) => !q.excluded).length;
@@ -91,13 +93,16 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   check(/Percentage/.test(pctRow) && !/coming next/.test(pctRow) && (await page.locator(".grading-mode-row button").count()) === 0, `${tag} Percentage test: shows its mode, no switch (${pctRow})`);
   check((await page.locator(".locked-points").count()) === 0 && (await page.locator('td[data-label="Points"] input').count()) > 0, `${tag} Percentage test: points stay editable`);
 
-  // New test: the choice, starting in the last mode; no total for SBG.
+  // New test: since 27 Oct 2026 (ee376ea, Ricky) the mode is the class's,
+  // chosen when the class was created -- setup shows it and offers no choice
+  // (class-grading-mode.mjs covers choosing it). The demo class has no mode
+  // saved, so it reads Percentage.
   await page.goto(`${BASE}/scan`, { waitUntil: "networkidle" });
   const setup = page.locator(".grading-mode-setup");
   await setup.waitFor({ timeout: 15000 });
-  const pressed = (await setup.locator("button[aria-pressed=true]").innerText()).trim();
-  check(pressed === "Standards-Based (0–4)", `${tag} new test: offers the choice, starting in the last mode (${pressed})`);
-  check(/can't be changed once the test is created/.test(await setup.innerText()), `${tag} new test: says the choice is final`);
+  const shown = (await setup.locator(".grading-mode-shown").innerText()).trim();
+  check(shown === "Percentage" && (await setup.locator("button").count()) === 0, `${tag} new test: shows the class's mode, no choice (${shown})`);
+  check(/Every new test in .+ is graded this way, set when the class was created/.test(await setup.innerText()), `${tag} new test: says where the mode comes from`);
   await setup.screenshot({ path: join(SHOTS, `setup-new-${tag}.png`) });
   await noSideScroll("setup");
 

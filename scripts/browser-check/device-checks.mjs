@@ -83,6 +83,7 @@ function server(w, { gradeMs = 6000 } = {}) {
         return r.fulfill(json({ result: { pages: p.uploadIds.map((id, i) => ({ page: i, name: NAMES[id] ?? "", confidence: NAMES[id] ? 96 : 0, box: null })) } }));
       }
       s.gradePosts++;
+      (s.gradeSent ||= []).push((p.uploadIds || []).join(","));
       const id = "scan-" + s.gradePosts;
       s.jobs[id] = {
         doneAt: Date.now() + gradeMs,
@@ -129,7 +130,11 @@ if (only.includes("a")) {
   await page.getByRole("button", { name: /^Grade/i }).first().click({ timeout: 20000 });
   await page.waitForFunction(() => true);
   for (let i = 0; i < 60 && !s.gradePosts; i++) await page.waitForTimeout(250);
-  check(s.gradePosts === 1, "(a) grading started (one grading request sent)");
+  await page.waitForTimeout(500);
+  // Grading goes out in batches of 2-3 pages, up to three at a time (2 Nov
+  // 2026): two students of two pages are two requests, sent together.
+  const started = s.gradePosts;
+  check(started >= 1, `(a) grading started (${started} grading requests sent)`);
   // Leave mid-grading for another screen INSIDE the app (the menu, as a
   // teacher would), then come back with the back button. A marker on window
   // proves neither step reloaded the page.
@@ -140,12 +145,16 @@ if (only.includes("a")) {
   await page.waitForTimeout(500);
   check(!(await page.locator('[data-mobile="true"]').count()), "(a) the phone menu closed after its link was tapped");
   await page.waitForTimeout(1500);
-  check(s.gradePosts === 1 && !(await page.evaluate(() => document.querySelector(".confirm-matches"))), "(a) on the Classes screen while grading runs, nothing re-sent");
+  check(s.gradePosts === started && !(await page.evaluate(() => document.querySelector(".confirm-matches"))), `(a) on the Classes screen while grading runs, nothing re-sent (${s.gradePosts})`);
   await page.goBack();
   await page.waitForURL(/ela-demo/, { timeout: 10000 });
   const done = await page.getByRole("button", { name: /Confirm & save 2 students/i }).waitFor({ timeout: 30000 }).then(() => true, () => false);
   check(done, "(a) back on the assessment, the same grading finishes and the name-matching screen appears");
-  check(s.gradePosts === 1, `(a) no second grading request was sent (${s.gradePosts})`);
+  // The job a resume waits on is the first batch not yet back (system map
+  // §1.6, Banked progress); other batches may be sent again, free. So the
+  // claim is: the first batch is never sent twice.
+  const firstSent = s.gradeSent.filter((x) => x === s.gradeSent[0]).length;
+  check(firstSent === 1, `(a) the first batch's grading request was not sent again (${firstSent} times; ${s.gradePosts} requests in all)`);
   check((s.polls["scan-1"] || 0) > 0, `(a) the in-flight job was picked up and polled (${s.polls["scan-1"] || 0} polls)`);
   check(await page.evaluate(() => window.__sameDocument === true), "(a) the switch and the return happened inside the app (no page reload)");
   await page.screenshot({ path: join(OUT, "device-a-resumed-390x844.png") });
@@ -219,12 +228,14 @@ if (only.includes("d")) {
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, isMobile: true, hasTouch: true });
     await s.attach(ctx);
     const page = await ctx.newPage();
-    for (const href of ["/assessments", "/classes"]) {
+    // The menu has no "/assessments" link since the phone menu was reorganised
+    // (#165); Overview ("/app") stands in for it.
+    for (const href of ["/app", "/classes"]) {
       await page.goto(`${BASE}/assessments?id=math-demo&tab=responses`, { waitUntil: "networkidle" });
       await page.locator(".mobile-menu").tap();
       const sheet = page.locator('[data-mobile="true"]');
       await sheet.waitFor({ timeout: 5000 });
-      await page.locator(`[data-mobile="true"] a[href="${href}"]`).tap();
+      await page.locator(`[data-mobile="true"] a.nav-link[href="${href}"], [data-mobile="true"] .nav-link a[href="${href}"]`).first().tap();
       await page.waitForTimeout(1200);
       const open = (await sheet.count()) > 0 && (await sheet.isVisible());
       check(!open, `(d) ${W}x${H}: menu closed after tapping "${href}" from inside an assessment`);

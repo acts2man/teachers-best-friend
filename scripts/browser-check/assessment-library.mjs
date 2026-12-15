@@ -52,15 +52,16 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await page.locator(".library-course").first().waitFor({ timeout: 15000 });
     check((await page.locator("h1").innerText()).includes("Assessment library"), `${tag}: the library page opens at /library`);
     const courses = await page.locator(".library-course > h2").allInnerTexts();
-    check(courses.length === 2 && /^Grade 4 ELA/.test(courses[0]) && /^Grade 4 Math/.test(courses[1]), `${tag}: grouped by course, alphabetical (${courses.map((c) => c.replace(/\s+/g, " ")).join(" | ")})`);
+    // Since 9 Nov 2026 (35951eb, Ricky 5 Nov) only a test with a confirmed key AND nothing left
+    // to review is in the library (inLibrary): the Math demo has 4 questions to review, so only
+    // the ELA course is listed. This check expected the Math test too, from before that rule.
+    check(courses.length === 1 && /^Grade 4 ELA/.test(courses[0]), `${tag}: grouped by course, only tests with nothing left to review (${courses.map((c) => c.replace(/\s+/g, " ")).join(" | ")})`);
     if (W >= 1024) check(await page.locator('a[href="/library"]').first().isVisible(), `${tag}: it is in the menu`);
     check(!(await sideScroll()), `${tag}: the library does not scroll sideways`);
     await page.screenshot({ path: join(OUT, `assessment-library-${W}.png`), fullPage: false });
-    const math = page.locator(".library-course", { hasText: "Grade 4 Math" }).locator(".library-test").first();
-    const mathLeft = (await math.locator(".library-setup-left").innerText().catch(() => "")).trim();
-    check(mathLeft === "4 questions to review before scanning", `${tag}: a confirmed-key test with questions left says so ("${mathLeft}")`);
+    check(!(await page.locator(".library-test", { hasText: "Math" }).count()), `${tag}: the Math test, 4 questions still to review, is not offered`);
     const ela = page.locator(".library-course", { hasText: "Grade 4 ELA" }).locator(".library-test").first();
-    check(!(await ela.locator(".library-setup-left").count()), `${tag}: a ready test has no such note`);
+    check(!(await ela.locator(".library-setup-left").count()), `${tag}: a ready test has no setup note`);
     await ela.getByRole("button").click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor({ timeout: 5000 });
@@ -88,13 +89,6 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(!(await page.getByText("then scanning is enabled").count()), `${tag}: and scanning is on (the test is ready)`);
     check(await page.locator(".guided-primary").first().waitFor({ timeout: 5000 }).then(() => page.locator(".guided-primary").first().isEnabled()).catch(() => false), `${tag}: with the class-set upload right there, enabled`);
     await page.screenshot({ path: join(OUT, `assessment-library-landed-${W}.png`), fullPage: false });
-    // The Math test, 4 questions still to review: it opens on that review, not a scan that is off.
-    await page.goto(`${BASE}/library`, { waitUntil: "networkidle" });
-    await page.locator(".library-course").first().waitFor({ timeout: 15000 });
-    await page.locator(".library-course", { hasText: "Grade 4 Math" }).locator(".library-test").first().getByRole("button").click();
-    await page.getByRole("dialog").locator(".library-class", { hasText: "Class B" }).click();
-    await page.waitForURL(/\/assessments\?id=math-demo&tab=questions/, { timeout: 10000 });
-    check(true, `${tag}: a test with questions left opens on its review step instead`);
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
   } catch (e) {
     fail.push(`${tag}: stopped -- ${String(e.message || e).split("\n")[0]}`);

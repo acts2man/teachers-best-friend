@@ -45,14 +45,22 @@ await page.goto(`${BASE}/assessments?id=ela-demo&tab=responses`, { waitUntil: "n
 // The forced error: thrown outside any React boundary, the way a broken event
 // handler or timer throws on a teacher's phone. Carries a fake "student name"
 // in quotes to prove it never leaves the page.
-await page.evaluate(() => setTimeout(() => { throw new Error('Forced test error near "Student Name"'); }, 0));
+// It is thrown from a script the page loads from its own origin: an error
+// thrown inside page.evaluate has only "<anonymous>" frames, which scrubStack
+// rightly drops (not a code location), so it arrived with no stack at all.
+await ctx.route("**/__forced-error.js", (r) =>
+  r.fulfill({ status: 200, contentType: "text/javascript", body: `setTimeout(function forcedError() { throw new Error('Forced test error near "Student Name"'); }, 0);` }));
+await page.addScriptTag({ url: `${BASE}/__forced-error.js` });
 await page.evaluate(() => { void Promise.reject(new Error("Forced unhandled rejection")); });
 // A save that loses to another device.
 await page.evaluate(() => fetch("/api/workspace", { method: "PUT", body: "{}" }).catch(() => {}));
 await page.waitForTimeout(3500);
 
 const events = posted.flatMap((p) => p.events);
-const forced = events.find((e) => e.type === "client_error" && /Forced test error/.test(e.message));
+// Its message arrives scrubbed (#124 review: every word that is not code-shaped
+// becomes "…", quoted text becomes "\"…\""), so it is found as the one
+// client_error whose stack names the function that threw it (forcedError; its URL is route-templated), not by its words.
+const forced = events.find((e) => e.type === "client_error" && /at forcedError /.test(e.stack || ""));
 check(!!forced, "the forced error was sent");
 if (forced) {
   check(forced.route === "/assessments", `route is the template "/assessments" (got "${forced.route}")`);

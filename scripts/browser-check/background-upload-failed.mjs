@@ -219,10 +219,14 @@ for (const [W, H] of [[390, 844], [412, 915]]) {
     check((await retry.count()) === 0, `${tag}: and a reload does not bring it back`);
     await gradeButton().click();
     for (let t = 0; t < 100 && !grading.length; t++) await sleep(100);
-    const piles = grading[0] || [];
+    // Grading goes out in batches of 2-3 pages (GRADE_PAGES_PER_BATCH, 2 Nov
+    // 2026), so three one-page students arrive as [1,1] then [1]: wait for
+    // every batch and read them together.
+    for (let t = 0; t < 50 && grading.flat().length < (W === 390 ? 3 : 2); t++) await sleep(100);
+    const piles = grading.flat();
     check(
       W === 390 ? piles.join(",") === "1,1,1" : piles.join(",") === "1,1",
-      `${tag}: grading starts with ${W === 390 ? "all three students" : "the page left out"} (${JSON.stringify(grading[0])})`,
+      `${tag}: grading starts with ${W === 390 ? "all three students" : "the page left out"} (${JSON.stringify(grading)})`,
     );
     check(errors.length === 0, `${tag}: no page errors ${errors.join(" | ")}`);
   } catch (e) {

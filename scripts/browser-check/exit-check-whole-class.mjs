@@ -38,7 +38,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   try {
     await page.goto(`${BASE}/lessons`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: /Saved lesson plans/ }).click();
+    await page.getByRole("button", { name: /Saved lesson plans/ }).first().click();
     await page.getByRole("button", { name: "Record exit check" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor({ timeout: 8000 });
