@@ -19,11 +19,12 @@ const LABELS: Record<string, string> = {
   out_of_credit: "AI account out of credit",
   platform_cost_cap: "Daily spend ceiling reached",
   teacher_cost_cap: "A teacher hit their daily limit",
+  teacher_burst_cap: "A teacher had too many analyses running at once",
 };
 
 /** How bad. out_of_credit and the platform cap stop every teacher at once. */
 function severity(kind: string) {
-  return kind === "teacher_cost_cap" ? "warn" : "bad";
+  return kind === "teacher_cost_cap" || kind === "teacher_burst_cap" ? "warn" : "bad";
 }
 
 export function AlertBanner({ alerts }: { alerts: PlatformAlert[] }) {

@@ -229,7 +229,7 @@ test("after: an upload row can only name the owner's own file, and keeps the 14-
   assert.ok(!forged.ok && /teacher_uploads_path_is_owners/.test(forged.err), forged.err || forged.out);
   const sideways = q(asTeacher(A, `insert into public.teacher_uploads (id, owner_id, object_path, content_sha256)
      values ('11111111-1111-4111-8111-111111111111', auth.uid(), '${A}/../${B}/victim-photo', 'x');`));
-  assert.ok(!sideways.ok, sideways.out);
+  assert.ok(!sideways.ok && /teacher_uploads_path_is_owners/.test(sideways.err), sideways.err || sideways.out);
   // saveDocument's own insert (<owner>/<id>) still works, and a past or
   // far-future expires_at from the caller is replaced by 14 days.
   const id = "22222222-2222-4222-8222-222222222222";
@@ -260,7 +260,8 @@ test("after: one teacher can have 20 analyses running, not 21; others are unaffe
   // A row stuck for more than 15 minutes stops counting too.
   one(`update public.scans set created_at = now() - interval '16 minutes' where id in (select id from public.scans where teacher_id = '${A}' and status = 'queued' limit 1);`);
   one(`insert into public.scans (teacher_id, status) values ('${A}', 'queued');`);
-  // A row written straight to complete (the sync path's own update) is never capped.
+  // A row inserted already settled (no app path does this; create_scan opens
+  // every scan as queued) is not counted or capped.
   one(`insert into public.scans (teacher_id, status) values ('${A}', 'complete');`);
   one(`delete from public.scans;`);
 });
@@ -271,4 +272,35 @@ test("before and after: a teacher never sees or changes another teacher's studen
   assert.equal(r, "0");
   const ins = q(asTeacher(A, `insert into public.students (teacher_id, display_label) values ('${B}', 'planted');`));
   assert.ok(!ins.ok && /row-level security/.test(ins.err), ins.err || ins.out);
+});
+
+test("after: two opens at the same moment count each other (the advisory lock)", async () => {
+  // 19 running. Session 1 opens the 20th and holds its transaction open;
+  // session 2 opens another meanwhile. Without the lock, session 2 would count
+  // 19 committed rows and get in as a 21st.
+  one(`insert into public.scans (teacher_id, status) select '${A}', 'queued' from generate_series(1, 19);`);
+  const first = pg.sqlAsync(`begin; insert into public.scans (teacher_id, status) values ('${A}', 'queued'); select pg_sleep(1.5); commit;`);
+  await new Promise((r) => setTimeout(r, 400));
+  const second = await pg.sqlAsync(`insert into public.scans (teacher_id, status) values ('${A}', 'queued');`);
+  const firstDone = await first;
+  assert.ok(firstDone.ok, firstDone.err);
+  assert.ok(!second.ok && /TOO_MANY_IN_FLIGHT/.test(second.err), second.err || second.out);
+  assert.equal(one(`select count(*) from public.scans where teacher_id = '${A}';`), "20");
+  one(`delete from public.scans;`);
+});
+
+test("after: a refused open leaves no page charge behind", () => {
+  // create_scan charges pages, then inserts the scan, in one transaction. A
+  // stand-in with the same shape: the cap's exception must undo the charge.
+  one(`create table public.page_charges_stub (teacher_id uuid, pages int);
+       create function public.open_scan_stub(p_teacher uuid) returns void language plpgsql security definer set search_path = public as $f$
+       begin
+         insert into public.page_charges_stub values (p_teacher, 3);
+         insert into public.scans (teacher_id, status) values (p_teacher, 'queued');
+       end $f$;`);
+  one(`insert into public.scans (teacher_id, status) select '${A}', 'queued' from generate_series(1, 20);`);
+  const r = q(`select public.open_scan_stub('${A}');`);
+  assert.ok(!r.ok && /TOO_MANY_IN_FLIGHT/.test(r.err), r.err || r.out);
+  assert.equal(one(`select count(*) from public.page_charges_stub;`), "0");
+  one(`delete from public.scans;`);
 });

@@ -472,7 +472,10 @@ trigger functions (`tests/tenant-isolation-sql.test.mjs`: every attack works bef
   lock). `spend_gate()` counts only cost already recorded, which lands when a call finishes, so a
   parallel burst passed it whole. Production's busiest moment was 7 at once. Refused as a 429
   ("Too many analyses are running…", `startScan` in `lib/analyze-server.ts`), which the browser
-  does not retry; the page charge rolls back with the refused `create_scan`.
+  does not retry; the page charge rolls back with the refused `create_scan`. Each refusal files a
+  `teacher_burst_cap` platform alert (admin banner, once per teacher per day). In a class scan a
+  refused name read leaves that pile for the teacher to match by hand, as any failed name read does.
+  The lock is proven with two overlapping connections in the same test file.
 
 ---
 
