@@ -517,7 +517,11 @@ export function ClassScanPanel({
   // header navigates rather than open the shutter over an unresolved matching
   // screen.
   const sessionReady = sync.loaded || !sync.synced;
-  const matchingUp = !!(groups && groups.length);
+  // Any matching, even one emptied to [] by undoing its only page, counts:
+  // the scan-step camera button renders only while `groups` is null, so with
+  // [] this panel shows no camera button and the header's must stay (review of
+  // the one-button change, 15 Dec 2026).
+  const matchingUp = !!groups;
   const cameraControlState: "ready" | "blocked" | "unready" | "loading" = !prep.ready
     ? "unready"
     : !sessionReady

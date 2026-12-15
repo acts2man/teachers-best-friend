@@ -224,8 +224,9 @@ export function AssessmentView() {
   // honour this instant is held for at most 3 seconds (pendingCameraTap below)
   // and otherwise never remembered. The panel reports an opener plus a live
   // readiness `state` up through `onCameraControl`; the header calls the opener
-  // directly when `state === "ready"`, and otherwise just navigates to the
-  // student-work tab and brings the camera into view. There is no stored
+  // directly when `state === "ready"`, and otherwise navigates to the
+  // student-work tab and holds the tap; only if the hold runs out is the
+  // camera button brought into view. There is no stored
   // request, counter or ack to strand, replay, or inherit by the wrong test:
   // a tap that cannot open the camera within the short hold is dropped in
   // favour of navigating. (This replaces the `{ id, n }` request mechanism,
@@ -303,6 +304,19 @@ export function AssessmentView() {
     return () => window.clearInterval(id);
   }, [fromLibrary, selected]);
   const a = assessments.find((x) => x.id === selected);
+  // Michael, 15 Dec 2026: "why do we need both buttons? one is enough." On the
+  // Student-work tab the class-set panel shows its own camera button ("Scan
+  // student work") on its scan step, so the header's "+ Add student work" is
+  // hidden there -- one camera button on screen at a time. It stays on every
+  // other tab (one tap opens the camera), on a saved matching screen ("blocked":
+  // the panel shows no camera button then, so the header is the way to add
+  // pages), and in writing's one-student view (it switches back to the class
+  // set). `null` on this tab means the panel is mounting: hidden, so it never
+  // flashes up for a frame.
+  const panelCameraShown =
+    tab === "responses" &&
+    !(!!a && isWritingAssessment(a) && writingUpload === "single") &&
+    (cameraControl === null || cameraControl.state === "ready" || cameraControl.state === "loading");
   // The classes this test is used in (shared, or from the Assessment library).
   const usedBy = a ? classesFor(w, a) : [];
   const otherNames = usedBy.filter((c) => c.id !== classroom.id).map((c) => c.name).join(", ");
@@ -803,6 +817,19 @@ export function AssessmentView() {
               <Download size={16} />
               Export report
             </Action>
+            {usedBy.length > 1 && (
+              <Action variant="secondary" onClick={() => setLeaving(true)}>
+                <Users size={16} />
+                Remove from this class
+              </Action>
+            )}
+            <Action variant="secondary" onClick={() => setDeleting(true)}>
+              <Trash2 size={16} />
+              Delete
+            </Action>
+            {/* Last in the row: when it hides on Student work, nothing slides
+                under the finger that just tapped it (review, 15 Dec 2026). */}
+            {!panelCameraShown && (
             <Action
               onClick={() => {
                 // Act now, or just navigate -- never remember (review of #222).
@@ -817,10 +844,10 @@ export function AssessmentView() {
                 // teacher mid-match scans in ONE tap like everyone else, rather
                 // than being bounced to a scroll (Michael: the top button "still
                 // doesn't work" because it only scrolled). Otherwise ("unready" or
-                // "loading") switch to the Student-work tab and bring the panel
-                // into view, holding this one tap for up to 3 seconds so the
-                // camera opens once the panel is ready (pendingCameraTap). Past
-                // that the tap is dropped in favour of navigating, never queued
+                // "loading") switch to the Student-work tab, holding this one tap
+                // for up to 3 seconds so the camera opens once the panel is ready
+                // (pendingCameraTap). Past that the panel is brought into view
+                // and the tap is dropped in favour of navigating, never queued
                 // or replayed onto a later screen or the wrong test.
                 if (isWritingAssessment(a)) setWritingUpload("class");
                 if (cameraControl?.state === "ready" || cameraControl?.state === "blocked") {
@@ -830,50 +857,18 @@ export function AssessmentView() {
                 }
                 // Not openable this instant: hold this one tap briefly (see
                 // pendingCameraTap) so the camera opens as soon as the panel
-                // mounts and its session loads, instead of a second tap. The
-                // scroll below still runs, so if the hold runs out the teacher
-                // is left at the camera button, as before.
-                // Any touch, click or key press after this tap -- the in-panel
-                // camera button, a file picker, a tab, closing a camera she
-                // opened herself -- means the teacher has taken over, so the
-                // hold is dropped then (review: tapping the in-panel button and
-                // closing the camera inside the window used to be followed by
-                // the held tap reopening it). Added during this click, so this
-                // tap's own pointerdown has already passed.
-                if (a) {
-                  const hold = { id: a.id, until: Date.now() + CAMERA_TAP_HOLD_MS };
-                  pendingCameraTap.current = hold;
-                  const drop = () => {
-                    if (pendingCameraTap.current === hold) pendingCameraTap.current = null;
-                    document.removeEventListener("pointerdown", drop, true);
-                    document.removeEventListener("keydown", drop, true);
-                  };
-                  document.addEventListener("pointerdown", drop, true);
-                  document.addEventListener("keydown", drop, true);
-                  window.setTimeout(drop, CAMERA_TAP_HOLD_MS);
-                }
-                // The tab strip switches tabs in local state only, so the URL
-                // can already say Student work while Rubric/Questions shows;
-                // set the tab directly so the skipped navigation below still
-                // brings the panel up (review: the tap used to do nothing then).
-                setTab("responses");
-                const u = new URL(window.location.href);
-                u.searchParams.set("tab", "responses");
-                // Only navigate if this actually changes the address. `go` to
-                // the same path is a history pushState (lib/navigate.ts), so a
-                // teacher who taps this twice -- or taps it while already on
-                // the Student-work tab -- used to stack up Back presses that
-                // each land on the same screen. On Android, Back is how you
-                // leave a page, so that reads as this button having broken it.
-                const here =
-                  window.location.pathname + window.location.search + window.location.hash;
-                const target = u.pathname + u.search + u.hash;
-                if (target !== here) go(target);
-                // Bring the panel into view (it mounts a frame later when
-                // switching tabs, so retry briefly): the in-panel camera button
-                // when the panel is on its scan step, otherwise the matching
-                // screen, falling back to the tab strip. Restores the pre-#222
-                // scroll for the navigate path.
+                // mounts and its session loads, instead of a second tap. Only
+                // if the hold runs out unopened is she scrolled to the in-panel
+                // camera button (bringPanelIntoView).
+                // Bring the panel into view -- ONLY when the held tap runs out
+                // without opening the camera (a session slower than the hold).
+                // Michael, 15 Dec 2026, on the live one-tap fix: the top button
+                // "still scrolls down, but now opens it" -- the scroll ran at
+                // once, under the camera, so closing it left him at the bottom.
+                // Targets the in-panel camera button when the panel is on its
+                // scan step, otherwise the matching screen, falling back to the
+                // tab strip; retries briefly in case the panel is still mounting.
+                const bringPanelIntoView = () => {
                 let tries = 0;
                 const id = window.setInterval(() => {
                   const cam = document.querySelector(".class-scan-panel .guided-primary");
@@ -896,6 +891,51 @@ export function AssessmentView() {
                     window.clearInterval(id);
                   }
                 }, 50);
+                };
+                // Any touch, click or key press after this tap -- the in-panel
+                // camera button, a file picker, a tab, closing a camera she
+                // opened herself -- means the teacher has taken over, so the
+                // hold is dropped then (review: tapping the in-panel button and
+                // closing the camera inside the window used to be followed by
+                // the held tap reopening it). Added during this click, so this
+                // tap's own pointerdown has already passed.
+                if (a) {
+                  const hold = { id: a.id, until: Date.now() + CAMERA_TAP_HOLD_MS };
+                  pendingCameraTap.current = hold;
+                  const drop = () => {
+                    if (pendingCameraTap.current === hold) pendingCameraTap.current = null;
+                    document.removeEventListener("pointerdown", drop, true);
+                    document.removeEventListener("keydown", drop, true);
+                  };
+                  document.addEventListener("pointerdown", drop, true);
+                  document.addEventListener("keydown", drop, true);
+                  window.setTimeout(() => {
+                    // Still held at the deadline: the panel never got ready in
+                    // time. Fall back to showing her the in-panel camera
+                    // button. Spent (opened) or dropped (she touched the page)
+                    // means no scroll.
+                    const unspent = pendingCameraTap.current === hold;
+                    drop();
+                    if (unspent) bringPanelIntoView();
+                  }, CAMERA_TAP_HOLD_MS);
+                } else bringPanelIntoView();
+                // The tab strip switches tabs in local state only, so the URL
+                // can already say Student work while Rubric/Questions shows;
+                // set the tab directly so the skipped navigation below still
+                // brings the panel up (review: the tap used to do nothing then).
+                setTab("responses");
+                const u = new URL(window.location.href);
+                u.searchParams.set("tab", "responses");
+                // Only navigate if this actually changes the address. `go` to
+                // the same path is a history pushState (lib/navigate.ts), so a
+                // teacher who taps this twice -- or taps it while already on
+                // the Student-work tab -- used to stack up Back presses that
+                // each land on the same screen. On Android, Back is how you
+                // leave a page, so that reads as this button having broken it.
+                const here =
+                  window.location.pathname + window.location.search + window.location.hash;
+                const target = u.pathname + u.search + u.hash;
+                if (target !== here) go(target);
               }}
               // Disabled only when the test isn't set up yet (main's
               // pre-existing behaviour). A saved matching screen does NOT disable
@@ -907,16 +947,7 @@ export function AssessmentView() {
               <Plus size={16} />
               Add student work
             </Action>
-            {usedBy.length > 1 && (
-              <Action variant="secondary" onClick={() => setLeaving(true)}>
-                <Users size={16} />
-                Remove from this class
-              </Action>
             )}
-            <Action variant="secondary" onClick={() => setDeleting(true)}>
-              <Trash2 size={16} />
-              Delete
-            </Action>
           </PageTitle>
           <AlertDialog open={leaving} onOpenChange={(v) => !v && setLeaving(false)}>
             <AlertDialogContent>

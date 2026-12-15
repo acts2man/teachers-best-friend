@@ -93,6 +93,14 @@ test("1. the header opens the camera through a live opener, with nothing stored 
   assert.match(assess, /document\.addEventListener\("pointerdown", drop, true\)/);
   assert.match(assess, /document\.addEventListener\("keydown", drop, true\)/);
   assert.match(assess, /if \(pendingCameraTap\.current === hold\) pendingCameraTap\.current = null/);
+  // Michael, 15 Dec 2026: the top button "still scrolls down, but now opens
+  // it". The scroll to the in-panel button runs only when the hold runs out
+  // unspent -- never at the moment of the tap.
+  assert.match(assess, /const unspent = pendingCameraTap\.current === hold;\s*drop\(\);\s*if \(unspent\) bringPanelIntoView\(\);/);
+  // And "why do we need both buttons?": the header button is hidden on the
+  // Student-work tab whenever the panel shows its own camera button.
+  assert.match(assess, /\{!panelCameraShown && \(\s*<Action/);
+  assert.match(assess, /const panelCameraShown =\s*tab === "responses" &&/);
   assert.doesNotMatch(scan, /cameraRequest|cameraHandled/);
   assert.doesNotMatch(assess, /camera=1|searchParams\.set\("camera"/);
   assert.doesNotMatch(scan, /camera=1/);

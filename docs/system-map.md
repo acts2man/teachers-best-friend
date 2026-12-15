@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242). §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242, live as `72b7941`), and again the same day for the no-scroll / one-button follow-up. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -661,11 +661,11 @@ unassigned is always allowed.
     `state === "blocked"` the header calls `cameraControl.open()` **directly**, no state round-trip,
     no request object, counter or ack. `blocked` opens exactly like `ready`: since the keep-the-matching
     fix (below) adding pages onto a saved matching no longer throws it away, so there is no reason to
-    withhold the camera over it. From every other step it is **navigate-then-tap**: the header switches
-    to the Student-work tab (`?tab=responses`, and for writing `setWritingUpload("class")`) and scrolls
-    the panel into view — the in-panel camera button (`.class-scan-panel .guided-primary`) on the scan
-    step, otherwise the matching screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — and the
-    teacher taps from there. The default tab (no `tab` param) is `questions`
+    withhold the camera over it. From every other step the header switches to the Student-work tab
+    (`?tab=responses`, and for writing `setWritingUpload("class")`) and holds the tap (the 3-second
+    hold below); only if the hold runs out unopened does it scroll the panel into view — the in-panel
+    camera button (`.class-scan-panel .guided-primary`) on the scan step, otherwise the matching
+    screen (via `.assessment-tabs`, `scroll-margin-top: 84px`) — for the teacher to tap from there. The default tab (no `tab` param) is `questions`
     (`teacher-assessments.tsx:190,233`), so a tap from the Rubric/Questions tab always navigates first;
     it is never "one tap" unqualified.
   - **One exception, bounded: the 3-second hold** (Michael, 14 Dec 2026: from a test's first tab the
@@ -680,18 +680,32 @@ unassigned is always allowed.
     window is never followed by the held tap reopening it. The header tap also sets the tab directly
     (`setTab("responses")`), because the tab strip changes tabs in local state only and the URL can
     already say `tab=responses` while Rubric/Questions shows.
-    So the camera opens on one tap from Questions/Rubric when the scan session answers within 3 s; a
-    slower session leaves the old behaviour (scrolled to the in-panel button). A session read that
+    So the camera opens on one tap from Questions/Rubric when the scan session answers within 3 s. The
+    scroll to the in-panel button (`bringPanelIntoView`) runs **only if the hold runs out unspent**
+    (a session slower than 3 s) -- never at the tap: Michael, 15 Dec, on the live first version, "it
+    still scrolls down, but now opens it" (the scroll ran under the camera, so closing it left him at
+    the bottom of the page). A hold dropped by her own touch scrolls nothing either.
+  - **One camera button on screen** (Michael, 15 Dec: "why do we need both buttons? One is enough").
+    On the Student-work tab, while the class-set panel shows its own "Scan student work" button (state
+    `ready` or `loading`, or the panel still mounting), the header's "+ Add student work" is **not
+    rendered** (`panelCameraShown`). It stays on every other tab (one tap opens the camera), on a saved
+    matching screen (`blocked`: the panel shows no camera button then, so the header is how pages are
+    added -- including a matching emptied to `[]` by undo, which the panel now reports as `blocked`
+    because its scan-step button renders only while `groups` is null), when the test is `unready`
+    (disabled, as before), and in writing's one-student view. It is the **last** header action, so
+    when it hides under the finger nothing (Delete, Remove from this class) slides into its place. A session read that
     errors settles the panel at once (it can still scan), so the held tap opens the camera then too.
     Nothing outlives the window, the teacher's next touch, a reload, or the test. Proven by
-    `scripts/browser-check/add-student-work-camera.mjs` scenarios 8/8b/8c/8d/8e (and 2, 7 updated).
+    `scripts/browser-check/add-student-work-camera.mjs` scenarios 8/8b/8c/8d/8e (and 1-5, 7 updated:
+    header taps are made from the first tab), `add-student-work.mjs` (one button on Student work, no
+    scroll left under the camera) and `keep-matching.mjs` scenario 8 (same-URL taps from Rubric).
   - **Otherwise a tap that cannot be honoured is dropped in favour of navigating.** It is never
     queued, retried, or replayed beyond the hold above. If the panel isn't mounted, or
-    the session is still loading (`loading`), the tap navigates to the Student-work tab and brings
-    that screen into view — and only navigates when that actually changes the address, because `go`
+    the session is still loading (`loading`), the tap navigates to the Student-work tab (bringing
+    that screen into view only once the hold runs out) — and only navigates when that actually changes the address, because `go`
     to the same path is a `pushState` (`lib/navigate.ts:25-27`), so repeated taps used to cost a Back
-    press each, every one landing on the same screen; the scroll still runs when the navigation is
-    skipped. **No advice, nothing destructive to tap** (an earlier draft disabled the button with a
+    press each, every one landing on the same screen; the hold (and its fallback scroll) still runs
+    when the navigation is skipped. **No advice, nothing destructive to tap** (an earlier draft disabled the button with a
     "tap Start over" line; More options → "Scan a page" opens the same camera anyway, so that line
     was false, and at the time `reset()` also cleared with no confirmation, so it was dangerous —
     removed. "Start over" now asks first, but pointing a teacher at it to solve a problem she does
