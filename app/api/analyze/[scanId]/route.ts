@@ -281,12 +281,28 @@ export async function GET(
         .update({ result: withoutNameSeen(output), build_ref_finish: buildStamp() })
         .eq("id", scanId),
     );
-    if (!stored.ok) {
+    if (!stored.ok && stored.permanent) {
+      // Postgres refused the value itself; trying again cannot help. Deliver
+      // to this tab as before -- the teacher has the grades in front of them --
+      // and log it. A later poll of this job is told the result was not kept
+      // (storedScanReply, lib/scan-poll.ts).
+      console.error("Storing scan result refused", stored.message);
+      await logAiFailure({
+        teacherId: user,
+        mode: p.mode,
+        kind: "error",
+        model,
+        assessmentId: p.assessmentId,
+        scanId,
+        message: "result refused by database: " + stored.message.slice(0, 200),
+        counts: { attempts: stored.attempts },
+      });
+    } else if (!stored.ok) {
       // Stop before anything is charged, flipped to complete or deleted at the
       // provider: the row stays `analyzing`, so the browser's next poll (a 500
       // is retried, lib/analyze-client.ts) collects this same job again and
-      // tries the write once more. If it never lands, the provider's copy
-      // expires and the 404 branch above hands the pages back. Before, this
+      // tries the write once more. A later poll after the provider's copy has
+      // expired takes the 404 branch above, which hands the pages back. Before, this
       // was a console line and the row went `complete` with no result
       // (lib/scan-result-store.ts).
       console.error("Storing scan result failed", stored.message);

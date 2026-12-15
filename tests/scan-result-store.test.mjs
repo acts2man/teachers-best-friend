@@ -51,10 +51,27 @@ test("gives up after the set number of tries and says why", async () => {
   assert.equal(calls, S.RESULT_WRITE_ATTEMPTS);
 });
 
+test("a value Postgres refuses outright is not tried again", async () => {
+  let calls = 0;
+  const r = await S.storeScanResult(async () => (calls++, { error: { message: "unsupported Unicode escape sequence", code: "22P05" } }), { wait: noWait });
+  assert.equal(r.ok, false);
+  assert.equal(r.permanent, true);
+  assert.equal(calls, 1);
+  assert.equal(S.wontFixItself("54000"), true);
+  assert.equal(S.wontFixItself("57014"), false, "a statement timeout may pass");
+  assert.equal(S.wontFixItself(undefined), false);
+});
+
+test("a passing failure that never lands is not marked permanent", async () => {
+  const r = await S.storeScanResult(async () => ({ error: { message: "fetch failed", code: "" } }), { wait: noWait });
+  assert.equal(r.permanent, false);
+});
+
 test("the poll route stops before charging, completing or deleting when the write fails", () => {
   const src = readFileSync("app/api/analyze/[scanId]/route.ts", "utf8");
   const store = src.indexOf("await storeScanResult(");
   const bail = src.indexOf("throw new HttpError(500, RESULT_NOT_SAVED_MESSAGE)");
+  assert.match(src, /if \(!stored\.ok && stored\.permanent\) \{[\s\S]*?\} else if \(!stored\.ok\) \{/, "only a passing failure throws");
   assert.ok(store > 0 && bail > store, "the failed write throws");
   const after = src.slice(bail);
   for (const step of ["recordScanUsage(svc, scanId, {\n      ok: true", "settle(svc, user, p, scanId, !deliveredNothing)", "recordProviderDeleted(svc, scanId, providerId"])

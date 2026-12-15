@@ -260,7 +260,7 @@ export function namesFromText(text: string) {
   return names;
 }
 
-/** The longest name a student can be given; matches what adding a student keeps. */
+/** The longest name a student can be renamed to (adding students also cuts names at 80). */
 export const STUDENT_NAME_MAX = 80;
 
 /**

@@ -187,9 +187,14 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   settled and the provider's copy is deleted. The write is tried up to 3 times
   (`storeScanResult`, `lib/scan-result-store.ts`). If it still fails, the poll stops there with
   a 500 and an `app_events` row (`result not stored`): nothing is charged, the row stays
-  `analyzing` and the provider copy is kept, so the browser's next poll collects the same job
-  again and retries the write. If it never lands, the provider copy expires (about 10 minutes)
-  and the 404 branch hands the pages back. Before this (found 14 Dec 2026), a failed write was
+  `analyzing` and the provider copy is kept, so the browser's next poll (5xx retried since
+  PR #233) collects the same job again and retries the write. A poll after the provider copy
+  expires (about 10 minutes) takes the 404 branch, which hands the pages back. If the browser
+  gives up and nobody resumes, the row stays `analyzing`: the reservation stops counting after
+  2 hours and the stuck-scan check flags it; the job's token usage is not recorded. A write
+  Postgres refuses outright (SQLSTATE class 22 or 54, `wontFixItself`) is not retried: the
+  tab that asked gets its result as before, the row goes `complete` with no result, a later
+  poll is told it was not kept, and `app_events` gets `result refused by database`. Before this (found 14 Dec 2026), a failed write was
   only logged: the pages were charged, the row went `complete` with no result, and the
   provider copy was deleted, so a resume or another device found nothing to collect.
 

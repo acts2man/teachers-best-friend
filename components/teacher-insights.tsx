@@ -1232,8 +1232,10 @@ export function StudentsView() {
     [date, setDate] = useState(new Date().toISOString().slice(0, 10)),
     [note, setNote] = useState(""),
     [removing, setRemoving] = useState(false),
-    // The name being typed in the rename box; null while it is closed.
-    [renaming, setRenaming] = useState<string | null>(null),
+    // The rename box: whose name it is and what is typed; null while closed.
+    // Keyed to the student it opened on, so going Back to another student
+    // never saves this name onto them.
+    [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null),
     [renameError, setRenameError] = useState(""),
     [clearing, setClearing] = useState(false),
     [reporting, setReporting] = useState(false);
@@ -1392,7 +1394,7 @@ export function StudentsView() {
               disabled={busy}
               onClick={() => {
                 setRenameError("");
-                setRenaming(student.name);
+                setRenaming({ id: student.id, name: student.name });
               }}
             >
               <Pencil size={16} />
@@ -1612,7 +1614,7 @@ export function StudentsView() {
             </Action>
           </div>
           <Modal
-            open={renaming !== null}
+            open={renaming?.id === student.id}
             onClose={() => setRenaming(null)}
             title="Rename student"
             description="Fix a typo in the name. Their grades, scanned pages and evidence stay with them."
@@ -1621,8 +1623,8 @@ export function StudentsView() {
               className="form-stack"
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (renaming === null) return;
-                const result = renameStudent(w, student.id, renaming);
+                if (renaming?.id !== student.id) return;
+                const result = renameStudent(w, renaming.id, renaming.name);
                 if (!result.ok) {
                   setRenameError(result.error);
                   return;
@@ -1640,11 +1642,11 @@ export function StudentsView() {
                   autoFocus
                   required
                   maxLength={STUDENT_NAME_MAX}
-                  value={renaming ?? ""}
+                  value={renaming?.name ?? ""}
                   aria-invalid={renameError ? true : undefined}
                   aria-describedby={renameError ? "rename-student-error" : undefined}
                   onChange={(e) => {
-                    setRenaming(e.target.value);
+                    setRenaming({ id: student.id, name: e.target.value });
                     setRenameError("");
                   }}
                 />
@@ -1654,7 +1656,7 @@ export function StudentsView() {
                   {renameError}
                 </p>
               )}
-              <Action type="submit" disabled={busy || !(renaming ?? "").trim()}>
+              <Action type="submit" disabled={busy || !(renaming?.name ?? "").trim()}>
                 <Check size={16} />
                 Save name
               </Action>

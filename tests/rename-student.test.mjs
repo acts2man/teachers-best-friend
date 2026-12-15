@@ -83,7 +83,8 @@ test("a student no longer on the roster is refused, not added", () => {
 
 test("the student page offers Rename and saves through renameStudent", () => {
   const src = readFileSync("components/teacher-insights.tsx", "utf8");
-  assert.match(src, /renameStudent\(w, student\.id, renaming\)/);
+  assert.match(src, /renameStudent\(w, renaming\.id, renaming\.name\)/);
+  assert.match(src, /open=\{renaming\?\.id === student\.id\}/, "the box belongs to the student it opened on");
   assert.match(src, /title="Rename student"/);
   assert.match(src, />\s*Rename\s*</);
 });
