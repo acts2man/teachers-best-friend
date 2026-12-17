@@ -158,6 +158,25 @@ test("B1: the grid's Reteach link sends the trait/level/rubric-desc and NO count
   assert.doesNotMatch(reteach, /student=|students=|\.studentId|cell\.students/, "no student identity in the reteach URL");
 });
 
+test("SF4: the planner reads an exact traitLevel=0 and banners 'level 0 of M' with its name", () => {
+  // The grid can hand the planner a confirmed level 0 (its own column). The
+  // planner must keep that 0 exactly, show it in the reteach banner, and carry
+  // the level's name -- not coerce 0 to 1, and not hide the banner for level 0
+  // (review of #220, SF4).
+  const planning = readFileSync("components/teacher-planning.tsx", "utf8");
+  // Parsed with `?? "1"`, never `|| 1`: `0 || 1` would show a confirmed 0 as 1.
+  assert.match(planning, /level: Number\(p\.get\("traitLevel"\) \?\? "1"\)/);
+  assert.doesNotMatch(planning, /Number\(p\.get\("traitLevel"\)\) \|\| 1/, "level 0 is not coerced to 1");
+  assert.match(planning, /levelName: p\.get\("traitLevelName"\) \|\| ""/);
+  assert.match(planning, /max: Number\(p\.get\("traitMax"\)\) \|\| 4/);
+  // The banner is shown whenever the tapped standard is the focus -- not gated
+  // on the level being truthy, so level 0 still banners.
+  assert.match(planning, /const traitBanner = traitReteach && standard === traitReteach\.standard \? traitReteach : null/);
+  // "level N of M (Name)" -- the level printed raw (so 0 prints), then its name.
+  assert.match(planning, /level \{traitBanner\.level\} of \{traitBanner\.max\}/);
+  assert.match(planning, /\{traitBanner\.levelName \? " \(" \+ traitBanner\.levelName \+ "\)" : ""\}/);
+});
+
 test("B5: Reteach is offered only when the trait's standard resolves to a catalog code; a note otherwise", () => {
   const src = readFileSync("components/writing-trait-grid.tsx", "utf8");
   assert.match(src, /reteachStandards: Set<string>/, "the catalog codes are a prop");

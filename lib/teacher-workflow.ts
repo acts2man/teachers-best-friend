@@ -749,7 +749,6 @@ export function foldWritingStudent(
   assessmentId: string,
   row: { studentId: string; pageUploadIds: string[] },
   responses: StudentResponse[],
-  created: Student[],
   reconcile: (students: Student[], a: Assessment) => Student[],
   replaceConfirmed = false,
 ): Workspace {
@@ -769,12 +768,10 @@ export function foldWritingStudent(
   // (the loop stops if that save fails), so they are in `ws.students` unless
   // someone deleted them since -- and a deletion must stick, so they are NOT
   // added back here (review of #218, round 5: a created student deleted
-  // mid-run came back). `created` is kept in the signature for callers.
-  void created;
-  const students = ws.students;
+  // mid-run came back).
   return {
     ...ws,
-    students: reconcile(students, folded),
+    students: reconcile(ws.students, folded),
     assessments: ws.assessments.map((x) => (x.id === assessmentId ? folded : x)),
   };
 }
