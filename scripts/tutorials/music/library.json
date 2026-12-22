@@ -1,0 +1,398 @@
+{
+ "note": "Background music for the MinistryOS tutorials. Original, royalty-free tracks made with vidIQ (Lyria). Style the owner chose on 2026-12-14: mildly upbeat lo-fi with a beat and a melody. Use a different track for each tutorial.",
+ "tracks": {
+  "lofi-01": {
+   "file": "6-lofi.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/e66b570c-11c0-40d2-a2ee-a596b89e06a0.mp3",
+   "seconds": 96.6,
+   "style": "relaxed swung beat, warm Rhodes, mellow bass, ~90 BPM",
+   "used_by": [
+    "study-engine-guided"
+   ]
+  },
+  "lofi-02": {
+   "file": "lofi-02.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/8d776ff0-a3c5-4ec2-9e10-54ef5e7b8712.mp3",
+   "seconds": 178.8,
+   "style": "swung beat, Rhodes melody, mellow bass, ~88 BPM",
+   "used_by": [
+    "bible-reader"
+   ]
+  },
+  "lofi-03": {
+   "file": "lofi-03.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/9cbc3732-c6df-42e7-bd6a-827fdfb9e403.mp3",
+   "seconds": 180.8,
+   "style": "jazzy chillhop, boom-bap drums, jazz guitar, soft lead, ~92 BPM",
+   "used_by": [
+    "message-builder"
+   ]
+  },
+  "lofi-04": {
+   "file": "lofi-04.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/9e13ce3c-c78e-4a82-923a-5992e7ecf4a9.mp3",
+   "seconds": 171.4,
+   "style": "felt piano hook, swung drums with shaker, deep bass, ~85 BPM",
+   "used_by": []
+  },
+  "lofi-05": {
+   "file": "lofi-05.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/b8edffd4-8c4d-45d2-9480-37cd88c08bbb.mp3",
+   "seconds": 171.3,
+   "style": "bright chillhop, plucked guitar melody, bouncy bass, ~95 BPM",
+   "used_by": []
+  },
+  "lofi-06": {
+   "file": "lofi-06.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/df81cc91-8e9c-44ad-bf0c-058133b0d871.mp3",
+   "seconds": 174.8,
+   "style": "dusty swung drums, Wurlitzer melody, vibraphone, ~90 BPM",
+   "used_by": []
+  },
+  "upbeat-tech": {
+   "file": "4-tech-groove.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/3c402413-a62a-4ca4-89fc-2084bd83c598.mp3",
+   "seconds": 98.4,
+   "style": "light tech groove, electric piano, plucked synth, ~105 BPM",
+   "used_by": []
+  },
+  "upbeat-acoustic": {
+   "file": "5-acoustic-pop.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/722ba537-35d3-49de-a0df-369e927dfde3.mp3",
+   "seconds": 93.6,
+   "style": "acoustic pop, strummed guitar, claps, brushed drums, ~110 BPM",
+   "used_by": []
+  },
+  "mix-04-05": {
+   "file": "mix-lofi-04-05.mp3",
+   "mix": [
+    "lofi-04",
+    "lofi-05"
+   ],
+   "crossfade": 5,
+   "seconds": 337.7,
+   "style": "lofi-04 (felt piano hook) crossfading into lofi-05 (bright plucked guitar), for long videos",
+   "used_by": [
+    "how-preach"
+   ]
+  },
+  "mix-06-01": {
+   "file": "mix-lofi-06-01.mp3",
+   "mix": [
+    "lofi-06",
+    "lofi-01"
+   ],
+   "crossfade": 5,
+   "seconds": 266.4,
+   "style": "lofi-06 (Wurlitzer, vibraphone) crossfading into lofi-01 (Rhodes, swung beat)",
+   "used_by": [
+    "bible-deep"
+   ]
+  },
+  "lofi-07": {
+   "file": "lofi-07.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/949f2332-f11a-4ed8-ab02-3913bcc18a02.mp3",
+   "seconds": 177.4,
+   "style": "warm hopeful lo-fi, bright Rhodes hook, muted guitar plucks, swung boom-bap drums, ~92 BPM",
+   "used_by": []
+  },
+  "lofi-08": {
+   "file": "lofi-08.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/57f76020-6477-411b-8a67-e94467b36769.mp3",
+   "seconds": 176.6,
+   "style": "focused chillhop, kalimba and celesta melody, warm piano chords, brushed swung drums, ~90 BPM",
+   "used_by": []
+  },
+  "mix-07-08": {
+   "file": "mix-lofi-07-08.mp3",
+   "mix": [
+    "lofi-07",
+    "lofi-08"
+   ],
+   "crossfade": 5,
+   "seconds": 349,
+   "style": "lofi-07 (Rhodes hook) crossfading into lofi-08 (kalimba, celesta)",
+   "used_by": [
+    "study-deep"
+   ]
+  },
+  "lofi-09": {
+   "file": "lofi-09.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/de14e7dc-d239-48e4-95f7-65280f8a0c99.mp3",
+   "seconds": 176.4,
+   "style": "hopeful, resolute lo-fi, electric piano chords, synth-bell melody, swung boom-bap, ~88 BPM",
+   "used_by": []
+  },
+  "lofi-10": {
+   "file": "lofi-10.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/9dc10a40-700a-46b4-a181-2558275b5ac7.mp3",
+   "seconds": 174.5,
+   "style": "calm, triumphant chillhop, nylon guitar melody, Rhodes, laid-back drums, ~90 BPM",
+   "used_by": []
+  },
+  "mix-09-10": {
+   "file": "mix-lofi-09-10.mp3",
+   "mix": [
+    "lofi-09",
+    "lofi-10"
+   ],
+   "crossfade": 5,
+   "seconds": 345.9,
+   "style": "lofi-09 (synth bells) crossfading into lofi-10 (nylon guitar)",
+   "used_by": [
+    "victory-deep"
+   ]
+  },
+  "lofi-11": {
+   "file": "lofi-11.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/3a968e5e-86a2-4510-b180-e7d7b250dcc5.mp3",
+   "seconds": 173.7,
+   "style": "warm, confident lo-fi, electric piano chords, marimba hook, swung boom-bap, ~90 BPM",
+   "used_by": [
+    "pulpit-deep"
+   ]
+  },
+  "lofi-12": {
+   "file": "lofi-12.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/89f14c44-16b4-4768-9a18-7cdc736c6850.mp3",
+   "seconds": 172.7,
+   "style": "hopeful, focused chillhop, felt piano chords, gentle flute melody, swung drums with shaker, ~92 BPM",
+   "used_by": [
+    "kb-deep"
+   ]
+  },
+  "lofi-13": {
+   "file": "lofi-13.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/8d16915d-d6af-43dd-8f42-98810f72c35c.mp3",
+   "seconds": 173.6,
+   "style": "bright, assured lo-fi, Rhodes chords, clean electric guitar melody, laid-back boom-bap, ~88 BPM",
+   "used_by": [
+    "mbuilder-deep"
+   ]
+  },
+  "lofi-14": {
+   "file": "lofi-14.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/5febcb77-8a64-42e5-aa8d-61c9be24e33e.mp3",
+   "seconds": 174.6,
+   "style": "warm, hopeful, inviting lo-fi, acoustic guitar chords, glockenspiel melody, swung boom-bap, ~88 BPM",
+   "used_by": [
+    "believer-deep"
+   ]
+  },
+  "lofi-15": {
+   "file": "lofi-15.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/d4fd7906-0ddd-426c-9a57-d4ac21f612d8.mp3",
+   "seconds": 177.1,
+   "style": "cinematic lo-fi, reverent and hopeful, felt piano over pads, brushed boom-bap, strings later, ~80 BPM",
+   "used_by": []
+  },
+  "lofi-16": {
+   "file": "lofi-16.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/6e560324-9d6a-41a5-b59a-4a0b51352196.mp3",
+   "seconds": 174.5,
+   "style": "uplifting cinematic lo-fi, Rhodes, piano melody, rising strings and choir pad, ~84 BPM",
+   "used_by": []
+  },
+  "mix-15-16": {
+   "file": "mix-lofi-15-16.mp3",
+   "mix": [
+    "lofi-15",
+    "lofi-16"
+   ],
+   "crossfade": 6,
+   "seconds": 345.6,
+   "style": "lofi-15 (reverent piano) crossfading into lofi-16 (rising strings)",
+   "used_by": []
+  },
+  "mix-15-16-15": {
+   "file": "mix-lofi-15-16-15.mp3",
+   "mix": [
+    "lofi-15",
+    "lofi-16",
+    "lofi-15"
+   ],
+   "crossfade": 6,
+   "seconds": 516.7,
+   "style": "lofi-15 (reverent piano) into lofi-16 (rising strings), then lofi-15 again: long enough for the 7-minute film",
+   "used_by": []
+  },
+  "beat-17": {
+   "file": "beat-17.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/0dd8bbb9-787b-47b5-8fe0-8466b4606f20.mp3",
+   "seconds": 172.7,
+   "style": "upbeat chillhop groove, punchy drums, shaker, round bass, bright Rhodes, plucked guitar hook, ~96 BPM",
+   "used_by": []
+  },
+  "beat-18": {
+   "file": "beat-18.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/5a088235-0cb1-4632-a5a5-3aab0a99978a.mp3",
+   "seconds": 176.5,
+   "style": "energetic uplifting beat, claps on 2 and 4, bouncy bass, electric piano stabs, marimba and glockenspiel, ~100 BPM",
+   "used_by": []
+  },
+  "beat-19": {
+   "file": "beat-19.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/99e2f116-0972-4ade-b2db-f229260167fc.mp3",
+   "seconds": 145.5,
+   "style": "feel-good lo-fi hip-hop, punchy kick, swung hats, bass guitar, nylon guitar riff, organ, ~98 BPM (quiet first 18 s)",
+   "used_by": []
+  },
+  "finale-20": {
+   "file": "finale-20.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/09a89aeb-3a74-4672-aee2-6148a6aa7d99.mp3",
+   "seconds": 73.5,
+   "style": "triumphant, encouraging finale: groove building into rising strings and anthemic synth chords, ~100 BPM, resolved ending",
+   "used_by": []
+  },
+  "groove-21": {
+   "file": "groove-21.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/037d8075-60ed-48a0-b8e7-1b9ea2cb945e.mp3",
+   "seconds": 175.5,
+   "style": "in the style of lofi-04 (owner's reference): felt piano hook, swung boom-bap, shaker, deep bass, ~86 BPM",
+   "used_by": []
+  },
+  "groove-22": {
+   "file": "groove-22.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/70c37d84-5b98-46d7-954f-7e14d353d16e.mp3",
+   "seconds": 175.5,
+   "style": "felt piano riff and Rhodes, swung drums, rimshot, deep bass, vibraphone, ~87 BPM",
+   "used_by": []
+  },
+  "groove-23": {
+   "file": "groove-23.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/59ca7a9f-1df6-42ec-bb01-0ff70c3f4cfd.mp3",
+   "seconds": 146.9,
+   "style": "felt piano hook, swung boom-bap, shaker, deep bass, guitar plucks, soft whistle synth, ~86 BPM (quiet first 18 s)",
+   "used_by": []
+  },
+  "finale-24": {
+   "file": "finale-24.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/568a9e99-ca70-4834-95f0-8371734aa7e3.mp3",
+   "seconds": 70.7,
+   "style": "the same warm lo-fi groove lifting into rising strings and brighter piano, resolved ending",
+   "used_by": []
+  },
+  "open-a": {
+   "file": "open-a.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/3c17630a-34a7-409b-a5de-83e72df96b16.mp3",
+   "seconds": 69.7,
+   "style": "minimal beat: crisp drums, warm bass, low piano chords far back, 92 BPM",
+   "used_by": [
+    "film (opening)"
+   ]
+  },
+  "open-b": {
+   "file": "open-b.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/3983219c-7e6a-435b-af8a-9a2ef4119ffb.mp3",
+   "seconds": 60.7,
+   "style": "minimal beat: punchy kick, snare, shaker, round bass, 94 BPM",
+   "used_by": []
+  },
+  "road-a": {
+   "file": "road-a.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/19b8ff89-c51b-438f-b7b4-adf0afca4cd7.mp3",
+   "seconds": 145.9,
+   "style": "minimal lo-fi: dusty swung drums, warm bass, low organ, 86 BPM",
+   "used_by": []
+  },
+  "road-b": {
+   "file": "road-b.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/4ee7cc52-2beb-4cf7-aa1c-ccf980283ace.mp3",
+   "seconds": 145,
+   "style": "minimal hip-hop: vinyl-warm swung drums, rim clicks, deep bass, quiet low Rhodes, 85 BPM (quiet first 24 s)",
+   "used_by": [
+    "film (the long road)"
+   ]
+  },
+  "demo-a": {
+   "file": "demo-a.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/e3121f1b-cd16-4a63-bb09-698a025dafd8.mp3",
+   "seconds": 147.2,
+   "style": "minimal groove: punchy drums, side-stick, synth bass, low pad, 96 BPM (a high melody comes through)",
+   "used_by": [
+    "victory-walk (the check-in)"
+   ]
+  },
+  "demo-b": {
+   "file": "demo-b.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/6990f226-941b-48c1-a193-dcd31ab121b8.mp3",
+   "seconds": 146.7,
+   "style": "minimal groove: modern drums, soft claps, pulsing bass, low chords, 96 BPM",
+   "used_by": [
+    "film (the Study Engine)"
+   ]
+  },
+  "link-b": {
+   "file": "link-b.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/23003942-22b4-4ea0-ac37-97d3244d1988.mp3",
+   "seconds": 88.2,
+   "style": "minimal groove: brushed swung drums, walking bass, quiet low guitar chords, 88 BPM",
+   "used_by": [
+    "film (the rest of Scripture, the desk)"
+   ]
+  },
+  "built-a": {
+   "file": "built-a.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/7c12bbbf-4f9f-4473-8660-186d15b5184d.mp3",
+   "seconds": 78.7,
+   "style": "minimal beat: tight drums, sub bass pulse, low pad, 88 BPM",
+   "used_by": [
+    "film (how it is built)"
+   ]
+  },
+  "built-b": {
+   "file": "built-b.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/6250c63c-99ec-4ba4-a66f-dbabf9acede0.mp3",
+   "seconds": 86.9,
+   "style": "minimal beat: firm kick and snare, deep bass, low organ, 90 BPM",
+   "used_by": [
+    "victory-walk (My Wall)"
+   ]
+  },
+  "close-a": {
+   "file": "close-a.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/b3df2318-0430-47e5-ac11-6aac4ef4b614.mp3",
+   "seconds": 58.7,
+   "style": "inspiring build: driving drums with claps, bass, pads and low strings swelling, 100 BPM",
+   "used_by": [
+    "film (the close)"
+   ]
+  },
+  "close-b": {
+   "file": "close-b.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/75a2f757-38c9-4a02-97f7-9477dc154a78.mp3",
+   "seconds": 58.4,
+   "style": "uplifting finale: drums with claps, bouncing bass, bright pads, rising strings, 102 BPM",
+   "used_by": [
+    "victory-walk (the close)"
+   ]
+  },
+  "wv-reflect": {
+   "file": "wv-reflect.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/75500007-fed6-4a0c-a3d9-fa557d0c1dd5.mp3",
+   "seconds": 176.5,
+   "style": "minimal lo-fi: dusty boom-bap drums, brushed snare, warm bass, low organ far back, 88 BPM (no melody)",
+   "used_by": [
+    "victory-walk (the goal)"
+   ]
+  },
+  "wv-groove": {
+   "file": "wv-groove.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/b9abd138-0866-4a4e-86ad-052cc05e5a77.mp3",
+   "seconds": 172.9,
+   "style": "minimal groove: punchy drums, rimshot, soft claps, deep synth bass, low Rhodes far back, 96 BPM (no melody)",
+   "used_by": [
+    "victory-walk (your strength)"
+   ]
+  },
+  "wv-steady": {
+   "file": "wv-steady.mp3",
+   "url": "https://ai-music-tracks.s3.us-east-1.amazonaws.com/192c1233-2426-42c3-af3a-be980efb37a5/63aef071-c39a-4b9c-a2e5-ae93c462f5bd.mp3",
+   "seconds": 166.1,
+   "style": "minimal hip-hop bed: tight kick and snare, shaker, walking electric bass, faint pad, 90 BPM (no melody)",
+   "used_by": [
+    "victory-walk (Michael, Progress)"
+   ]
+  }
+ }
+}

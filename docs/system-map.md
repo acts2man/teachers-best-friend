@@ -19,6 +19,9 @@ same day `main` at `0d7195d` was confirmed serving by the Deployed version workf
 R4, G13, the writing rubric editor, points and the reteach Focus line re-checked 2026-12-22 against
 the readiness-audit branch `claude/project-thread-1b2606`, not yet merged.
 
+The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
+class with every `/api` call faked (see its README). A screen change makes its video out of date.
+
 Contents:
 
 1. [The class scan, hop by hop](#1-the-class-scan-hop-by-hop)
