@@ -23,26 +23,27 @@ export function partsRead(final: string): number {
 }
 
 
+/** What a question can ask for side by side, each with its own place in the key. */
+const NAMED =
+  "slope|[xy]-intercept|domain|range|asymptote|vertex|axis of symmetry|mean|median|mode|area|perimeter|volume|circumference|radius|diameter|length|width|height|quotient|remainder|numerator|denominator|minimum|maximum|amplitude|period|midline|center|opposite|reciprocal|greatest common factor|least common multiple|gcf|lcm";
+const TWO_NAMED = new RegExp(`\\b(${NAMED})\\b[^.;=]{0,30}(\\band\\b|,|\\?)[^.;=]{0,30}\\b(?!\\1\\b)(${NAMED})\\b`, "i");
+
 /**
  * True when the question's wording shows its several answers have an order, the
- * order its key lists them in: lettered or numbered parts, a system, or two
- * things asked for ("the slope and the y-intercept"). Otherwise false: "Solve x²
- * = 16" and "Name two multiples of 6" are right either way round, and a right
- * answer should not be held back on a guess.
+ * order its key lists them in: lettered or numbered parts, a system, "x and y",
+ * or two things named ("the slope and the y-intercept"). Otherwise false:
+ * "Solve x² = 16" and "Name two multiples of 6" are right either way round, and
+ * a right answer should not be held back on a guess.
  */
 export function partsInOrder(q: { answerParts?: number; text?: string }): boolean {
   if (expectedParts(q) < 2) return false;
   const text = q.text ?? "";
-  if (
+  return (
     /\ba[.)][^]*\bb[.)]|\b(systems?|respectively)\b|\b[a-z],? and (for )?[a-z]\b/i.test(text) ||
     // "1) … 2) …", not the brackets of "(x − 1)(x − 2)".
-    /(^|[^-−–+*·/=^\s])\s*\b1[.)]\s[^]*[^-−–+*·/=^\s]\s*\b2[.)]\s/.test(text)
-  )
-    return true;
-  const oneSet =
-    /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|(factor|multiple|prime|decimal|fraction|dimension)s|any order|both (answers|values)|(what|which) values|between which|two (\w+ )?(integers|numbers|values))\b|\bzero\(s\)/i;
-  // Two named things, not "between 0.4 and 0.5" or "more than 3 and less than 6".
-  return !oneSet.test(text) && /[a-z]{3,},? and [a-z]{3,}|\?[^]*\?/i.test(text);
+    /(^|[^-−–+*·/=^\s])\s*\b1[.)]\s[^]*[^-−–+*·/=^\s]\s*\b2[.)]\s/.test(text) ||
+    TWO_NAMED.test(text)
+  );
 }
 
 /**

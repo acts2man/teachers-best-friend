@@ -29,7 +29,7 @@ const testOf = (questions, responses = []) => ({
 });
 /** What the app keeps when the AI says "match". */
 const matched = (key, answer, finalAnswer, parts) =>
-  W.normalizeRecognizedResponses(testOf([question("q1", key, parts ? { answerParts: parts, text: "Find the first and the second." } : {})]), "s", [{ questionId: "q1", answer, finalAnswer, verdict: "match" }])[0];
+  W.normalizeRecognizedResponses(testOf([question("q1", key, parts ? { answerParts: parts, text: "Find the length and the width." } : {})]), "s", [{ questionId: "q1", answer, finalAnswer, verdict: "match" }])[0];
 
 test("GRADE-15: parts given in the wrong order go to the teacher, whatever the AI said", () => {
   for (const [key, answer, final] of [
@@ -89,7 +89,8 @@ test("GRADE-15: two solutions of one equation match either way round; lettered p
   for (const text of ["Find both solutions of x² = 16.", "Give both answers.", "Find the zero(s).", "Solve for a. a² = 16", "Solve x² = 16. x = ___ or x = ___", "Solve (x − 4)(x + 4) = 0.", "Solve (x − 1)(x − 2) = 0", "Solve (x - 1) (x - 2) = 0.", "Find the zeros of y = x² − 16 by setting y = 0.", "What values of x make x² = 16 true?",
     "Solve each equation by factoring. x² − 16 = 0", "x² − 16 = 0", "Use the quadratic formula: x² − 16 = 0", "Find two whole numbers whose product is −16 and whose sum is 0.", "Name two multiples of 4.",
     "Solve the following equations. x² = 16", "Solve the absolute value equations.", "Name two common multiples of 2 and 3.", "Write a number between 10 and 20.",
-    "If f(x) = x² − 16, for what values of x is f(x) = 0?", "h = −16t² + 64t, where t is seconds. When is h = 48?", "Solve x² + 5x + 6 = 0 using a = 1, b = 5 and c = 6.", "Write integers greater than −5 and less than 5."])
+    "If f(x) = x² − 16, for what values of x is f(x) = 0?", "h = −16t² + 64t, where t is seconds. When is h = 48?", "Solve x² + 5x + 6 = 0 using a = 1, b = 5 and c = 6.", "Write integers greater than −5 and less than 5.",
+    "Use the quadratic formula and show your work. x² − 16 = 0", "Find all values of x. Show your work and circle your answer.", "A rocket rises and falls. At what times is it 48 feet high?"])
     assert.equal(credited(text, "4; -4", "-4; 4"), true, text);
   for (const text of ["Solve for x and y.", "Solve for x and for y.", "What is the mean? What is the median?", "State the domain, range and asymptote.", "Write (a) the opposite of −4 (b) the opposite of 4.", "Solve 1) x + 1 = 5 2) x + 9 = 5"])
     assert.equal(credited(text, "4; -4", "-4; 4"), false, text);
@@ -161,6 +162,8 @@ test("GRADE-14: lettered parts are the answers to one question, in order", () =>
   assert.deepEqual(keyOf("1. 5\n2.\n7 a.m.\n3. 9"), { q1: "5", q2: "7 a.m.", q3: "9" });
   assert.deepEqual(keyOf("1. 5\n2.\n5g.\n3. 9"), { q1: "5", q2: "5g.", q3: "9" });
   assert.deepEqual(keyOf("1. 5\n2. The mass is\n5g.\n3. 9"), { q1: "5", q2: "The mass is\n5g.", q3: "9" });
+  assert.deepEqual(keyOf("1. 5\n2. The mass is\n3g."), { q1: "5", q2: "The mass is\n3g." });
+  assert.deepEqual(keyOf("1. The bag holds\n5g. of salt\n2. 4"), { q1: "The bag holds\n5g. of salt", q2: "4" });
   assert.deepEqual(keyOf("1a.\n4\n1b.\n6\n2a.\n7"), { q1: "4; 6", q2: "7" });
   assert.deepEqual(keyOf("1. 7\n1a. 4\n1b. 6"), { q1: "7\n1a. 4\n1b. 6" });
   assert.deepEqual(keyOf("1.\n1a. 4\n1b. 6"), { q1: "4; 6" });
