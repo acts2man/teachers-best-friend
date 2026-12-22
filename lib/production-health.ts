@@ -46,6 +46,13 @@ export const APP_ERRORS_ALERT_AT = 10;
  * reported but never alert. Grading stages alert. */
 export const STUCK_IGNORED_STAGES = ["lesson"];
 
+/** Platform alerts that stop teachers working, or soon will. */
+export const URGENT_ALERTS = {
+  out_of_credit: "AI account out of credit",
+  platform_cost_cap: "Daily AI spend ceiling reached",
+  classroom_size: "A classroom close to its size limit",
+};
+
 export type HealthCheck = {
   key: string;
   label: string;
@@ -265,6 +272,19 @@ export async function runHealthChecks(db: HealthClient, now: Date = new Date()):
     }),
   );
 
+  // 7. Alerts the app filed for an operator (lib/platform-alerts.ts). They show
+  // on the admin dashboard, which nobody opens at the moment one is filed. One
+  // check per kind: a size warning waiting to be read must not hide the AI
+  // account running dry. A teacher reaching their own cap is ordinary, not here.
+  for (const [kind, label] of Object.entries(URGENT_ALERTS)) {
+    checks.push(
+      await guarded(`alert_${kind}`, label, async () => {
+        const n = await count(db.from("platform_alerts").select("id", head).eq("kind", kind).is("acknowledged_at", null));
+        return { count: n, ok: n === 0, detail: n === 0 ? "none" : `${n} waiting; read and acknowledge on the admin dashboard` };
+      }),
+    );
+  }
+
   return { ok: checks.every((c) => c.ok), checkedAt: now.toISOString(), checks };
 }
 
@@ -281,4 +301,59 @@ export function monitorTokenState(
   const a = Buffer.from(want);
   const b = Buffer.from(m[1]);
   return a.length === b.length && timingSafeEqual(a, b) ? "allowed" : "denied";
+}
+
+export type PublicHealth = { ok: boolean; checkedAt: string; checks: { key: string; label: string; ok: boolean }[] };
+
+/** What anyone may read: which checks pass, with no count and no detail. It is
+ * exactly what the monitor already publishes in an issue on a public
+ * repository when a check fails. */
+export function publicHealth(report: HealthReport): PublicHealth {
+  return {
+    ok: report.ok,
+    checkedAt: report.checkedAt,
+    checks: report.checks.map(({ key, label, ok }) => ({ key, label, ok })),
+  };
+}
+
+/** How long a public answer is kept. Less than the monitor's second look (75 s)
+ * either way: a kept failure would confirm itself, and a kept pass on another
+ * instance would cancel a real one. */
+export const ANSWER_KEPT_MS = 60_000;
+
+/** Failing checks for an uptime service that reads only the status code. The
+ * size warning is left out: it can wait unread for weeks, and a service already
+ * at 503 has nothing new to say when something worse breaks. */
+export function strictlyHealthy(health: PublicHealth): boolean {
+  return health.checks.every((c) => c.ok || c.key === "alert_classroom_size");
+}
+
+/** Remembers one answer for `keptMs`, and shares a run in
+ * progress, so polling the public answer cannot become load on the database. A
+ * run that hangs is given up on after `timeoutMs`, so it cannot hold everyone. */
+export function cached<T>(
+  run: () => Promise<T>,
+  keptMs: number,
+  { clock = Date.now, timeoutMs = 15_000 }: { clock?: () => number; timeoutMs?: number } = {},
+): () => Promise<T> {
+  let value: { until: number; result: T } | null = null;
+  let running: Promise<T> | null = null;
+  return () => {
+    if (value && clock() < value.until) return Promise.resolve(value.result);
+    if (running) return running;
+    let timer: ReturnType<typeof setTimeout>;
+    const giveUp = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Health checks took too long.")), timeoutMs);
+    });
+    running = Promise.race([Promise.resolve().then(run), giveUp])
+      .then((result) => {
+        value = { until: clock() + keptMs, result };
+        return result;
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        running = null;
+      });
+    return running;
+  };
 }

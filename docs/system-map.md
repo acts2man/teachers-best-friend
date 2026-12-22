@@ -345,6 +345,13 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
      of a 1.5 s save at 20 graded class sets on a lab copy, writing nothing.
    - The function then bumps `teacher_workspaces.revision` (`:301-306`).
 
+- **Size warning.** Over 12 MB unpacked (two thirds of the 18 MB limit in step 5), a saved
+  classroom files a `classroom_size` alert, once a month per teacher; a refused save files one a
+  day (`lib/workspace-size.ts`, `alertClassroomSize`). A graded class set (28 students, 10
+  questions) is about 0.13 MB. **Known limit:** until saves send only what changed, a teacher
+  with five classes and a weekly test meets 18 MB in about 27 weeks. (22 Dec 2026, built, not
+  yet live.)
+
 ### 1.9 Reload
 
 - `GET /api/workspace` (`app/api/workspace/route.ts:90-115`) calls `readWorkspace`
@@ -448,34 +455,37 @@ computer can share one scan. They are separate from the workspace.
 | AI request/response payloads | — | `scans.params/result` (48 hours) |
 | "Grade on their own" | — | `student_responses.graded_alone` (since `20261013120000`) |
 
-### 1.14 Production monitoring (live since 14 Dec 2026; its database checks still need `MONITOR_TOKEN`)
+### 1.14 Production monitoring (live since 2026-12-14; no-secret database checks 2026-12-22, built, not yet live)
 
 Nothing alerted anyone when production broke before this. `.github/workflows/production-monitor.yml`
-runs `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network and checks:
+asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network
+(GitHub actually ran it every 3 to 11 hours from 14 to 22 Dec 2026) and checks:
 
 - **Site up and current:** `GET /api/version` answers with a commit, and that commit is `main`
   once `main` is 30 minutes old (`checkSite`).
 - **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
   version" runs after a push).
-- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`, `Bearer
-  MONITOR_TOKEN`; 503 until that is set on Netlify, 401 on a wrong token) and
-  `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
+- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`). With no
+  Authorization header it answers check names and pass/fail only (`publicHealth`), remembered for
+  a minute per instance (less than the 75 s to the second look; `cached`) so polling is not database load; `?strict=1` answers 503 when
+  one fails, the classroom-size warning aside. With `Bearer MONITOR_TOKEN` it adds counts (503 until that is set on Netlify, 401 on
+  a wrong token). Both run `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
   not purged (both upload tables), scan payloads left > 74h (catalog excluded, NULL stage
   counted), `app_events` > 32 days, 3+ `scans` failed in the last 24h, grading `scans` still
   `analyzing` 1h-7d after they started (lesson ones are listed but never alert; the three
   October name-pass orphans are older and ignored), and 10+ non-`forced_test` `app_events` in
-  the last 24h. These look at outcomes, not at `cron.job_run_details`, because the photo purge
+  the last 24h, and unacknowledged `platform_alerts` that stop teachers working (`URGENT_ALERTS`:
+  out of credit, daily spend ceiling, classroom size). These look at outcomes, not at `cron.job_run_details`, because the photo purge
   is a pg_net call and cron records it as succeeded whatever the edge function does. A count
   that comes back missing (supabase-js reports a HEAD on an unknown table as 204, no error) is
-  a failed check, not a 0. The route returns counts only; the monitor then publishes only the
+  a failed check, not a 0. The monitor publishes only the
   failing check's name, because the issue and run log of a public repository are public.
 
 A failure must still fail on a second look ~75s later. Then one issue titled "Production alert:
 the live site needs attention" is opened and assigned to the repository owner; it is refreshed
 silently while the same checks fail, commented on when the set of failing checks changes, and
 closed after two clean runs in a row. The run stays green while the issue carries the alert and
-goes red only when the monitor itself breaks. Until the `MONITOR_TOKEN` secret exists on GitHub
-**and** Netlify, the database checks report "not set up", which is itself an alert. The smoke
+goes red only when the monitor itself breaks. The smoke
 step reads the `SMOKE_BILLING_ENABLED` repository variable, as "Deployed version" now does. Setup
 and what each alert means: `docs/production-monitor.md`. Tests: `tests/production-monitor.test.mjs`.
 
@@ -1059,8 +1069,8 @@ unassigned is always allowed.
   - `scrubEventText` and `scrubDetail` (`lib/app-events.ts:126-195`), also re-applied on the
     server (`:364-381`);
   - `logAiFailure` stores counts and enums only (`lib/app-events-server.ts:42-67`);
-  - the production monitor's `/api/monitor` returns counts and enum values only
-    (`lib/production-health.ts`), and `scripts/production-monitor.mjs` publishes only the
+  - the production monitor's `/api/monitor` returns counts and enum values only, and without
+    the token only check names and pass/fail (`lib/production-health.ts`), and `scripts/production-monitor.mjs` publishes only the
     names of failing database checks (`PRIVATE_DETAIL`), never their counts (§1.14);
   - placeholder names in tests, fixtures and browser-check scripts;
   - `.gitignore` excludes the orphan-photo manifests.
