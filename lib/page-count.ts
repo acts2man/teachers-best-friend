@@ -46,6 +46,8 @@ export async function countPages(mime: string, bytes: ArrayBuffer): Promise<numb
       // original empty, and the caller still has to store these bytes.
       data: new Uint8Array(bytes.slice(0)),
       useSystemFonts: false,
+      // Quiet: pdf.js's own warnings can name things inside the file.
+      verbosity: 0,
     }).promise;
     numPages = doc.numPages;
     await doc.cleanup?.();
