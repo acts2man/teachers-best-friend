@@ -121,7 +121,7 @@ export function SuperGridView({
   const [opened, setOpened] = useState<{ row: SuperGridRow; cell: SuperGridCell } | null>(null);
   const sbg = grid.mode === "sbg";
   return (
-    <section className={"panel dok-grid-panel class-super-grid" + (scope === "student" ? " student-super-grid" : "")} aria-label={label}>
+    <section className={"panel dok-grid-panel class-super-grid" + (scope === "student" ? " student-super-grid" : "")} data-tour={scope === "student" ? undefined : "super-grid"} aria-label={label}>
       <div className="super-grid-head">
         <h2>{title}</h2>
         {meta}

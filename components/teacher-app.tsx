@@ -74,6 +74,8 @@ import {
   type Quota,
 } from "@/lib/quota-client";
 import { BrandLogo } from "@/components/brand-logo";
+import { Onboarding } from "@/components/onboarding/onboarding";
+import { useTourStep } from "@/components/onboarding/tour-store";
 // Ricky's menu (23 Oct 2026): New Assessment on top (the button above this
 // list), then these, in this order. Every page that left the menu stays one
 // tap away: All assessments from Overview and the Assessment Library, the
@@ -195,6 +197,7 @@ export default function TeacherApp({ view }: { view: string }) {
   // mid-generate spent the credit and dropped the lesson (Ricky, 7 Nov 2026).
   const [lessonGenerating, setLessonGenerating] = useState(false);
   const router = useRouter();
+  const touring = useTourStep() !== null;
 
   /**
    * Leave a "view as" session.
@@ -624,14 +627,15 @@ export default function TeacherApp({ view }: { view: string }) {
         className={w.settings.reduceMotion ? "reduce-motion" : ""}
       >
         <CloseMobileMenuOnNavigate />
-        <Sidebar className="app-sidebar">
+        <Onboarding />
+        <Sidebar className="app-sidebar" guided={touring}>
           <SidebarHeader className="brand-area">
             <Link href="/app" className="brand">
               <BrandLogo plate />
             </Link>
           </SidebarHeader>
           <SidebarContent className="side-content">
-            <button className="new-scan" onClick={() => router.push("/scan")}>
+            <button className="new-scan" data-tour="nav-scan" onClick={() => router.push("/scan")}>
               <ScanLine size={18} />
               New assessment
               <Plus size={16} />
@@ -648,6 +652,7 @@ export default function TeacherApp({ view }: { view: string }) {
                   >
                     <Link
                       href={n.id === "home" ? "/app" : "/" + n.id}
+                      data-tour={"nav-" + n.id}
                       onClick={(e) => {
                         setPending({ from: view, to: n.id });
                         // A plain Lesson Planning menu tap must start fresh, not
@@ -696,7 +701,7 @@ export default function TeacherApp({ view }: { view: string }) {
                     isActive={shownView === n.id}
                     className="nav-link"
                   >
-                    <Link href={"/" + n.id} onClick={() => setPending({ from: view, to: n.id })}>
+                    <Link href={"/" + n.id} data-tour={"nav-" + n.id} onClick={() => setPending({ from: view, to: n.id })}>
                       <n.icon size={18} />
                       <span>{n.label}</span>
                     </Link>
@@ -752,7 +757,7 @@ export default function TeacherApp({ view }: { view: string }) {
         <div className="app-main">
           <header className="topbar">
             <div className="breadcrumb">
-              <SidebarTrigger className="mobile-menu" />
+              <SidebarTrigger className="mobile-menu" data-tour="menu" />
               <span>My classroom</span>
               <span className="breadcrumb-slash">/</span>
               <strong>{title}</strong>
@@ -768,7 +773,7 @@ export default function TeacherApp({ view }: { view: string }) {
                   <span>{busy ? "Saving" : "Saved"}</span>
                 </span>
               )}
-              <div className="class-switch">
+              <div className="class-switch" data-tour="class-switch">
                 <span className="switch-label-text">Classroom</span>
                 <Pick
                   label="Switch classroom"

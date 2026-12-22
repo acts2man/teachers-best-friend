@@ -19,4 +19,12 @@ export const settingsSchema = z.object({
   lastWorkedOn: z
     .object({ classId: z.string().max(100), assessmentId: z.string().max(100), at: z.string().max(40) })
     .optional(),
+  // First-login onboarding (lib/onboarding.ts).
+  onboarding: z
+    .object({
+      status: z.enum(["new", "started", "skipped", "done"]),
+      at: z.string().max(40),
+      hideSteps: z.boolean().optional(),
+    })
+    .optional(),
 });

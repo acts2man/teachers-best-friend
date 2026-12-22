@@ -700,7 +700,7 @@ export function ScanView() {
           </p>
         )}
         {mode === "assignment" && (
-          <div className="scan-progress" aria-label="Assessment setup">
+          <div className="scan-progress" aria-label="Assessment setup" data-tour="scan-steps">
             <button
               onClick={() => setPhase(1)}
               aria-current={phase === 1 ? "step" : undefined}
@@ -863,7 +863,7 @@ export function ScanView() {
                   </div>
                 </div>
               ) : (
-              <div className="standards-menu">
+              <div className="standards-menu" data-tour="scan-standards">
                 <div className="target-picker-heading">
                   <div>
                     <h2>What should this assessment measure?</h2>

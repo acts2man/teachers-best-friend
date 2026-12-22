@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useTeacher } from "./teacher-context";
 import { Action, PageTitle, Pill } from "./teacher-shared";
+import { WalkthroughReplay } from "./onboarding/onboarding";
 
 const steps = [
   {
@@ -146,6 +147,7 @@ export default function GuideView() {
           Start an assessment
         </Action>
       </PageTitle>
+      <WalkthroughReplay />
       <div className="guide-intro">
         <section className="panel">
           <h2>The whole workflow at a glance</h2>

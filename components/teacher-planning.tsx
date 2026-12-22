@@ -1115,7 +1115,7 @@ export function ReteachView() {
           start: from the class's data, or from scratch. */}
       <ClassSuperGrid w={w} classroom={classroom} />
       {choosing ? (
-        <section className="panel lesson-start data-driven-planning" aria-label="Data-Driven Lesson Planning">
+        <section className="panel lesson-start data-driven-planning" data-tour="lesson-choices" aria-label="Data-Driven Lesson Planning">
           <h2 className="data-driven-heading">Data-Driven Lesson Planning</h2>
           <p className="data-driven-intro">
             Use your class performance data and identified learning gaps to plan targeted lessons.

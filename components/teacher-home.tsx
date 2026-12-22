@@ -21,6 +21,8 @@ import {
 } from "./teacher-shared";
 import { assignmentNextStep, preparationGaps } from "@/lib/teacher-workflow";
 import { gradeLabel } from "@/lib/grade-labels";
+import { showsSetup } from "@/lib/onboarding";
+import { SetupList, useStartWalkthrough } from "./onboarding/onboarding";
 
 const GUIDE_KEY = "tbf-guide-dismissed";
 
@@ -50,6 +52,7 @@ export default function HomeView() {
       return true;
     }
   });
+  const startWalkthrough = useStartWalkthrough();
   const pending = assessments.reduce(
     (n, a) => n + a.responses.filter((r) => !r.verified).length,
     0,
@@ -67,20 +70,22 @@ export default function HomeView() {
         title="Your workspace"
         description="Check the work. Find the gap. Choose what helps."
       />
-      {showGuide && (
+      {showsSetup(w) ? (
+        <SetupList />
+      ) : showGuide && (
         <div className="getting-started" role="note">
           <span className="soft-icon">
             <Compass size={20} />
           </span>
           <div>
-            <strong>New here? Follow the six-step guide.</strong>
+            <strong>New here? Let the app show you around.</strong>
             <span>
-              Standards → assessment → answer key → student work → class
-              picture → lesson plan. Each step says exactly where to click.
+              It lights up one thing at a time and tells you what to tap. The
+              written guide is under How to use.
             </span>
           </div>
-          <Action onClick={() => go("/guide")}>
-            How to use this app
+          <Action onClick={() => startWalkthrough()}>
+            Show me around
             <ArrowRight size={15} />
           </Action>
           <button
@@ -114,7 +119,7 @@ export default function HomeView() {
           </Action>
         </section>
       )}
-      <section className="start-work-card">
+      <section className="start-work-card" data-tour="start-work">
         <div className="start-work-icon">
           <BookOpen size={28} strokeWidth={1.6} />
         </div>

@@ -1514,6 +1514,27 @@ Where a small change has the widest effect, roughly in order.
 - The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
   the legal drafts in `content/legal/` still do.
 
+## First-login onboarding and the walkthrough (written 2026-12-22 against `claude/project-thread-ybckku`, not yet live)
+
+- **Where a teacher is with it** is `settings.onboarding` (`new`, `started`, `skipped`, `done`, plus
+  `hideSteps`), stored whole with the other settings, so there is no migration. Only
+  `firstWorkspace` (`app/api/workspace/route.ts`) writes `new`. No value means an account from
+  before this: it is offered the walkthrough on Overview and How to use, never sent through it.
+- **Welcome** (`components/onboarding/onboarding.tsx`): name and school, a first class, then the
+  offer of a walkthrough. The class is saved while the sample class stays open;
+  `finishWalkthrough` moves the teacher to their own at the end.
+- **Walkthrough** (`walkthrough.tsx`; steps in `lib/onboarding.ts`): lights the element carrying the
+  step's `data-tour`. **Rename or remove a `data-tour` and its step goes with it.** Everything else
+  is covered, so only the lit thing can be tapped.
+  - It makes no AI request and changes no class. That is why it opens a test only in the sample
+    class: opening a teacher's own can start a question read or a `key_check`.
+  - The step showing is in `sessionStorage` (`tour-store.ts`), not on the account.
+  - On a phone the menu drawer is non-modal while it runs (`guided` in `components/ui/sidebar.tsx`),
+    or the drawer would close on, and take focus from, the walkthrough's card.
+- **Set-up list** on Overview: read from the teacher's own classes and tests each time; nothing stored
+  but `hideSteps`.
+- **Guarded by:** `tests/onboarding.test.mjs` and `scripts/browser-check/onboarding.mjs`.
+
 ## The logo and the name (written 2026-12-22 against `claude/project-thread-7kp3xc`; logo merged as `00db4ab`, name change built, not yet live)
 
 - Every on-screen logo is `BrandLogo` (`components/brand-logo.tsx`, one file:
