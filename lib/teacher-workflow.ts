@@ -696,6 +696,17 @@ function misreadForm(written: string, final: string, key: string): boolean {
 const PLAIN_NUMBER = /^[-−]?(?:\d+ \d+\/\d+|\d+\/\d+|\d{1,3}(?:,\d{3})+|\d*\.?\d+)$/;
 
 /**
+ * Is this answer a plain number worth exactly what the key is ("1.25" or "1 1/4"
+ * for "5/4")? The AI sometimes calls one of these different (accuracy runs, 22 Dec
+ * 2026). The form may matter ("in simplest form"), so this never gives credit: it
+ * drops the mistake suggested with it and lets the grading screen say so.
+ */
+export function sameValueAsKey(written: string, final: string, key: string): boolean {
+  const [w, f, k] = [written, final, key].map((t) => t.trim());
+  return [w, f, k].every((t) => PLAIN_NUMBER.test(t)) && [w, f].every((t) => compareAnswers(t, k) === "same");
+}
+
+/**
  * Maps the AI's verdicts onto StudentResponses.
  *
  * The AI decides three things and only three: a clean "match" is full credit
@@ -734,13 +745,7 @@ export function normalizeRecognizedResponses(
         misreadForm(written, final, key) ||
         // A choice letter that is not the key's, called a match all the same.
         ([final, key].every((t) => /^[A-K]$/i.test(t)) && final.toUpperCase() !== key.toUpperCase()));
-    // The other way round: "1.25" for a key of 5/4 came back as not matching in
-    // some runs. The form may matter ("in simplest form"), so it stays the
-    // teacher's to decide; only the mistake suggested for a right value goes.
-    const sameValue =
-      response?.verdict === "other" &&
-      [written, final, key].every((t) => PLAIN_NUMBER.test(t)) &&
-      [written, final].every((t) => compareAnswers(t, key) === "same");
+    const sameValue = response?.verdict === "other" && sameValueAsKey(written, final, key);
     // And never marked blank when the page shows work. A question the model
     // left out, reported twice, or was not sure about is UNSURE -- for the
     // teacher, not scored zero. (A model skipping questions in a long batch is
