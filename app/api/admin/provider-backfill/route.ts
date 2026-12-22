@@ -1,5 +1,6 @@
+import { auditAdmin } from "@/lib/admin-audit";
 import { requireAdminApi } from "@/lib/admin-gate";
-import { apiError, HttpError, aiConfig } from "@/lib/teacher-server";
+import { apiError, guardOrigin, HttpError, aiConfig } from "@/lib/teacher-server";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { backfillProviderCopies, type BackfillClient } from "@/lib/provider-retention";
@@ -18,10 +19,12 @@ export const maxDuration = 26;
  * `more` is false. Admin only. Counts only -- nothing a job contained is read or
  * logged.
  */
-export async function POST() {
+export async function POST(req: Request) {
   try {
-    await requireAdminApi();
+    guardOrigin(req);
+    const admin = await requireAdminApi();
     if (!hasSupabaseConfig()) throw new HttpError(404, "Not available here.");
+    await auditAdmin(admin.id, "provider_backfill", "scans", null);
     // The query builder the backfill needs is a narrow slice of the service
     // client; cast to that slice so matching the full client's deeply-generic
     // builder doesn't trip TS2589 at the call.

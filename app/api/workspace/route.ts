@@ -1,8 +1,10 @@
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { settingsSchema } from "@/lib/settings-schema";
 import {
   writingTeacherId,
   resolveOwningTeacher,
+  IMPERSONATION_COOKIE,
   guardOrigin,
   apiError,
   HttpError,
@@ -107,6 +109,10 @@ export async function GET() {
   try {
     const identity = await resolveOwningTeacher();
     const id = identity.id;
+    // A "view as" session that ran out: this answer is the manager's own
+    // classroom and replaces the teacher's on screen, so the cookie that was
+    // holding writes off has done its job. Nowhere else may clear it.
+    if (identity.lapsed) (await cookies()).delete(IMPERSONATION_COOKIE);
     let saved = await readWorkspace(id);
     if (!saved) saved = await initializeWorkspace(id, await firstWorkspace(id));
     if (!saved) throw new Error("The classroom could not be initialized.");

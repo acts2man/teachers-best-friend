@@ -4,7 +4,7 @@ import { Eye } from "lucide-react";
 import { getAccount, getTeacherScans, getTeacherAudit, getPipeline, getCostBreakdown, supabaseAdmin } from "@/lib/supabase-admin";
 import { setPlan, setStatus, setAdminRole, setAppManagerRole, resetTeacher, addInternalNote, clearFailedScans, deleteAccount } from "@/app/admin/actions";
 import { startImpersonation } from "@/lib/impersonation-actions";
-import { currentIsAppManager } from "@/lib/admin-gate";
+import { currentIsAppManager, currentCanGrantAppManager } from "@/lib/admin-gate";
 import { groupSpend, spendHref } from "@/lib/ai-spend";
 import { fmtUsd, fmtBytes, fmtRel, fmtDate, fmtCents, fmtPerScan, fmtInt, stageInfo, modelLabel, describeAudit } from "@/components/admin/format";
 
@@ -12,7 +12,7 @@ const TARGET_COST_PER_SCAN = 0.01;
 
 export default async function AccountDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [a, scans, audit, { models }, breakdown, appManager] = await Promise.all([getAccount(id), getTeacherScans(id), getTeacherAudit(id), getPipeline(), getCostBreakdown({ teacherId: id }), currentIsAppManager()]);
+  const [a, scans, audit, { models }, breakdown, appManager, canGrantAppManager] = await Promise.all([getAccount(id), getTeacherScans(id), getTeacherAudit(id), getPipeline(), getCostBreakdown({ teacherId: id }), currentIsAppManager(), currentCanGrantAppManager()]);
   if (!a) notFound();
   const { data: plans } = await supabaseAdmin().from("plans").select("id,name,price_cents,scan_quota").eq("active", true).order("sort_order");
   const { data: prof } = await supabaseAdmin().from("profiles").select("internal_notes, grade_levels, subjects, onboarded_at").eq("id", id).single();
@@ -137,11 +137,12 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
               <select name="status" defaultValue={a.status}>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended — cannot scan</option>
-                <option value="deactivated">Deactivated</option>
+                <option value="deactivated">Deactivated — cannot scan</option>
               </select>
-              <input name="reason" placeholder="Reason (shown to teacher)" defaultValue={a.status_reason ?? ""} style={{ flex: 1, minWidth: "10rem" }} />
+              <input name="reason" placeholder="Reason (audited, not shown to the teacher)" defaultValue={a.status_reason ?? ""} style={{ flex: 1, minWidth: "10rem" }} />
               <button className="btn btn-quiet btn-sm">Update status</button>
             </div>
+            <p className="muted" style={{ fontSize: ".8rem", margin: 0 }}>Suspended and deactivated both stop AI scans. Neither signs the teacher out: they can still open, change and download their own classroom.</p>
           </form>
 
           <form action={setAdminRole} style={{ display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" }}>
@@ -151,7 +152,7 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
             <button className={`btn btn-sm ${a.is_admin ? "btn-danger" : "btn-quiet"}`}>{a.is_admin ? "Revoke admin" : "Grant admin"}</button>
           </form>
 
-          {appManager && (
+          {canGrantAppManager && (
             <form action={setAppManagerRole} style={{ display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" }}>
               <input type="hidden" name="teacher_id" value={a.teacher_id} />
               <input type="hidden" name="is_app_manager" value={a.is_app_manager ? "false" : "true"} />
