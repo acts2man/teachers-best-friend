@@ -67,7 +67,7 @@ export async function checkSpendGate(
       await alertSpendCheckFailed(error?.code ?? "no answer");
       throw new HttpError(
         503,
-        "We couldn’t start this just now. Your pages are saved and nothing was charged. Please try again in a minute.",
+        "We couldn’t start this just now. Please try again in a minute.",
         `spend check failed: ${problem}`,
       );
     }

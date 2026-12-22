@@ -90,7 +90,7 @@ test("a check that keeps failing refuses the run and tells the operator (LOAD-11
     const db = dbInTurn(answer);
     await assert.rejects(checkSpendGate(db, "teacher-1", false), (e) => {
       assert.equal(e.status, 503);
-      assert.match(e.message, /nothing was charged/);
+      assert.match(e.message, /try again in a minute/);
       assert.doesNotMatch(e.message, /statement|spend|safety limit/i);
       return true;
     });
@@ -111,4 +111,14 @@ test("a cap reached on the second try still refuses", async () => {
   const { checkSpendGate } = load();
   const db = dbInTurn(down, { data: [{ blocked: true, reason: "platform", cap_usd: 25, spent_usd: 26 }], error: null });
   assert.equal((await checkSpendGate(db, "teacher-1", false)).blocked, true);
+});
+
+test("a check that is slow to fail is not tried again: the request has 26 seconds in all", async (t) => {
+  const { checkSpendGate } = load();
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  let asked = 0;
+  const db = { rpc: async () => ((asked += 1), (now += 8_000), down) };
+  await assert.rejects(checkSpendGate(db, "teacher-1", false), { status: 503 });
+  assert.equal(asked, 1);
 });

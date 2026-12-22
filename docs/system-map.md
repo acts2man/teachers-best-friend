@@ -696,7 +696,7 @@ by `tests/spend-limits-sql.test.mjs` (each gap shown to work before it, and to f
 - **No answer from `spend_gate()` means no run** (`checkSpendGate`, `lib/spend-gate.ts`; 22 Dec
   2026, built, not yet live). It is tried three times within about 1.2 s (no more tries once 4 s
   have passed), then the run is refused with a 503 before any page is charged, and one
-  `spend_check_failed` alert a day is filed, which also turns the monitor red. Before, an error
+  `spend_check_failed` alert an hour is filed, which also turns the monitor red. Before, an error
   let the run through, so with this one function broken no daily cap held for anyone. A full
   database outage already stopped runs, at `create_scan`.
 - **`charge_pages()` treats an ungraded reservation older than 2 hours as unpaid**, the same rule

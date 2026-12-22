@@ -130,7 +130,9 @@ export async function alertSpendCheckFailed(code: string): Promise<void> {
     "spend_check_failed",
     "The daily spending check could not be read, so an AI run was refused. If this goes on, no teacher can grade.",
     { code },
-    `spend_check_failed:${pacificDay()}`,
+    // By the hour, not the day: a fault that comes back after the alert was
+    // acknowledged must show again.
+    `spend_check_failed:${new Date().toISOString().slice(0, 13)}`,
   );
 }
 
