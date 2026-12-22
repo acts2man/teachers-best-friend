@@ -33,6 +33,21 @@ const BUDGET_MS = 50_000;
 type Row = { id: string; object_path: string; bucket_id?: string | null };
 type Report = { due: number; deleted: number; more?: true; failures?: string[]; error?: string };
 
+/**
+ * The project's default secret key, from the variable Supabase documents for
+ * it. The older variable goes with the old project keys; it is read only where
+ * the new one is missing.
+ */
+function serverKey(): string | undefined {
+  try {
+    const key = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")?.default;
+    if (typeof key === "string" && key) return key;
+  } catch {
+    // Unreadable: fall through to the older variable.
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+}
+
 const refuse = (status: number, error: string) =>
   new Response(JSON.stringify({ ok: false, error }), {
     status,
@@ -44,7 +59,7 @@ Deno.serve(async (request: Request) => {
   if (!sent) return refuse(401, "not allowed");
 
   const url = Deno.env.get("SUPABASE_URL");
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const key = serverKey();
   if (!url || !key) {
     return new Response(
       JSON.stringify({ ok: false, error: "missing service credentials" }),
@@ -56,7 +71,10 @@ Deno.serve(async (request: Request) => {
     global: { headers: { "x-app-release": "1" } },
   });
   const { data: allowed, error: keyError } = await db.rpc("is_photo_cleanup_key", { p_key: sent });
-  if (keyError) return refuse(500, "could not check the caller: " + keyError.message);
+  if (keyError) {
+    console.error("Checking the cleanup key failed", keyError.message);
+    return refuse(500, "could not check the caller");
+  }
   if (allowed !== true) return refuse(401, "not allowed");
 
   const report: Record<string, Report> = {};

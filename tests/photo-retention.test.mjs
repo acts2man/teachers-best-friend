@@ -87,7 +87,7 @@ test("re-uploading the same file renews it to 14 days, not 30: the reuse trigger
 // ---- 2. the purge ---------------------------------------------------------
 
 /** The edge function, bundled with its two jsr imports swapped for stand-ins. */
-async function loadPurge(fake) {
+async function loadPurge(fake, env = {}) {
   const out = await build({
     entryPoints: ["supabase/functions/purge-expired-uploads/index.ts"],
     bundle: true,
@@ -107,10 +107,10 @@ async function loadPurge(fake) {
   });
   let handler;
   globalThis.Deno = {
-    env: { get: (k) => ({ SUPABASE_URL: "http://fake", SUPABASE_SERVICE_ROLE_KEY: "fake" })[k] },
+    env: { get: (k) => ({ SUPABASE_URL: "http://fake", SUPABASE_SERVICE_ROLE_KEY: "old", ...env })[k] },
     serve: (h) => { handler = h; },
   };
-  globalThis.__fakeClient = () => fake;
+  globalThis.__fakeClient = (_url, key) => { fake.usedKey = key; return fake; };
   const shim = { exports: {} };
   new Function("module", "exports", "require", out.outputFiles[0].text)(shim, shim.exports, () => ({}));
   return handler;
@@ -283,6 +283,15 @@ test("the purge does nothing for a caller without the cleanup key", async () => 
     assert.equal((await res.json()).ok, false);
     assert.equal(bucket.size, 2, "no file removed");
     assert.equal(tables.teacher_uploads[0].purged_at, null);
+  }
+});
+
+test("the purge uses the new secret key, and the older variable only without it", async () => {
+  for (const [SUPABASE_SECRET_KEYS, used] of [['{"default":"new","site":"other"}', "new"], [undefined, "old"], ["not json", "old"], ['{"site":"other"}', "old"], ["null", "old"]]) {
+    const fake = fakeSupabase({ teacher_uploads: [], uploads: [] }, new Set());
+    const res = await (await loadPurge(fake, { SUPABASE_SECRET_KEYS }))(nightly());
+    assert.equal(res.status, 200);
+    assert.equal(fake.usedKey, used, String(SUPABASE_SECRET_KEYS));
   }
 });
 
