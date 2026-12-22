@@ -398,6 +398,10 @@ request carries nothing new: the same pages, questions and key as before, plus
 the subject's list of error-type names. No identity is added. Credit is still
 not asked for.
 
+Since 22 Dec 2026 they also return how each answer looks on the page (`mark`: normal, light,
+rubbed out, crossed out or none), so an answer the student took back goes to the teacher. The
+request carries nothing new, and `mark` is used once and not stored in the workspace.
+
 The verdicts are now match / blank / other / **unsure**, under stricter rules
 written into both prompts (`VERDICT_RULES` in `lib/analyze-shared.ts`): "blank"
 only when there is no writing or mark of any kind, "unsure" whenever the answer

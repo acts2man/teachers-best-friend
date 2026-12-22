@@ -21,7 +21,8 @@ the readiness audit (merged as `bc1c313`, live the same day). R4's part order an
 the pasted answer key and the gradebook's "Graded" column written the same day on
 `claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
 and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
-first, and rubbed-out answers, written the same day on the same branch, not yet merged.
+first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers written the same day
+on the same branch, not yet merged.
 
 Contents:
 
@@ -962,13 +963,14 @@ unassigned is always allowed.
     a choice letter that is not the key's. Multi-part answers are not checked this way. An `other` that is a plain number
     equal to the key ("1.25" for 5/4) stays "other", uncredited, but
     no mistake is suggested for it.
-  - The prompt (`VERDICT_RULES`) asks for Unsure on an answer that was rubbed out or crossed out
-    with no new one, even when it can be read and is right. Only the prompt does this: the app
-    cannot see the page, so it cannot enforce it. Light pencil and a new answer beside an old one
-    count as usual.
+  - An answer that was rubbed out or crossed out with no new one is the teacher's to decide, even
+    when it can be read and is right. The AI says how each answer looks (`mark`, not stored) and
+    `verdictAsSeen` turns a `match` on a rubbed-out or crossed-out one into Unsure. The app cannot
+    see the page, so this is only as good as what the AI reports. Light pencil and a new answer
+    beside an old one count as usual.
   - A question that is missing, reported twice, or short of parts becomes Unsure
-    (`teacher-workflow.ts:518-520`).
-  - The verdict rules are in `lib/analyze-shared.ts:187-188`.
+    (`normalizeRecognizedResponses` in `lib/teacher-workflow.ts`).
+  - The verdict rules are `VERDICT_RULES` and `gradingExtras` in `lib/analyze-shared.ts`.
   - The Unsure group is `groupAnswers` at `teacher-workflow.ts:1066`.
   - The green bar only confirms clean matches (`autoGradedToConfirm`, `:1224-1237`).
 - **Guarded by:**
