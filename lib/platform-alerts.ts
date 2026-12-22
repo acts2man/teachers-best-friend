@@ -17,7 +17,8 @@ export type AlertKind =
   | "out_of_credit"
   | "platform_cost_cap"
   | "teacher_cost_cap"
-  | "teacher_burst_cap";
+  | "teacher_burst_cap"
+  | "classroom_size";
 
 /**
  * Files an alert. Never throws.
@@ -128,5 +129,37 @@ export async function alertTeacherBurst(teacherId: string, detail: string): Prom
     "A teacher had 20 analyses running at once and a new one was refused.",
     { teacher_id: teacherId, detail },
     `teacher_burst_cap:${teacherId}:${pacificDay()}`,
+  );
+}
+
+/** Dedupe keys this instance has already filed. A large classroom saves many
+ * times an hour, and each save would otherwise ask the database again. */
+const sizeAlertsFiled = new Set<string>();
+
+/**
+ * A classroom is close to, or past, the most one save can carry
+ * (lib/workspace-size.ts). Past it, EVERY save that teacher makes is refused,
+ * so this is filed while there is still room: once per teacher per month, and
+ * once per day after saves start being refused.
+ */
+export async function alertClassroomSize(
+  teacherId: string,
+  bytes: number,
+  refused: boolean,
+): Promise<void> {
+  const day = pacificDay();
+  const key = refused
+    ? `classroom_size:${teacherId}:refused:${day}`
+    : `classroom_size:${teacherId}:near:${day.slice(0, 7)}`;
+  if (sizeAlertsFiled.has(key)) return;
+  sizeAlertsFiled.add(key);
+  const mb = (bytes / 1e6).toFixed(1);
+  await recordAlert(
+    "classroom_size",
+    refused
+      ? `A teacher's classroom is too large to save (${mb} MB). Their changes are being refused.`
+      : `A teacher's classroom is getting close to the most that can be saved (${mb} MB).`,
+    { teacher_id: teacherId, bytes },
+    key,
   );
 }

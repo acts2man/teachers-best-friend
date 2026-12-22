@@ -44,6 +44,7 @@ import { catalogFor } from "@/lib/teacher-catalog";
 import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
 import { assessmentInClass } from "@/lib/teacher-classes";
 import { withLastWorkedOn } from "@/lib/last-worked-on";
+import { workspaceForSave } from "@/lib/workspace-size";
 import { frameworkOptions } from "@/lib/states";
 import type { Workspace } from "@/lib/teacher-types";
 import { ViewAsPicker } from "./teacher-view-as";
@@ -375,7 +376,7 @@ export default function TeacherApp({ view }: { view: string }) {
       const r = await fetch("/api/workspace", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: next, revision }),
+        body: JSON.stringify({ workspace: workspaceForSave(next), revision }),
       });
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
@@ -460,7 +461,7 @@ export default function TeacherApp({ view }: { view: string }) {
       const r = await fetch("/api/workspace", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: next, revision: sendRevision }),
+        body: JSON.stringify({ workspace: workspaceForSave(next), revision: sendRevision }),
       });
       const d = await readJson(r);
       if (r.status === 409) return { ok: false, reason: "conflict" };

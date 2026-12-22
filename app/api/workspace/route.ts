@@ -19,6 +19,8 @@ import {
 import { createDemoWorkspace } from "@/lib/teacher-data";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Workspace } from "@/lib/teacher-types";
+import { alertClassroomSize } from "@/lib/platform-alerts";
+import { byteLength, classroomSize } from "@/lib/workspace-size";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { validSchoolYear } from "@/lib/school-year";
 
@@ -143,11 +145,6 @@ export async function PUT(request: Request) {
     guardOrigin(request);
     const id = await writingTeacherId();
     const text = await request.text();
-    if (text.length > 3500000)
-      throw new HttpError(
-        413,
-        "This classroom is too large to save in one update.",
-      );
     const body = JSON.parse(text);
     // The shared standards library is server-owned: it is sent to the client
     // so the catalog can resolve codes, but sync_workspace never reads it back
@@ -156,6 +153,15 @@ export async function PUT(request: Request) {
     // echoed array past any cap and fail every teacher's save at once.
     if (body && typeof body === "object" && body.workspace)
       delete body.workspace.sharedStandards;
+    // Measured without that library, which is not the teacher's to shrink.
+    const bytes = byteLength(JSON.stringify(body?.workspace ?? null));
+    const size = classroomSize(bytes);
+    if (size !== "ok") await alertClassroomSize(id, bytes, size === "over");
+    if (size === "over")
+      throw new HttpError(
+        413,
+        "This classroom now holds more student work than can be saved at once, so this change wasn’t saved. Everything saved before it is safe. We’ve been told. You can carry on by deleting a test you no longer need.",
+      );
     const parsed = z
       .object({
         workspace: dataSchema,

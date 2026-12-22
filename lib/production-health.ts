@@ -46,6 +46,9 @@ export const APP_ERRORS_ALERT_AT = 10;
  * reported but never alert. Grading stages alert. */
 export const STUCK_IGNORED_STAGES = ["lesson"];
 
+/** Platform alerts that stop teachers working, or soon will. */
+export const URGENT_ALERTS = ["out_of_credit", "platform_cost_cap", "classroom_size"];
+
 export type HealthCheck = {
   key: string;
   label: string;
@@ -265,6 +268,26 @@ export async function runHealthChecks(db: HealthClient, now: Date = new Date()):
     }),
   );
 
+  // 7. Alerts the app filed for an operator (lib/platform-alerts.ts). They show
+  // on the admin dashboard, which nobody opens at the moment one is filed. A
+  // teacher reaching their own daily or burst cap is ordinary and not here.
+  checks.push(
+    await guarded("open_alerts", "Alert waiting on the admin dashboard", async () => {
+      let n = 0;
+      const by: string[] = [];
+      for (const kind of URGENT_ALERTS) {
+        const k = await count(db.from("platform_alerts").select("id", head).eq("kind", kind).is("acknowledged_at", null));
+        if (k) by.push(`${kind}=${k}`);
+        n += k;
+      }
+      return {
+        count: n,
+        ok: n === 0,
+        detail: n === 0 ? "none" : `${by.join(", ")}; read and acknowledge on the admin dashboard`,
+      };
+    }),
+  );
+
   return { ok: checks.every((c) => c.ok), checkedAt: now.toISOString(), checks };
 }
 
@@ -281,4 +304,36 @@ export function monitorTokenState(
   const a = Buffer.from(want);
   const b = Buffer.from(m[1]);
   return a.length === b.length && timingSafeEqual(a, b) ? "allowed" : "denied";
+}
+
+export type PublicHealth = { ok: boolean; checkedAt: string; checks: { key: string; label: string; ok: boolean }[] };
+
+/** What anyone may read: which checks pass, with no count and no detail. It is
+ * exactly what the monitor already publishes in an issue on a public
+ * repository when a check fails. */
+export function publicHealth(report: HealthReport): PublicHealth {
+  return {
+    ok: report.ok,
+    checkedAt: report.checkedAt,
+    checks: report.checks.map(({ key, label, ok }) => ({ key, label, ok })),
+  };
+}
+
+/** Remembers one answer for `ttlMs`, and shares a run in progress, so polling
+ * the public answer cannot become load on the database. */
+export function cached<T>(run: () => Promise<T>, ttlMs: number, clock: () => number = Date.now): () => Promise<T> {
+  let value: { at: number; result: T } | null = null;
+  let running: Promise<T> | null = null;
+  return () => {
+    if (value && clock() - value.at < ttlMs) return Promise.resolve(value.result);
+    running ??= run()
+      .then((result) => {
+        value = { at: clock(), result };
+        return result;
+      })
+      .finally(() => {
+        running = null;
+      });
+    return running;
+  };
 }

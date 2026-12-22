@@ -3,35 +3,49 @@
  * (.github/workflows/production-monitor.yml). See lib/production-health.ts for
  * what is checked and why each check looks at outcomes rather than at jobs.
  *
- * Not public: it needs `Authorization: Bearer <MONITOR_TOKEN>`, the same value
- * set in Netlify's environment and as the MONITOR_TOKEN secret on the GitHub
- * repository. It answers counts only, never ids or text, but a stranger has no
- * business polling our failure rate either.
+ * Two answers:
  *
- *   503  MONITOR_TOKEN is not set on this site (or is under 32 characters)
- *   401  wrong or missing token
- *   200  { ok, checkedAt, checks: [{ key, label, ok, count, detail }] }
+ *   No Authorization header: which checks pass, by name, and nothing else. No
+ *   counts, ids or text. The monitor publishes the same names in an issue on a
+ *   public repository. Until 22 Dec 2026 this needed a secret set in two
+ *   places; it never was, so for the monitor's first week nothing watched the
+ *   photo cleanup or failed grading. The answer is kept for five minutes, so
+ *   polling it does not reach the database. `?strict=1` answers 503 when a
+ *   check fails, for uptime services that only read the status code.
  *
- * A failing check is still a 200: the HTTP status says whether the monitor
- * could ask, `ok` says what it found.
+ *   `Authorization: Bearer <MONITOR_TOKEN>`: the same checks with their counts.
+ *     503  MONITOR_TOKEN is not set on this site (or is under 32 characters)
+ *     401  wrong token
+ *
+ * Otherwise a failing check is still a 200: the HTTP status says whether the
+ * monitor could ask, `ok` says what it found.
  */
 import { apiError, HttpError } from "@/lib/teacher-server";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { monitorTokenState, runHealthChecks, type HealthClient } from "@/lib/production-health";
+import { cached, monitorTokenState, publicHealth, runHealthChecks, type HealthClient } from "@/lib/production-health";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
 
+const check = () => runHealthChecks(createServiceClient() as unknown as HealthClient);
+const recentCheck = cached(check, 5 * 60_000);
+
 export async function GET(req: Request) {
   try {
-    const state = monitorTokenState(process.env.MONITOR_TOKEN, req.headers.get("authorization"));
+    const authorization = req.headers.get("authorization");
+    const headers = { "cache-control": "no-store" };
+    if (authorization === null) {
+      if (!hasSupabaseConfig()) throw new HttpError(503, "No database on this deployment.");
+      const report = publicHealth(await recentCheck());
+      const strict = new URL(req.url).searchParams.get("strict") === "1";
+      return Response.json(report, { status: strict && !report.ok ? 503 : 200, headers });
+    }
+    const state = monitorTokenState(process.env.MONITOR_TOKEN, authorization);
     if (state === "unconfigured") throw new HttpError(503, "Monitoring is not configured on this site.");
     if (state === "denied") throw new HttpError(401, "Not allowed.");
     if (!hasSupabaseConfig()) throw new HttpError(503, "No database on this deployment.");
-    const db = createServiceClient() as unknown as HealthClient;
-    const report = await runHealthChecks(db);
-    return Response.json(report, { headers: { "cache-control": "no-store" } });
+    return Response.json(await check(), { headers });
   } catch (e) {
     return apiError(e);
   }

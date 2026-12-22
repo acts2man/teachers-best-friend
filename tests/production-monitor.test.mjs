@@ -44,7 +44,7 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { runHealthChecks, monitorTokenState } = bundle("lib/production-health.ts");
+const { runHealthChecks, monitorTokenState, publicHealth, cached } = bundle("lib/production-health.ts");
 
 const NOW = new Date("2026-12-14T21:00:00Z");
 const ago = (h) => new Date(NOW.getTime() - h * 3600_000).toISOString();
@@ -116,7 +116,7 @@ test("a clean database passes every check", async () => {
   });
   const r = await runHealthChecks(db, NOW);
   assert.equal(r.ok, true, JSON.stringify(r.checks, null, 1));
-  assert.equal(r.checks.length, 6);
+  assert.equal(r.checks.length, 7);
 });
 
 test("photo cleanup: 25h past the date is fine, 27h is overdue, either table", async () => {
@@ -222,6 +222,40 @@ test("a query error is a failed check, not a crash", async () => {
   assert.equal(byKey(r).photo_cleanup.ok, true);
 });
 
+test("alerts filed for the operator reach the monitor until acknowledged; a teacher's own cap does not", async () => {
+  const run = async (platform_alerts) => byKey(await runHealthChecks(modelDb({ platform_alerts }), NOW)).open_alerts;
+  assert.equal((await run([{ id: 1, kind: "out_of_credit", acknowledged_at: null }])).ok, false);
+  assert.equal((await run([{ id: 1, kind: "classroom_size", acknowledged_at: null }])).ok, false);
+  assert.equal((await run([{ id: 1, kind: "out_of_credit", acknowledged_at: ago(1) }])).ok, true);
+  assert.equal((await run([{ id: 1, kind: "teacher_cost_cap", acknowledged_at: null }])).ok, true);
+});
+
+test("the public answer carries names and pass/fail, never a count or a detail", async () => {
+  const scans = [1, 2, 3].map((i) => ({ id: `f${i}`, status: "failed", stage: "class_scan", created_at: ago(i) }));
+  const report = await runHealthChecks(modelDb({ scans }), NOW);
+  const pub = publicHealth(report);
+  assert.equal(pub.ok, false);
+  assert.equal(pub.checks.length, report.checks.length);
+  for (const c of pub.checks) assert.deepEqual(Object.keys(c).sort(), ["key", "label", "ok"]);
+  assert.doesNotMatch(JSON.stringify(pub), /class_scan|failed;|count|detail/);
+});
+
+test("the public answer is kept for its time, and calls at once share one run", async () => {
+  let runs = 0, now = 0;
+  const ask = cached(async () => ++runs, 1000, () => now);
+  assert.deepEqual(await Promise.all([ask(), ask(), ask()]), [1, 1, 1]);
+  now = 999;
+  assert.equal(await ask(), 1);
+  now = 1000;
+  assert.equal(await ask(), 2);
+  // A run that throws is not remembered.
+  let bad = true;
+  const flaky = cached(async () => { if (bad) throw new Error("x"); return "ok"; }, 1000, () => now);
+  await assert.rejects(flaky());
+  bad = false;
+  assert.equal(await flaky(), "ok");
+});
+
 test("token gate", () => {
   const t = "x".repeat(40);
   assert.equal(monitorTokenState(undefined, `Bearer ${t}`), "unconfigured");
@@ -257,7 +291,16 @@ test("smoke check reports the FAIL lines", () => {
 });
 
 test("database check: unset, unconfigured site, wrong token, failing checks", async () => {
-  assert.equal((await checkDatabase({ base: "b", token: "" }))[0].key, "db_not_set_up");
+  // No token: ask without one, and still learn which checks fail.
+  let sent;
+  const f0 = await checkDatabase({
+    base: "b",
+    token: "",
+    fetcher: async (url, init) => ((sent = init), { status: 200, body: JSON.stringify({ ok: false, checks: [{ key: "stuck_scans", ok: false, label: "S" }] }) }),
+  });
+  assert.equal(sent.headers, undefined);
+  assert.deepEqual(f0, [{ key: "db_stuck_scans", label: "S", detail: PRIVATE_DETAIL }]);
+  assert.equal((await checkDatabase({ base: "b", token: "", fetcher: fakeFetch(200, { ok: true, checks: [] }) }))[0].key, "db_unreachable");
   assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(503, { error: "Monitoring is not configured on this site." }) }))[0].key, "db_not_set_up");
   assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(401, {}) }))[0].key, "db_token_mismatch");
   assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(503, { error: "We couldn't" }) }))[0].key, "db_unreachable");

@@ -620,11 +620,11 @@ teacher reviews and confirms before anything counts as final.
 | Method | Plain SQL `UPDATE ... SET NULL`; no storage involved |
 | Failure behaviour | Nothing to mark and nothing to half-do -- a failed run clears the same rows on the next night |
 
-**Watched since 14 Dec 2026 (built, not yet live).** The scheduled production monitor
-(`docs/production-monitor.md`) checks every 30 minutes that these jobs actually did their work:
+**Watched since 14 Dec 2026.** The scheduled production monitor
+(`docs/production-monitor.md`) checks several times a day that these jobs actually did their work:
 no photo more than 26 hours past its deletion date, no scan payload past 74 hours, no
 `app_events` row past 32 days. It reads counts through `GET /api/monitor` with the service
-role; nothing it reads or sends is student data, and only the name of a failing check is
+role (without a token the route answers only which checks pass); nothing it reads or sends is student data, and only the name of a failing check is
 published (to a GitHub issue on this public repository).
 
 **Why an edge function rather than SQL.** Postgres blocks direct `DELETE` against
