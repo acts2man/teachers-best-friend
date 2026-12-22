@@ -1672,8 +1672,43 @@ Where a small change has the widest effect, roughly in order.
   new link, with one it sets the password (`updateUser`) and opens `/app`. Browser check:
   `scripts/browser-check/password-reset.mjs` (needs a build with
   `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co`; every Supabase call is mocked).
-- Not checked in this repo: the Supabase dashboard's redirect allow list must accept
-  `/auth/callback?next=...` (sign-up already relies on it), and the recovery email template.
+- A reset link always opens the reset page (22 Dec 2026, `lib/password-recovery.ts`):
+  `/auth/callback` reads the new session's `amr` claim and sends a `recovery` session to
+  `/reset-password` whatever `next` says; a reset link it cannot use (expired, used, other
+  browser) goes to `/reset-password?link=invalid`, the page's "expired" state, instead of
+  sign-in. If Supabase ever drops `redirect_to` (not on its Redirect URLs list) it sends the
+  browser to the bare Site URL with `?code=<uuid>`; `RecoveryRedirect` (root layout) forwards
+  such a code on the home page only to the callback. Only the home page: on the live site the
+  callback's redirect arrives with the link's query still on it
+  (`/reset-password?code=...&next=...`, a code already traded), so any other page must ignore it.
+- Supabase Auth URL settings (Management API, not in this repo): Site URL
+  `https://gradelume.com`; Redirect URLs `https://gradelume.com/**`,
+  `https://www.gradelume.com/**`, `https://teachersbestfriend.netlify.app/**`,
+  `http://localhost:3000/**`. Deploy previews are left off on purpose (they have no live
+  database).
+
+## Account emails (send-auth-email, 22 Dec 2026)
+
+- Supabase Auth's **Send Email hook** points at the edge function `send-auth-email`
+  (verify_jwt off). It checks the Standard Webhooks signature with the secret
+  `SEND_EMAIL_HOOK_SECRET` (the same value is on the hook), renders the email and sends it
+  through Resend (`RESEND_API_KEY`). It uses no Supabase key. Every type is covered:
+  recovery, signup, invite, magiclink, email_change (one email to each address),
+  reauthentication (a code, no link). The button is Supabase's own `/auth/v1/verify`
+  address, exactly what `{{ .ConfirmationURL }}` would be; the dashboard email templates are
+  no longer used while the hook is on.
+- From `GradeLume <noreply@mailappsender.com>`, Reply-To `support@gradelume.com`, footer
+  "This inbox isn't monitored. Just hit reply and it reaches us." Owner notices go to
+  `support@gradelume.com`. Those rules and the layout live in
+  `supabase/functions/_shared/resend.ts` and `_shared/email-templates.ts`; any new email
+  (contact form, help desk, receipts) uses them. Tests: `tests/auth-email-templates.test.mjs`.
+- **If the function fails, the account email fails** (Supabase shows the person an error).
+  Switching the hook off in Auth > Hooks falls back to the built-in mailer, which only
+  reaches the Supabase team's own addresses. Errors: the function's logs, `send-auth-email
+  failed <type> <Resend's reason>`; no address is logged.
+- Auth email rate limit: 30 an hour (`rate_limit_email_sent`).
+- Deploy: `POST /v1/projects/<ref>/functions/deploy?slug=send-auth-email` with
+  `verify_jwt: false` and all three files (`send-auth-email/index.ts`, both `_shared` files).
 
 ---
 

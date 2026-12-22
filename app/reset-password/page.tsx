@@ -32,11 +32,15 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let live = true;
+    // /auth/callback sends a reset link it could not use here
+    // (RESET_LINK_INVALID): say so, even if this browser is signed in.
+    const linkFailed = new URLSearchParams(window.location.search).get("link") === "invalid";
     createClient()
       .auth.getUser()
       .then(({ data, error }) => {
         if (!live) return;
-        if (data.user) setReady("yes");
+        if (linkFailed) setReady("no");
+        else if (data.user) setReady("yes");
         // No session, or one Supabase refuses: the link is no good here.
         else if (
           !error ||
