@@ -55,17 +55,37 @@ function fromLatex(raw: string): string {
   return s.replace(/\\[,;:! ]/g, "");
 }
 
+const SUPERSCRIPTS = "\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079";
+/** "10\u00B9\u00B2" as "10^12", "x\u207B\u00B2" as "x^-2": a run of superscripts is one power.
+ * Only after what is raised: "\u00B9/\u2082" is a fraction, not a power. */
+const powers = (s: string) =>
+  s.replace(/(\u207B?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+)/g, (all, minus, run, at, whole) =>
+    /[\p{L}\d)\]}]\s?$/u.test(whole.slice(0, at)) ? "^" + (minus ? "-" : "") + [...run].map((c) => SUPERSCRIPTS.indexOf(c)).join("") : all,
+  );
+
+/** "1½" as "1 ½". NFKC alone turns it into "11/2", an answer nobody wrote. */
+const spaceFractions = (s: string) => s.replace(/(\d)\s*([\u00BC-\u00BE\u2150-\u215E])/g, "$1 $2");
+
+/**
+ * "1 1/2" as "(1+1/2)": a mixed number is the whole part plus the fraction.
+ *
+ * Without this the space was simply dropped, so "1 1/2" read as 11/2: a right
+ * answer of 3/2 or 1.5 went to Unsure as "the value differs", and 11/2 passed
+ * for 1 1/2. Only a proper fraction after a whole number that is not part of
+ * something else ("x^2 1/2", "2.1 1/2" are left alone). What follows may be a
+ * variable, a bracket or a unit: "1 1/2x" is 1.5x. A minus in front stays
+ * in front of the bracket, so "-1 1/2" is -1.5.
+ */
+const mixedNumbers = (s: string) =>
+  s.replace(/(^|[^\w.^)/\s]|[^\w.^)/\s]\s+|[a-z]\s*[=:]\s*|\b(?:is|or|and)\s+)(\d+)\s+(\d+)\s*\/\s*(\d+)(?![\d.^/])/gi, (all, before, whole, n, d) =>
+    Number(n) < Number(d) ? `${before}(${whole}+${n}/${d})` : all,
+  );
+
 /** Characters people and models use that mean the same thing. */
 function canonical(raw: string): string {
   return (
-    fromLatex(raw)
-      // Superscripts first: NFKC below would turn x² into "x2".
-      .replace(/\u00B2/g, "^2")
-      .replace(/\u00B3/g, "^3")
-      .replace(/\u00B9/g, "^1")
-      .replace(/\u2070/g, "^0")
-      .replace(/[\u2074-\u2079]/g, (d) => "^" + (d.charCodeAt(0) - 0x2070))
-      .replace(/\u207B/g, "^-")
+    // Superscripts first: NFKC below would turn x² into "x2".
+    powers(spaceFractions(fromLatex(raw)))
       .normalize("NFKC")
       .replace(/[\u2212\u2012\u2013\u2014\u2010\uFE63\uFF0D]/g, "-") // minus signs and dashes
       .replace(/[\u00D7\u22C5\u00B7]/g, "*") // times signs and dots
@@ -88,7 +108,7 @@ function canonical(raw: string): string {
  * answer itself, sign included, is kept.
  */
 export function finalAnswer(raw: string): string {
-  let s = canonical(raw);
+  let s = mixedNumbers(canonical(raw));
   // "x is 5" says "x = 5": cut at "is" below, it was just "x", so "x is 5"
   // and "x is 6" read as the same answer (gap G14).
   s = s.replace(/^\s*([a-z])\s+is\s+(?=[-+\d.($])/, "$1 = ");
@@ -303,8 +323,7 @@ function pairedParts(a: string, b: string): [string, string][] | null {
  * are different answers.
  */
 function bare(raw: string): string {
-  return fromLatex(raw)
-    .normalize("NFKC")
+  return mixedNumbers(spaceFractions(fromLatex(raw)).normalize("NFKC").replace(/\u2044/g, "/"))
     .replace(/[\u2212\u2012\u2013\u2014\u2010\uFE63\uFF0D]/g, "-")
     .replace(/\u2264/g, "<=")
     .replace(/\u2265/g, ">=")
@@ -406,8 +425,8 @@ export function sameReading(a: string, b: string): boolean {
   // product of two variables.
   const mathy = (s: string) => /[\d+\-*/^]/.test(s) && !/[a-z]{2,}/i.test(s.replace(/sqrt|pi/gi, ""));
   if (!mathy(a) || !mathy(b)) return false;
-  const fa = canonical(a).replace(/\s+/g, "");
-  const fb = canonical(b).replace(/\s+/g, "");
+  const fa = mixedNumbers(canonical(a)).replace(/\s+/g, "");
+  const fb = mixedNumbers(canonical(b)).replace(/\s+/g, "");
   if (/[[\]{}]/.test(a + b)) return false;
   return fa === fb || sameValue(fa, fb) === true;
 }
@@ -468,6 +487,8 @@ export function provablyDifferent(a: string, b: string): boolean {
   const qa = quantity(a);
   const qb = quantity(b);
   if (qa && qb) return quantitiesDiffer(qa, qb);
+  // A plain number is never a power of a variable: "12" is not "12x^2".
+  if ((qa && variablePower(b)) || (qb && variablePower(a))) return true;
   return provablyDifferentByValue(a, b);
 }
 
@@ -516,14 +537,13 @@ function provablyDifferentSingle(a: string, b: string): boolean {
 
 /** Plain text: Unicode minus and dashes as "-", superscripts as ^2/^3, lower case. */
 function plain(raw: string): string {
-  return fromLatex(raw)
+  return powers(spaceFractions(fromLatex(raw)))
     .replace(/\\pm(?![a-zA-Z])/g, "±")
     .replace(/\^\s*\\circ|\\circ|\\degree/g, "°")
     .replace(/\\%/g, "%")
     .replace(/\\\$/g, "$")
-    .replace(/²/g, "^2")
-    .replace(/³/g, "^3")
     .normalize("NFKC")
+    .replace(/\u2044/g, "/")
     .replace(/[−‒–—‐﹣－]/g, "-")
     .replace(/\+\/-|\+-(?=\s*\d)/g, "±")
     .replace(/\s+/g, " ")
@@ -563,7 +583,7 @@ const UNIT_WORDS: Record<string, string> = {
   day: "day", week: "week", month: "month", yr: "year", year: "year",
   "°": "°", degree: "°", deg: "°", "°c": "°c", "°f": "°f", rad: "rad", radian: "rad",
   "%": "%", percent: "%", $: "$", dollar: "$", "¢": "¢", cent: "¢",
-  unit: "unit", mph: "mi/h",
+  unit: "unit", u: "unit", mph: "mi/h",
 };
 
 function unitWord(w: string): string | undefined {
@@ -602,15 +622,24 @@ function unitOf(words: string): string {
  * quantity: "5 more than x", "3 times as many", "2 and 3". */
 const NOT_A_QUANTITY = /\b(than|more|less|fewer|times|plus|minus|of|or|and|is|are|was|were|equals?|over|by|to|from|each|not|no|between|remainder|r)\b/;
 
-/** A number with thousands commas, a decimal, or a fraction "3/4". */
-const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:/\d+)?|\.\d+`;
+/** A number with thousands commas, a decimal, a fraction "3/4", or a mixed
+ * number "1 1/2". */
+const NUMBER = String.raw`\d+ \d+/\d+|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:/\d+)?|\.\d+`;
 
 function numberValue(text: string): number {
+  // Over one denominator, so 1 1/3 is exactly the number 4/3 is. "2 5/3" is
+  // not how a mixed number is written: not a number here (NaN).
+  const mixed = text.match(/^(\d+) (\d+)\/(\d+)$/);
+  if (mixed) {
+    const [w, n, d] = mixed.slice(1).map(Number);
+    return n < d ? (w * d + n) / d : NaN;
+  }
   const [n, d] = text.replace(/,/g, "").split("/");
   return d === undefined ? Number(n) : Number(n) / Number(d);
 }
 
-type Quantity = { value: number; unit: string };
+/** `alt`: the other way to read it -- "4!" is 24, or an excited 4. */
+type Quantity = { value: number; unit: string; alt?: number };
 
 /**
  * A lone number with what is written round it: "-12 cm³", "$4.50", "-50%",
@@ -623,16 +652,55 @@ function quantity(raw: string): Quantity | null {
     .replace(/^(about|approximately|approx\.?|around|roughly|≈|~) ?/, "");
   const m = s.match(new RegExp(String.raw`^([-+]?)\s?(\$?)\s?([-+]?)\s?(${NUMBER})(?:\s?(%|°[cf]?|¢))?(?:\s?(.*))?$`));
   if (!m) return null;
-  const [, sign1, dollar, sign2, num, symbol, after = ""] = m;
+  const [, sign1, dollar, sign2, num, symbol, rest = ""] = m;
   if (sign1 && sign2) return null;
+  // "10^2 cm", "4!": the number is only the start of the value. Read as 10 it
+  // made "10" pass for "10^2" and put "2^3" in Unsure against a key of 8. A
+  // whole-number power is worked out here, not left to the evaluator, which
+  // cannot compare once a unit is written on one side only.
+  let size = numberValue(num);
+  let after = rest;
+  let alt: number | undefined;
+  if (/^\s*[\^!]/.test(rest)) {
+    const power = rest.match(/^\s*(?:\^\s*\(?(-?\d+)\)?|(!+))(?![\d^.])\s*(.*)$/);
+    if (!power || !/^[\d.,]+$/.test(num)) return null;
+    if (power[1]) size = Math.pow(size, Number(power[1]));
+    else if (power[2] === "!" && Number.isInteger(size) && size <= 20)
+      alt = Array.from({ length: size }, (_, i) => i + 1).reduce((x, y) => x * y, 1);
+    after = power[3];
+  }
+  // "16π cm" is a number too, and not 16.
+  const pi = after.match(/^\s*[*·⋅×]?\s*(?:π|pi(?![a-z]))\s*(.*)$/);
+  if (pi) {
+    if (/^\s*\^/.test(pi[1])) return null;
+    size *= Math.PI;
+    after = pi[1];
+  }
+  // "1/x^2", "9·x^2", "2x·x", "9x squared", "6xxx": an expression, not a number
+  // and a noun. "km/h" and "m squared" are units.
+  // ("$6/hr" and "$12/ticket" stay numbers: only "/3", "/(" and "/x" divide.)
+  const over = after.match(/^\s*\/\s*(?:[\d(]|([a-z])(?![a-z]))/);
+  if (/^\s*[*·⋅×]/.test(after) || (over && !(over[1] && unitWord(over[1])))) return null;
+  const term = after.match(/^([a-z]{1,2})(?:\s*[*·⋅×/]| (?:squared|cubed)\b)/);
+  if ((term && !unitWord(term[1])) || (/^([a-z])\1+$/.test(after) && !unitWord(after))) return null;
   // Words only after the number: no digits, operators or brackets.
   if (/[\d=<>+*()[\]±,;:]|(^|\s)-/.test(after.replace(/\^\s*[23]\b/g, "")) || NOT_A_QUANTITY.test(after)) return null;
   // "5x", "5ab": a variable, not a unit.
-  if (/^[a-z]{1,2}$/.test(after) && !unitWord(after)) return null;
-  const value = (sign1 === "-" || sign2 === "-" ? -1 : 1) * numberValue(num);
+  const letters = after.match(/^([a-z]{1,2})(?:\s*\^.*)?$/);
+  if (letters && !unitWord(letters[1])) return null;
+  const sign = sign1 === "-" || sign2 === "-" ? -1 : 1;
+  const value = sign * size;
   if (!Number.isFinite(value)) return null;
   const unit = dollar ? "$" : symbol ? (UNIT_WORDS[symbol] ?? symbol) : unitOf(after);
-  return { value, unit };
+  return { value, unit, ...(alt === undefined ? {} : { alt: sign * alt }) };
+}
+
+/** "9x^3", "-x^2": one term in one variable, with its power written. A unit
+ * ("9 m^2", "24 u^2") is not a variable, and a power of 0 or less, or a 0 in
+ * front, may well be a plain number. */
+function variablePower(raw: string): boolean {
+  const m = unlabelled(raw).match(/^[-+]?\s?(?!0+(?:\.0*)?\s?[a-z])[\d.,/]*\s?[*·⋅×/]?\s?([a-z])(?:\s?\^\s?\(?[1-9]\d*\)?| squared| cubed)(?: [a-z ]+(?:\^[23])?)?$/);
+  return !!m && !unitWord(m[1]);
 }
 
 const near = (x: number, y: number) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
@@ -651,6 +719,10 @@ const unitsConflict = (u: string, v: string) =>
 function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
   if (unitsConflict(qa.unit, qb.unit)) return true;
   if (near(qa.value, qb.value)) return false;
+  // "4!" against a plain number: right as 24 or as an excited 4. Never both ways
+  // at once, or "6!" would pass for "3!".
+  if (qa.alt !== undefined && qb.alt === undefined && near(qa.alt, qb.value)) return false;
+  if (qb.alt !== undefined && qa.alt === undefined && near(qb.alt, qa.value)) return false;
   const pct = (p: Quantity, o: Quantity) => p.unit === "%" && o.unit !== "%" && near(p.value / 100, o.value);
   return !pct(qa, qb) && !pct(qb, qa);
 }
