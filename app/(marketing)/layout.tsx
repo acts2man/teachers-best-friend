@@ -24,7 +24,7 @@ const caveat = Caveat({ subsets: ["latin"], weight: ["500"], variable: "--font-c
 export const metadata: Metadata = {
   title: "GradeLume — Photograph a worksheet. See what to reteach.",
   description:
-    "Photograph student work, get it aligned to California standards, and get reteaching material aimed at the exact misconception. No student names required. Nothing used to train AI.",
+    "Photograph student work, get it aligned to California standards, and get reteaching material for the standards students missed. No student names required. Nothing used to train AI.",
 };
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
