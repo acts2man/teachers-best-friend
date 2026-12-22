@@ -760,7 +760,7 @@ export function reconcileEvidence(
               id: a.id + "-" + s.id + "-" + code,
               assessmentId: a.id,
               standard: code,
-              score: Math.round(
+              score: masteryPercent(
                 selected.reduce(
                   (sum, response) =>
                     sum + (response.match ?? (response.correct ? 100 : 0)),
@@ -792,7 +792,7 @@ export function reconcileEvidence(
           id: a.id + "-" + s.id + "-" + code,
           assessmentId: a.id,
           standard: code,
-          score: Math.round(pcts.reduce((x, y) => x + y, 0) / pcts.length),
+          score: masteryPercent(pcts.reduce((x, y) => x + y, 0) / pcts.length),
           date: given,
           source: a.title,
         });
