@@ -127,7 +127,7 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [844, 390], 
   const toast = page.locator("[data-sonner-toast]").first();
   await toast.waitFor();
   const said = await toast.innerText();
-  check(/didn't go through/.test(said) && !/saved/i.test(said), "a save lost to the network says so", said);
+  check(/may not have gone through/.test(said) && !/saved/i.test(said), "a save lost to the network says so", said);
   await ctx.close();
 }
 {

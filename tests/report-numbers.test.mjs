@@ -13,7 +13,7 @@ function bundle(path) {
   return m.exports;
 }
 const W = bundle("lib/teacher-workflow.ts");
-const { reconcileEvidence, mastery } = bundle("lib/teacher-data.ts");
+const { reconcileEvidence, withRecordedDate, mastery } = bundle("lib/teacher-data.ts");
 
 const C = bundle("lib/teacher-class-analysis.ts");
 
@@ -131,6 +131,13 @@ test("partial credit adds up to the points the teacher gave, and to the gradeboo
     const columns = W.roundPoints(a.responses.reduce((sum, r) => sum + W.pointsEarned(a, r), 0));
     assert.deepEqual([W.studentReview(a, "s1").pointsEarned, columns], [n, n], n + " questions of " + total + " points");
   }
+  // Fractions of a point: half credit, and the percentage it comes to.
+  for (const [total, full, half, points, percent] of [[30, 3, 4, 21.43, 71], [5, 10, 10, 3.75, 75], [10, 1, 5, 5.83, 58], [10, 0, 40, 5, 50]]) {
+    const questions = Array.from({ length: full + half }, (_, i) => question(i + 1));
+    const a = assessment(questions, questions.map((q, i) => answer("s1", q.id, i < full ? 100 : 50)), { pointsPossible: total });
+    const review = W.studentReview(a, "s1");
+    assert.deepEqual([review.pointsEarned, review.score], [points, percent], full + " full and " + half + " half of " + total);
+  }
   // 2 of 3 is stored as 67% and reads back as 2, not 2.01.
   const q = question(1, { points: 3 });
   assert.equal(W.pointsEarned(assessment([q], []), answer("s1", "q1", 67)), 2);
@@ -145,6 +152,20 @@ test("a test with no date given keeps each record's own date, and a later paper 
   assert.equal(second.evidence[0].date, "2026-09-08", "no earlier record: the day the test was created");
   const [moved] = reconcileEvidence([has], { ...old, dateGiven: "2026-11-02" });
   assert.equal(moved.evidence[0].date, "2026-11-02", "a date the teacher sets still moves it");
+});
+
+test("editing the key of an undated test does not lose the date its records carry", () => {
+  const old = assessment([question(1)], [answer("s1", "q1", 85)]);
+  delete old.dateGiven;
+  const has = { ...learner("s1"), evidence: [{ id: "e", assessmentId: old.id, standard: CODE, score: 85, date: "2026-10-05", source: "T" }] };
+  const edited = withRecordedDate([has], { ...old, answerKeyVerified: false });
+  assert.equal(edited.dateGiven, "2026-10-05");
+  const cleared = reconcileEvidence([has], edited);
+  assert.equal(cleared[0].evidence.length, 0);
+  assert.equal(reconcileEvidence(cleared, { ...edited, answerKeyVerified: true })[0].evidence[0].date, "2026-10-05");
+  const mixed = [has, { ...learner("s2"), evidence: [{ ...has.evidence[0], date: "2026-10-09" }] }];
+  assert.equal(withRecordedDate(mixed, old).dateGiven, undefined, "records that disagree are left alone");
+  assert.equal(withRecordedDate([has], { ...old, dateGiven: "2026-09-01" }).dateGiven, "2026-09-01");
 });
 
 test("the first typed answer dates the test, through the one save every other path uses", () => {

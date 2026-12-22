@@ -319,18 +319,22 @@ export function pointsText(n: number): string {
 }
 
 /**
- * Stored credit (a whole percent) as points out of `worth`. 2 of 3 is kept as
- * 67% and used to read back as 2.01 (six of them as 12.06 of 18). When the
- * nearest half point is stored as exactly this percent, that is what the
- * teacher gave. Used wherever credit is shown or added up as points.
+ * Stored credit (a whole percent) as points out of `worth`, unrounded. 2 of 3
+ * is kept as 67% and used to read back as 2.01 (six of them as 12.06 of 18).
+ * When the nearest half point is stored as exactly this percent, that is what
+ * the teacher gave. Sums use this; rounding each answer first piled up (half
+ * credit on ten 0.25-point questions turned 75% into 76%).
  */
-export function pointsOf(match: number, worth: number): number {
+function creditOfWorth(match: number, worth: number): number {
   const earned = (match / 100) * worth;
-  if (match > 0 && match < 100 && Number.isInteger(worth * 2)) {
-    const given = Math.round(earned * 2) / 2;
-    if (Math.round((given / worth) * 100) === match) return given;
-  }
-  return roundPoints(earned);
+  if (match <= 0 || match >= 100) return earned;
+  const given = Math.round(earned * 2) / 2;
+  return Math.round((given / worth) * 100) === match ? given : earned;
+}
+
+/** The same, to two decimals: used wherever credit is shown as points. */
+export function pointsOf(match: number, worth: number): number {
+  return roundPoints(creditOfWorth(match, worth));
 }
 
 /** Points earned on one answer: its credit (a percentage of the question)
@@ -436,14 +440,10 @@ export function studentReview(a: Assessment, studentId: string) {
     // unrounded (shown to one decimal with score4Text). Null in Percentage.
     score4: isSbg(a) ? average4(counted.map(creditOf)) : null,
   };
-  // Full credit adds the question's unrounded worth, so every answer right is
-  // the whole total. Partial credit is stored as a whole percent, so it adds
-  // the points shown for that answer: unrounded, those crumbs piled up (1 point
-  // on each of 8 questions came to 7.95).
   function earnedOf(rs: StudentResponse[]) {
     return rs.reduce((sum, r) => {
       const q = questions.find((x) => x.id === r.questionId);
-      return sum + (!q ? 0 : responseMatch(r) === 100 ? exactPoints(a, q) : pointsEarned(a, r));
+      return sum + (q ? creditOfWorth(responseMatch(r), exactPoints(a, q)) : 0);
     }, 0);
   }
   function possibleOf(rs: StudentResponse[]) {

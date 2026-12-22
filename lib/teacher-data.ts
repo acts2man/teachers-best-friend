@@ -682,6 +682,19 @@ export function makeManualQuestions(text: string): Question[] {
       }),
     );
 }
+/**
+ * A graded test from before dates were recorded takes the date its records
+ * already carry. Without it, editing the key (which clears the records until
+ * the key is confirmed again) lost that date for good. Left alone when the
+ * records disagree.
+ */
+export function withRecordedDate(students: Student[], a: Assessment): Assessment {
+  if (isDateString(a.dateGiven)) return a;
+  const dates = new Set(students.flatMap((s) => s.evidence.filter((e) => e.assessmentId === a.id).map((e) => e.date)));
+  const [date] = dates;
+  return dates.size === 1 && isDateString(date) ? { ...a, dateGiven: date } : a;
+}
+
 export function reconcileEvidence(
   students: Student[],
   a: Assessment,

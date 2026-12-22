@@ -64,6 +64,7 @@ import {
   reviewScoreLabel,
   studentReview,
   standardAverage4,
+  pointsOf,
   pointsText,
   withReteachGroup,
   confirmedGradesAtRisk,
@@ -847,7 +848,7 @@ function AnswerGroupCard({
     .slice(0, 3);
   const decidedLabel = isSbg(a)
     ? "Score " + score4OfMatch(g.match).score + (score4OfMatch(g.match).converted ? " (converted — check)" : "")
-    : pointsText((Math.round(g.match) / 100) * worth) + " of " + pointsText(worth) + " points";
+    : pointsText(pointsOf(Math.round(g.match), worth)) + " of " + pointsText(worth) + " points";
   const fullCredit = g.verified && Math.round(g.match) >= 100;
   const together = g.unsure ? [] : responses;
 
@@ -969,7 +970,7 @@ function AnswerGroupCard({
           sbg={isSbg(a)}
           busy={busy}
           label={g.answer || (g.alone ? "read as blank" : "blank")}
-          initial={g.verified ? (Math.round(g.match) / 100) * worth : null}
+          initial={g.verified ? pointsOf(Math.round(g.match), worth) : null}
           who={together.length === 1 ? "this student" : "all " + together.length}
           onGive={(points) => onGrade(points, errorType, together.map((r) => r.id))}
         >
@@ -1029,7 +1030,7 @@ function AnswerGroupCard({
                     sbg={isSbg(a)}
                     busy={busy}
                     label={r.answer || "blank"}
-                    initial={r.verified ? (responseMatch(r) / 100) * worth : null}
+                    initial={r.verified ? pointsOf(responseMatch(r), worth) : null}
                     who="this student"
                     onGive={(points) => onGradeOne(r.id, points, errorType)}
                   />
@@ -1753,7 +1754,7 @@ export function StudentResponseReview({
         verified: false,
         misconception: "Compare this answer with the teacher key before confirming.",
       }));
-      await onSave(
+      const kept = await onSave(
         captured.length
           ? withFirstWorkDated(a, {
               ...withFiles,
@@ -1769,7 +1770,7 @@ export function StudentResponseReview({
           ? captured.length + " answers read from the PDF"
           : "Pages saved",
       );
-      setNotice(
+      if (kept !== false) setNotice(
         captured.length
           ? "Answers were read from the typed PDF. Check each one against your key before confirming."
           : "Pages are saved. Automatic reading of photographs needs an AI connection, so enter each answer with Enter answer below.",

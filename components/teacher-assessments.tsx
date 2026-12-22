@@ -154,6 +154,7 @@ import {
   offListQuestions,
   makeManualQuestions,
   reconcileEvidence,
+  withRecordedDate,
 } from "@/lib/teacher-data";
 import { extractUploadedPdfText } from "@/lib/pdf-text";
 import { frameworkLabel } from "@/lib/states";
@@ -351,7 +352,7 @@ export function AssessmentView() {
     // The first work on a test sets its date given, whichever way it came in
     // (typed answers and writing scores too): its evidence is dated by it.
     const before = w.assessments.find((x) => x.id === changed.id);
-    const next = withFirstWorkDated(before, changed);
+    const next = withRecordedDate(w.students, withFirstWorkDated(before, changed));
     return save(
       {
         ...w,
