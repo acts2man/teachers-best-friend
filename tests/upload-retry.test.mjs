@@ -50,7 +50,7 @@ function fakeServer(plan) {
       return rec;
     };
     if (step === "network") throw new TypeError("Failed to fetch");
-    if (step === "too-big") return Response.json({ error: "Please choose a file smaller than 8 MB." }, { status: 413 });
+    if (step === "too-big") return Response.json({ error: "Please choose a file smaller than 4 MB." }, { status: 413 });
     if (step === "fail") return new Response("<html>520: Web server returned an unknown error</html>", { status: 520 });
     if (step === "stored-fail") {
       store();
@@ -99,7 +99,7 @@ test("a dropped connection is retried; a 4xx is not", async () => {
   assert.equal((await client.uploadFile(page(), noWait())).id, "upload-1");
   assert.equal(s.calls.posts, 2);
   s = fakeServer(["too-big", "ok"]);
-  await assert.rejects(client.uploadFile(page(), noWait()), /smaller than 8 MB/);
+  await assert.rejects(client.uploadFile(page(), noWait()), /smaller than 4 MB/);
   assert.equal(s.calls.posts, 1);
 });
 

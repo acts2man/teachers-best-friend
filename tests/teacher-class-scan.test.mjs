@@ -594,12 +594,17 @@ test("the batch budget stays under the class_scan output ceiling",()=>{
 
 // Telling a teacher on bad classroom wifi that the building is the problem,
 // rather than letting them retake a photograph that was never the issue.
-const {describeFailure}=bundle("lib/connection.ts");
+const {describeFailure,PAGES_KEPT}=bundle("lib/connection.ts");
 
 test("a dropped connection is named as one, not as a bad file",()=>{
-  const msg=describeFailure(new TypeError("Failed to fetch"),"That page couldn't be uploaded.");
+  const msg=describeFailure(new TypeError("Failed to fetch"),"That page couldn't be uploaded.",PAGES_KEPT);
   assert.match(msg,/connection dropped/i);
   assert.match(msg,/saved/i);
+});
+test("a save that is not a scan never says anything was saved",()=>{
+  const msg=describeFailure(new TypeError("Failed to fetch"),"Changes couldn't be saved.");
+  assert.match(msg,/connection dropped, so that may not have gone through/i);
+  assert.doesNotMatch(msg,/saved/i);
 });
 test("other network wordings browsers use are recognised too",()=>{
   for(const wording of ["NetworkError when attempting to fetch resource.","Load failed","Network request failed"])

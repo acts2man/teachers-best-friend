@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { returnFocus } from "@/components/ui/return-focus"
 import { Button } from "@/components/ui/button"
 
 function Dialog({
@@ -51,6 +52,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -65,6 +67,7 @@ function DialogContent({
           className
         )}
         {...props}
+        onCloseAutoFocus={returnFocus(onCloseAutoFocus)}
       >
         {children}
         {showCloseButton && (

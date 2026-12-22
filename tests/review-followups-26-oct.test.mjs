@@ -92,5 +92,5 @@ test("c: an extension pitched at DOK 3 aims at the DOK 2 cell's errors", () => {
   const panel = readFileSync("components/dok-cell-panel.tsx", "utf8");
   assert.match(panel, /"&errorsFrom=" \+\s+cell\.dok/);
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
-  assert.match(planning, /lessonFocus\(sourceAssessment, standard, dokLevels, errorsFrom\)/);
+  assert.match(planning, /lessonFocus\(forStudents\(sourceAssessment, students\), standard, dokLevels, errorsFrom\)/);
 });

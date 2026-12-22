@@ -63,5 +63,6 @@ test("(d) a lesson plan saves with no student or group selected", () => {
   assert.doesNotMatch(save, /group\.length/);
   assert.doesNotMatch(planning, /disabled=\{busy \|\| !date \|\| !group\.length\}|disabled=\{busy \|\| aiBusy \|\| !date \|\| !group\.length\}/, "neither Save button waits on a student");
   assert.doesNotMatch(planning, /Choose the student or group this plan is for before saving\./);
-  assert.match(planning, /: "Whole class"\}/, "a saved plan for nobody in particular says whole class");
+  assert.match(planning, /\{lessonAudience\(l, w\.students\)\}/);
+  assert.match(readFileSync("lib/teacher-lessons.ts", "utf8"), /if \(!lesson\.studentIds\.length\) return "Whole class";/, "a saved plan for nobody in particular says whole class");
 });

@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CreditCard, ExternalLink, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useTeacher } from "./teacher-context";
-import { Action, Pill, SectionTitle } from "./teacher-shared";
+import { Action, PageTitle, Pill } from "./teacher-shared";
 import { describeFailure } from "@/lib/connection";
 
 type Plan = { id: string; name: string; price_cents: number; scan_quota: number };
@@ -60,6 +60,7 @@ export function BillingView() {
   const { quota, refreshQuota } = useTeacher();
   const [state, setState] = useState<State | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const params = useSearchParams();
   // Derived, not copied into state. A teacher who clicked "Choose Tier 2" on
@@ -75,8 +76,9 @@ export function BillingView() {
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
       setState(d as State);
+      setFailed("");
     } catch (e) {
-      toast.error(describeFailure(e, "Couldn’t load your plan."));
+      setFailed(describeFailure(e, "Couldn’t load your plan."));
     } finally {
       setLoading(false);
     }
@@ -136,10 +138,31 @@ export function BillingView() {
   if (loading)
     return (
       <section className="view">
-        <SectionTitle title="Plan and billing" />
+        <PageTitle eyebrow="" title="Plan and billing" description="" />
         <p className="muted">
           <LoaderCircle className="spin" size={16} aria-hidden="true" /> Loading your plan…
         </p>
+      </section>
+    );
+
+  // Not loaded is not "Free": showing the free plan and "opening soon" here
+  // told a teacher something about their account that nobody had read.
+  if (failed && !state)
+    return (
+      <section className="view billing-view">
+        <PageTitle eyebrow="" title="Plan and billing" description="What you're on, what you've used, and what the other plans cost." />
+        <div className="error-banner" role="alert">
+          <span>{failed}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void load();
+            }}
+          >
+            Try again
+          </button>
+        </div>
       </section>
     );
 
@@ -151,7 +174,8 @@ export function BillingView() {
 
   return (
     <section className="view billing-view">
-      <SectionTitle
+      <PageTitle
+        eyebrow=""
         title="Plan and billing"
         description="What you're on, what you've used, and what the other plans cost."
       />

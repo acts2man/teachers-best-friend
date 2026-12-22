@@ -473,13 +473,13 @@ await scenario("Confirm & save tapped twice", {
 await scenario("A photo the server refuses as too large (413)", {
   upload: async (r, log) => {
     if (log.uploadTries > 2) return false;
-    await r.fulfill(json({ error: "That photo is too large. Each file must be 8 MB or less." }, 413));
+    await r.fulfill(json({ error: "That photo is too large. Each file must be 4 MB or less." }, 413));
     return true;
   },
 }, async (ui) => {
   await ui.page.getByRole("button", { name: /^Retry$/ }).first().waitFor({ timeout: 30000 }).catch(() => {});
   const text = await ui.page.locator("main").innerText();
-  const told = ui.toasts.some((t) => /too large|8 MB/i.test(t)) || /too large|8 MB/i.test(text);
+  const told = ui.toasts.some((t) => /too large|4 MB/i.test(t)) || /too large|4 MB/i.test(text);
   check(told, `413: the teacher is told the photo is too large (${JSON.stringify(ui.toasts)})`);
   check((await ui.page.getByRole("button", { name: /^Retry$/ }).count()) >= 1, "413: the page waits with Retry, not lost");
   // A 4xx is never retried by the client: the two refused files are one page's body and strip, at most.

@@ -49,8 +49,11 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - Each page is **two uploads**: the whole page (body) and the name strip. See `preparePage`
   (`components/teacher-class-scan.tsx:458-476`, uploads at `:470` and `:474`).
 - `uploadFile` (`lib/upload-client.ts:35-52`) POSTs to `/api/uploads`
-  (`app/api/uploads/route.ts:32-87`). The route checks the size (8 MB), the MIME type and the
-  magic bytes, then calls `saveDocument`.
+  (`app/api/uploads/route.ts:32-87`). The route checks the size, the MIME type and the
+  magic bytes, then calls `saveDocument`. One file can be 4 MB (`lib/upload-limit.ts`), checked on
+  the device before sending: the host refuses a request over about 4.5 MB with an empty 413, which
+  used to show as "Upload failed. Please try again." (the app promised 8 MB until 22 Dec 2026).
+  Photos are reduced on the device first, so only a scanned PDF meets this.
 - `saveDocument` (`lib/teacher-server.ts:548-614`):
   - uses the server's own key, because the database refuses an upload from a teacher's login (§1.17);
   - counts the pages (`lib/page-count.ts`). **On 22 Dec 2026 the live site was found refusing every
@@ -80,7 +83,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - On the class scan a page that still fails no longer ends the batch: it waits in
     `failedPages` with Retry / Leave it out (`placeRetriedPage`, `lib/scan-session.ts`), and
     grading waits until none is left. Each listed page shows why it failed (`reason`, the
-    server's own words for a refusal such as a file over 8 MB, or "didn't upload after 3
+    server's own words for a refusal such as a file over 4 MB, or "didn't upload after 3
     tries"); the notice no longer says every page was tried three times, since a 4xx is
     refused once and never retried (15 Dec 2026, failure injection:
     `scripts/browser-check/failure-injection.mjs`). Before, the reason was stored and never
@@ -356,6 +359,13 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 3. The payload is the **whole workspace**:
    `{...w, students: reconcileEvidence(keepOtherClassStudents(w.students, students, result.students), result.assessment), assessments: w.assessments.map(...)}`
    (`components/teacher-class-scan.tsx:1051-1061`). Rule R1.
+   Evidence is dated by the test's **date given** (`dateGivenOf`), never the day of the save:
+   `reconcileEvidence` runs on almost every save of a test, and mastery averages a student's
+   latest three records by date, so stamping today moved an old test to the front when a
+   teacher only changed a question's points or one answer (found 22 Dec 2026). The first work on a test sets its date given
+   (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
+   date recorded keeps the date each record already has. A test shared by several classes has ONE
+   date given for all of them.
 4. `save()` (`components/teacher-app.tsx:313-362`) PUTs `{workspace, revision}`:
    - a save already in flight makes the next one **return `false` with no message**
      (`lock`, `:330`), gap G7;
@@ -1464,6 +1474,17 @@ Where a small change has the widest effect, roughly in order.
   `/auth/callback?next=...` (sign-up already relies on it), and the recovery email template.
 
 ---
+
+## Screens: accessibility and exports (22 Dec 2026)
+
+- Text colours in `app/globals.css` meet WCAG AA (4.5:1) in all 10 colour themes.
+  `scripts/browser-check/accessibility.mjs` (in CI) measures them; a new grey must pass it.
+- Every dialog and sheet gives focus back to what opened it (`components/ui/return-focus.ts`).
+  Radix does that only for its own triggers, and ours are opened by state.
+- Every spreadsheet download passes its text through `plainCell` (`lib/csv-safe.ts`): a name read
+  off a paper that starts with `=`, `+`, `-` or `@` stays text instead of running as a formula.
+- The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
+  the legal drafts in `content/legal/` still do.
 
 ## The logo (written 2026-12-22 against `claude/project-thread-7kp3xc`, built, not yet live)
 

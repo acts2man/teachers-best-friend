@@ -96,6 +96,17 @@ export function tallyErrorTypes(
 }
 
 /**
+ * The same test holding only these students' answers. A test shared by several
+ * classes carries every class's work, and this file's counts (error types, the
+ * DOK rows, a lesson's focus) read a.responses directly -- so anything shown
+ * for ONE class must be given this, or it counts the other classes too.
+ */
+export function forStudents(a: Assessment, students: Pick<Student, "id">[]): Assessment {
+  const ids = new Set(students.map((s) => s.id));
+  return { ...a, responses: a.responses.filter((r) => ids.has(r.studentId)) };
+}
+
+/**
  * The error types tagged across the whole assessment, most common first, with
  * the students who made each. The assessment-level view Ricky and Michael asked
  * for; the per-standard version lives on each StandardMastery row.
