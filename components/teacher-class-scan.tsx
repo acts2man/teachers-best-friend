@@ -44,7 +44,7 @@ import {
   GRADING_STALE_MS,
   groupLayout,
   pagesWithoutRow,
-  inFlightMatches,
+  savedJobFor,
   dismissFailed,
   failedElsewhere,
   isEmptySession,
@@ -1660,29 +1660,40 @@ export function ClassScanPanel({
           resuming?.graded ?? [],
           pages.map((p) => p.bytes),
         );
-        // A job still running is waited on only if it was sent for exactly the
-        // students the first remaining batch holds; otherwise its answers are
-        // numbered against other children, and the batch is sent again.
-        let inFlight = resuming && batches[0] && inFlightMatches(resuming, batches[0].groupIndexes) ? resuming.scanId : null;
-        // With several batches in flight, the one recorded for a phone that
-        // sleeps mid-grade is the FIRST one not yet back: a resume plans the
-        // ungraded students from the top, so that is the only job it can wait
-        // on. The others are sent again (free: pages are charged once).
+        // Every job sent and not yet banked, by batch. A job from an
+        // interrupted run is waited on only if it was sent for exactly the
+        // students that batch holds; otherwise its answers are numbered
+        // against other children, and the batch is sent again.
         const jobs = new Map<number, string>();
+        const waitOn = new Map<number, string>();
+        batches.forEach((b, i) => {
+          const id = resuming ? savedJobFor(resuming, b.groupIndexes) : null;
+          if (!id) return;
+          jobs.set(i, id);
+          waitOn.set(i, id);
+        });
         let resumeAt = 0;
         const record = () => {
           const id = (batches[resumeAt] && jobs.get(resumeAt)) || null;
           // The students that job was sent for, so a resume can check it.
           const sentFor = id ? batches[resumeAt].groupIndexes : undefined;
-          setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor });
+          // The first batch not yet back, plus every other one still out, so a
+          // resume -- or the background collector, once no browser is open --
+          // picks all of them up. A batch already banked needs no job.
+          const have = new Set(banked.map((g) => g.group));
+          const waiting = [...jobs]
+            .filter(([i]) => !batches[i].groupIndexes.every((g) => have.has(g)))
+            .map(([i, job]) => ({ scanId: job, groups: batches[i].groupIndexes }));
+          setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: waiting });
         };
         return gradeInBatches(
           batches,
           async (batch: ScanBatch, index: number) => {
             // A batch already sent and still running is waited on, not repeated.
-            if (inFlight) {
-              const id = inFlight;
-              inFlight = null;
+            const sent = batch === batches[index] ? waitOn.get(index) : undefined;
+            if (sent) {
+              const id = sent;
+              waitOn.delete(index);
               try {
                 return withSeenFits((await resumeScan(id)).result, students);
               } catch {
@@ -1712,7 +1723,7 @@ export function ClassScanPanel({
                 ? {
                     onScanId: (id) => {
                       jobs.set(index, id);
-                      if (index === resumeAt) record();
+                      record();
                     },
                   }
                 : undefined,

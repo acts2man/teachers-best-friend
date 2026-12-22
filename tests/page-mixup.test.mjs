@@ -87,7 +87,7 @@ test("the read name is kept only as which students it could be", () => {
   assert.ok(!JSON.stringify(out).includes("Gus"), "no name left in what is banked and saved");
   // The stored job result carries no name either.
   assert.deepEqual(N.withoutNameSeen({ groups: [{ group: 0, nameSeen: "Gus Hale", responses: [] }] }), { groups: [{ group: 0, responses: [] }] });
-  const poll = readFileSync("app/api/analyze/[scanId]/route.ts", "utf8");
+  const poll = readFileSync("lib/collect-scan.ts", "utf8");
   assert.match(poll, /\.update\(\{ result: withoutNameSeen\(output\), build_ref_finish: buildStamp\(\) \}\)/);
   const scan = readFileSync("components/teacher-class-scan.tsx", "utf8");
   assert.match(scan, /return withSeenFits\(d\.result, students\);/);
@@ -244,7 +244,7 @@ test("Undo after a move puts back only the two students' places in the pile; a r
 test("a model output that is not JSON never puts its text in an error message (stored on scans.error and app_events)", () => {
   assert.throws(() => A.parseModelOutput('Fay Gray wrote {"groups":[]}'), (e) => e instanceof SyntaxError && !/Fay|Gray|wrote/.test(String(e)));
   assert.deepEqual(A.parseModelOutput('{"groups":[]}'), { groups: [] });
-  for (const f of ["app/api/analyze/route.ts", "app/api/analyze/[scanId]/route.ts", "lib/regression/runner.ts"]) {
+  for (const f of ["app/api/analyze/route.ts", "lib/collect-scan.ts", "lib/regression/runner.ts"]) {
     const src = readFileSync(f, "utf8");
     assert.doesNotMatch(src, /JSON\.parse\(text\)/, f);
     assert.match(src, /parseModelOutput\(text\)/, f);

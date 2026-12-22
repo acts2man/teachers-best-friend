@@ -68,13 +68,13 @@ test("a passing failure that never lands is not marked permanent", async () => {
 });
 
 test("the poll route stops before charging, completing or deleting when the write fails", () => {
-  const src = readFileSync("app/api/analyze/[scanId]/route.ts", "utf8");
+  const src = readFileSync("lib/collect-scan.ts", "utf8");
   const store = src.indexOf("await storeScanResult(");
   const bail = src.indexOf("throw new HttpError(500, RESULT_NOT_SAVED_MESSAGE)");
   assert.match(src, /if \(!resultWrite\.ok && resultWrite\.permanent\) \{[\s\S]*?\} else if \(!resultWrite\.ok\) \{/, "only a passing failure throws");
   assert.ok(store > 0 && bail > store, "the failed write throws");
   const after = src.slice(bail);
-  for (const step of ["recordScanUsage(svc, scanId, {\n      ok: true", "settle(svc, user, p, scanId, !deliveredNothing)", "recordProviderDeleted(svc, scanId, providerId"])
+  for (const step of ["recordScanUsage(svc, scanId, {\n    ok: true", "settle(svc, user, p, scanId, !deliveredNothing)", "recordProviderDeleted(svc, scanId, providerId"])
     assert.ok(after.includes(step), "after the bail-out: " + step.split("(")[0]);
   const between = src.slice(store, bail);
   for (const step of ["recordScanUsage(", "settle(", "recordProviderDeleted("])

@@ -104,7 +104,21 @@ export type ScanProgress = {
    * groups; otherwise the job's answers are numbered against some other set
    * of students, and it is sent again (free: pages are charged once). */
   inFlight?: number[];
+  /** Every job sent whose answers are not banked yet, with the whole-scan
+   * groups each was sent for: batches run three at a time, and `scanId` names
+   * only the first. A resume waits on each that matches a batch it plans
+   * (savedJobFor), and the background collector (supabase/migrations/
+   * 20261222060000) collects only jobs named here or in `scanId`. */
+  jobs?: { scanId: string; groups: number[] }[];
 };
+
+const sameGroups = (a: number[], b: number[]) => a.length === b.length && a.every((g, i) => g === b[i]);
+
+/** The saved job that was sent for exactly these groups, if there is one. */
+export function savedJobFor(progress: ScanProgress | null | undefined, groupIndexes: number[]): string | null {
+  const job = progress?.jobs?.find((j) => sameGroups(j.groups, groupIndexes));
+  return job?.scanId ?? (inFlightMatches(progress, groupIndexes) ? progress!.scanId : null);
+}
 
 /** Whether a saved in-flight job may be waited on for this batch. */
 export function inFlightMatches(progress: ScanProgress | null | undefined, groupIndexes: number[]): boolean {
@@ -167,12 +181,16 @@ export function parseProgress(raw: unknown): ScanProgress | null {
       : undefined;
   const inFlight =
     Array.isArray(p.inFlight) && p.inFlight.every((g) => Number.isInteger(g)) ? (p.inFlight as number[]) : undefined;
+  const jobs = Array.isArray(p.jobs)
+    ? p.jobs.filter((j) => typeof j?.scanId === "string" && Array.isArray(j.groups) && j.groups.every((g) => Number.isInteger(g)))
+    : undefined;
   return {
     graded: p.graded,
     nextBatch: p.nextBatch as number,
     scanId: typeof p.scanId === "string" ? p.scanId : null,
     ...(layout ? { layout } : {}),
     ...(inFlight ? { inFlight } : {}),
+    ...(jobs?.length ? { jobs } : {}),
   };
 }
 

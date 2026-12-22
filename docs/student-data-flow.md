@@ -106,8 +106,10 @@ A background analysis stores the request it sent and the result it got back on t
 `GET /api/analyze/{scanId}` has to have something to hand the teacher when they come
 back. For a `responses` scan that result is a transcription of what a child wrote.
 
-Nothing else reads either column -- not a view, not a database function, not the admin
-pages, which select the cost and token columns by name. They are a delivery buffer, and
+Nothing else reads the work in either column -- not a view, not the admin
+pages, which select the cost and token columns by name. (One database function,
+`request_scan_collection`, reads two settings out of `params`: which kind of request it
+was and which test it was for.) They are a delivery buffer, and
 they were kept forever: a scan from 11 September still held a student's answers, and
 deleting that student in the app left them behind.
 
@@ -116,6 +118,16 @@ deleting that student in the app left them behind.
 published standards, not student work. Everything that makes the row a financial
 record -- cost, tokens, models, timings, status -- is kept, which is the point: what
 survives an account is a receipt, not a copy of a child's work.
+
+**When no browser is open** (22 Dec 2026), the app collects a finished class-set job
+itself, asked by the database every minute, so the grading is there when the teacher
+comes back (`docs/system-map.md` section 1.6). The same data, in the same place, for the same
+48 hours from when the scan started; the AI provider's copy is deleted sooner. It is done only for
+a scan in progress the teacher has neither saved nor started over. The name read on each
+pile is not stored here either: only which of the teacher's students it could be
+(`scan_collections.seen_fits`, student ids), deleted with the scan in progress above --
+when the class is saved or started over, or after at most 3 days. The message between the
+database and the app holds a one-use code and a status word, nothing about a student.
 
 ### Deleting the whole account
 

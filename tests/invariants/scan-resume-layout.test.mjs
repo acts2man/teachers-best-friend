@@ -122,7 +122,7 @@ test("the panel resumes only through planResume and never grades a stack upload 
   // writes are one: record(), which saves the layout with the in-flight job.
   assert.ok(banks.length >= 1, "found the progress writes");
   assert.ok(
-    banks.includes("setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor })"),
+    banks.includes("setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: waiting })"),
     "the grading run's progress write is record(), with its layout",
   );
   for (const b of banks) assert.match(b, /layout/, `progress saved without its layout: ${b}`);
@@ -195,12 +195,29 @@ test("two devices: the progress kept is the one with more students graded", () =
   assert.equal(S.mergeSessions({ ...base, progress: more }, { ...base, progress: fewer }).progress, more);
 });
 
+test("a saved job is waited on only for exactly the students it was sent for, in any batch", () => {
+  const progress = S.parseProgress({
+    graded: [], nextBatch: 0, scanId: "job-0", inFlight: [0, 1],
+    jobs: [{ scanId: "job-0", groups: [0, 1] }, { scanId: "job-1", groups: [2, 3] }, { scanId: 7, groups: [4] }, { scanId: "job-3", groups: ["x"] }, null],
+  });
+  assert.deepEqual(progress.jobs.map((j) => j.scanId), ["job-0", "job-1"], "unusable entries are dropped");
+  assert.equal(S.savedJobFor(progress, [2, 3]), "job-1");
+  for (const other of [[2], [3, 2], [2, 3, 4], [1, 2], [4], []]) assert.equal(S.savedJobFor(progress, other), null, JSON.stringify(other));
+  // Progress saved by the build before this one names only the first job.
+  assert.equal(S.savedJobFor({ graded: [], nextBatch: 0, scanId: "old", inFlight: [0, 1] }, [0, 1]), "old");
+  assert.equal(S.savedJobFor({ graded: [], nextBatch: 0, scanId: "old" }, [0, 1]), null);
+  assert.equal(S.savedJobFor(null, [0]), null);
+});
+
 test("the panel plans only the ungraded students and never skips by nextBatch", () => {
   const src = readFileSync("components/teacher-class-scan.tsx", "utf8").replace(/\/\/.*$/gm, "");
   const run = src.slice(src.indexOf("async function gradePages("), src.indexOf("function showGraded("));
   assert.match(run, /planRemainingBatches\(/);
   assert.doesNotMatch(run, /resume\.nextBatch|resuming\?\.nextBatch/, "a resume must not skip batches by number");
-  assert.match(run, /inFlightMatches\(resuming, batches\[0\]\.groupIndexes\)/);
+  // Every batch looks for its own saved job, matched by the students it was
+  // sent for; the first call for a batch waits on it, a retry never does.
+  assert.match(run, /const id = resuming \? savedJobFor\(resuming, b\.groupIndexes\) : null/);
+  assert.match(run, /const sent = batch === batches\[index\] \? waitOn\.get\(index\) : undefined/);
   // With batches three at a time, the job recorded is the first batch not
   // yet back (the only one a resume, planning from the top, can wait on),
   // with the students it was sent for -- and only the batch itself, never a

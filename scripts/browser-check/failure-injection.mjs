@@ -153,6 +153,7 @@ async function scenario(name, net, act) {
   const ui = {
     page,
     log,
+    remote,
     toasts,
     gradeButton: () => page.locator("button").filter({ hasText: /^Grade \d+ page/ }).first(),
     saveButton: () => page.locator("button").filter({ hasText: /^Confirm & save/ }).first(),
@@ -203,8 +204,10 @@ async function scenario(name, net, act) {
     const autoBtn = page.locator("button[aria-pressed]", { hasText: "Auto" }).first();
     if ((await autoBtn.getAttribute("aria-pressed")) === "true") await autoBtn.click();
     await shoot();
-    await page.getByRole("button", { name: /Next student/ }).click();
-    await shoot();
+    for (let n = 1; n < (net.students || 2); n++) {
+      await page.getByRole("button", { name: /Next student/ }).click();
+      await shoot();
+    }
     await page.getByRole("button", { name: /^Finished$/ }).click();
     await act(ui);
     if (process.env.SHOTS) await page.screenshot({ path: join(OUT, `failure-injection-${name.replace(/\W+/g, "-")}.png`), fullPage: true });
@@ -317,6 +320,46 @@ await scenario("Background job fails on the AI side", {
 });
 
 // --- Double taps --------------------------------------------------------------
+
+// The teacher closes everything mid-grade, with three jobs out. The database
+// has each one collected (app/api/scans/collect, stood in for here by the poll
+// answering once `closed` is over), and coming back must pick all three up:
+// nothing sent to the AI a second time, every answer on its own student.
+const jobs = new Map();
+await scenario("Browser closed with three jobs out", {
+  students: 8,
+  grade: (r, log, p) => {
+    const id = "job-" + log.grading;
+    jobs.set(id, p.pageGroups.map((g) => g.map((at) => p.uploadIds[at])));
+    return r.fulfill(json({ scanId: id, status: "analyzing" }));
+  },
+  poll: (r, log, graded) => {
+    const piles = jobs.get(r.request().url().split("/").pop());
+    if (!log.back || !piles) return r.fulfill(json({ status: "analyzing" }));
+    const { result } = graded({ pageGroups: piles });
+    // Each answer names the page it was read from.
+    result.groups.forEach((g, k) => g.responses.forEach((x) => (x.answer = x.finalAnswer = "read from " + piles[k].join("+"))));
+    return r.fulfill(json({ status: "complete", result }));
+  },
+}, async (ui) => {
+  await ui.gradeEnabled();
+  await ui.gradeButton().click();
+  for (let t = 0; t < 300 && !(jobs.size === 3 && ui.remote.state?.progress?.jobs?.length === 3); t++) await sleep(100);
+  const saved = ui.remote.state?.progress?.jobs ?? [];
+  check(saved.length === 3, `closed: all three jobs are saved to the account (${JSON.stringify(saved)})`);
+  check(saved.flatMap((j) => j.groups).sort().join() === "0,1,2,3,4,5,6,7", "closed: with the students each was sent for");
+  await ui.page.goto("about:blank");
+  ui.log.back = true;
+  await ui.page.goto(`${BASE}/assessments?id=ela-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
+  const go = ui.page.locator("button").filter({ hasText: /^(Grade \d+ page|Resume|Continue|Pick up)/ }).first();
+  if (await go.waitFor({ timeout: 5000 }).then(() => true, () => false)) await go.click({ timeout: 5000 }).catch(() => {});
+  check(await ui.saveButton().waitFor({ timeout: 60000 }).then(() => true, () => false), "closed: coming back reaches the matching screen");
+  check(ui.log.grading === 3, `closed: nothing was sent to the AI again (${ui.log.grading} requests in all)`);
+  const groups = ui.remote.state?.groups ?? [];
+  const ids = (ui.remote.state?.piles ?? []).flat().map((p) => p.bodyId);
+  const own = groups.filter((g) => g.responses.length && g.responses.every((x) => x.answer === "read from " + g.pageIndexes.map((i) => ids[i]).join("+")));
+  check(groups.length === 8 && own.length === 8, `closed: every student has the answers read from their own page (${own.length} of ${groups.length}) ${own.length ? "" : JSON.stringify(groups[0] ?? null).slice(0, 400)}`);
+});
 
 await scenario("Grade tapped twice", {}, async (ui) => {
   if (!(await ui.gradeEnabled())) throw new Error("Grade never became available");

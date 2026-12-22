@@ -47,7 +47,10 @@ export function withSeenFits<T extends { groups?: unknown }>(result: T, students
     groups: result.groups.map((g) => {
       if (!g || typeof g !== "object") return g;
       const { nameSeen, ...rest } = g as Record<string, unknown>;
-      const fits = seenFitsFor(nameSeen, students);
+      // A job the background collector finished carries this already, worked out
+      // on the server for every class the test is given to: keep this class's.
+      const kept = Array.isArray(rest.seenFits) ? students.map((s) => s.id).filter((id) => (rest.seenFits as unknown[]).includes(id)) : undefined;
+      const fits = seenFitsFor(nameSeen, students) ?? kept;
       return fits ? { ...rest, seenFits: fits } : rest;
     }),
   };
