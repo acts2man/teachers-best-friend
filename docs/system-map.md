@@ -1698,7 +1698,10 @@ Where a small change has the widest effect, roughly in order.
   shared `/#pricing`, `/#districts`, `/#how` and `/#coverage` links on to the page that holds them now.
 - **The 3D story on Home** (`components/marketing/living-stack.tsx`, scene in `living-stack-scene.ts`,
   loaded after the page) follows the scroll. The words are plain HTML. No WebGL or a blocked file leaves a
-  picture of the stack; reduced motion or no script lays the chapters out one after another.
+  picture of the stack; reduced motion or no script lays the chapters out one after another. The
+  steps on the right are buttons that scroll to a chapter. The wheel is smoothed by `lenis`, on Home only
+  and never with reduced motion; touch and keys scroll natively. A slow computer gets a lower 3D
+  resolution, then no idle float, before it drops frames.
 - **What the pages may claim** is limited by what the app does: no accuracy figure, no invented quotes or
   customers, no saying why a student missed a question. The students, papers and scores shown are made up.
 - Prices and credits come from `lib/marketing-plans.ts` (the `plans` table, with a fallback copy).

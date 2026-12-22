@@ -67,7 +67,7 @@ try {
   for (let i = 0; i < 5; i++) {
     await page.evaluate((k) => {
       const e = document.querySelector(".ls");
-      scrollTo({ top: e.offsetTop + (e.offsetHeight - innerHeight) * Math.min(1, (k + 0.2) / 4.6), behavior: "instant" });
+      scrollTo({ top: e.offsetTop + (e.offsetHeight - innerHeight) * Math.min(1, k / 4.4), behavior: "instant" });
     }, i);
     const shown = await page.waitForFunction((k) => {
       const o = [...document.querySelectorAll(".ls-cap")].map((c) => Number(getComputedStyle(c).opacity));
@@ -75,6 +75,34 @@ try {
     }, i, { timeout: 15000 }).then(() => true, () => false);
     check(shown, `home: chapter ${i + 1} shows on its own`);
   }
+
+  // The steps are down the right side, and each one goes to its chapter.
+  const rail = page.getByRole("navigation", { name: "Steps in the story" });
+  const box = await rail.boundingBox();
+  check(box && box.x > 1366 * 0.8 && box.y > 100 && box.y + box.height < 768 - 100, "home: the steps are on the right, halfway down", box);
+  await rail.getByRole("button", { name: "Group" }).click();
+  const went = await page.waitForFunction(() => {
+    const c = document.querySelectorAll(".ls-cap");
+    return Number(getComputedStyle(c[2]).opacity) > 0.95 && document.querySelector('.ls-rail [aria-current="step"]')?.textContent === "Group";
+  }, null, { timeout: 40000 }).then(() => true, () => false);
+  check(went, "home: pressing a step goes to it");
+
+  // Turning the wheel plays as one glide: forward only, spread over many frames.
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.waitForFunction(() => Number(document.querySelector(".ls-rail").style.getPropertyValue("--at")) === 0, null, { timeout: 40000 });
+  await page.evaluate(() => {
+    window.steps = [];
+    const e = document.querySelector(".ls-rail");
+    const go = () => { window.steps.push(Number(e.style.getPropertyValue("--at"))); window.watching = requestAnimationFrame(go); };
+    go();
+  });
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60); }
+  await page.waitForTimeout(3000);
+  const glide = await page.evaluate(() => { cancelAnimationFrame(window.watching); return window.steps; });
+  const moves = glide.slice(1).map((v, i) => v - glide[i]).filter((v) => v !== 0);
+  check(moves.length >= 5 && moves.every((v) => v > 0), "home: the wheel moves the story in one glide", { moves: moves.length, back: moves.filter((v) => v < 0).length });
   await ctx.close();
 
   // Phones and tablets: the 3D scene keeps clear of the menu bar and the words.
@@ -95,7 +123,7 @@ try {
     for (let i = 0; i < 5; i++) {
       await p.evaluate((k) => {
         const e = document.querySelector(".ls");
-        scrollTo({ top: e.offsetTop + (e.offsetHeight - innerHeight) * Math.min(1, (k + 0.2) / 4.6), behavior: "instant" });
+        scrollTo({ top: e.offsetTop + (e.offsetHeight - innerHeight) * Math.min(1, k / 4.4), behavior: "instant" });
       }, i);
       await p.waitForFunction((k) => Number(getComputedStyle(document.querySelectorAll(".ls-cap")[k]).opacity) > 0.99, i, { timeout: 40000 }).catch(() => {});
       await p.waitForTimeout(700);

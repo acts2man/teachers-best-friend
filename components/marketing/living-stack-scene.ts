@@ -12,7 +12,7 @@ import * as THREE from "three";
 
 const N = 24;
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const ease = (x: number) => x * x * x * (x * (6 * x - 15) + 10);
+const smooth = (x: number) => x * x * (3 - 2 * x);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const rnd = (i: number) => {
   const s = Math.sin(i * 127.1 + 3) * 43758.5;
@@ -51,8 +51,10 @@ const LESSON: [string, string, string][] = [
 ];
 
 const HALF_VIEW = 0.2793;
-/** On a phone: the top, bottom and width of what each chapter shows, in scene units. */
-const NARROW = [[1.95, -2.35, 7.1], [3.3, -3.9, 4], [3.4, -3.7, 6.6], [3.5, -2.95, 6.7], [3.45, -3.6, 5.5]];
+/** What each chapter shows, in scene units: top, bottom, left, right. The camera fits it in the space the words leave. */
+type Box = [number, number, number, number];
+const WIDE: Box[] = [[2.75, -2.75, -3.5, 4.5], [2.75, -3, -3.6, 3.6], [2.15, -1.85, -3.6, 4.05], [2.4, -2.25, -3.95, 4], [3.1, -3.2, -2.45, 2.45]];
+const NARROW: Box[] = [[1.95, -2.35, -3.55, 3.55], [3.3, -3.9, -2, 2], [3.4, -3.7, -3.3, 3.3], [3.5, -2.95, -3.35, 3.35], [3.45, -3.6, -2.75, 2.75]];
 
 export type StackScene = { dispose: () => void };
 
@@ -109,7 +111,11 @@ export async function startScene(opts: {
   lamp.shadow.radius = 6;
   scene.add(lamp, lamp.target);
   const world = new THREE.Group();
-  scene.add(world);
+  // The camera moves, not the papers, so the shadows only need redrawing when the story moves.
+  const rig = new THREE.Group();
+  rig.add(camera);
+  scene.add(world, rig);
+  renderer.shadowMap.autoUpdate = false;
 
   const draw = (w: number, h: number, paint: (x: CanvasRenderingContext2D, w: number, h: number) => void) => {
     const c = document.createElement("canvas");
@@ -357,16 +363,15 @@ export async function startScene(opts: {
   const deskTurn = E(TILT, 0, 0);
   let wide = true;
   let poses: Pose[][] = [];
-  let current = -1;
+  /** The camera for each chapter: how far back it is, and how far the picture moves left and up. */
+  let views: [number, number, number][] = [];
   let near0 = 1;
-  /** Phone only: how far back the camera is, and how far up the picture moves, in each chapter. */
-  let views: [number, number][] = [];
   let deskY = 0;
 
   const layout = () => {
     // The desk is seen from closer than the rest of the story.
     near0 = wide ? 1.24 : 1.16;
-    deskY = wide ? -1.05 : -0.75;
+    deskY = wide ? -0.6 : -0.75;
     poses = papers.map((_, i) => {
       const o: Pose[] = [];
       { // the front pile
@@ -426,87 +431,103 @@ export async function startScene(opts: {
     }
   };
 
+  /** Lowered on a computer that can't keep up, so the motion stays smooth. */
+  let ratio = Math.min(devicePixelRatio, 2);
+  let fresh = true;
   const size = () => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h) return;
     // The same split as marketing.css: words beside the scene, or under it.
     wide = w > 900 || (h <= 560 && w > 560);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.clearViewOffset();
-    // Beside the words on a computer, above them on a phone.
-    if (wide) {
-      const short = h <= 560;
-      const words = Math.max(20, w / 2 - 620) + (short ? w * 0.46 : Math.min(540, w * 0.41)) + 20;
-      const bar = short ? 76 : 0;
-      // The piles are about as wide as the window is tall: fit them in what the words leave.
-      camera.position.z = 14.2 * Math.max(1, h / (w - words), h / (h - bar));
-      camera.setViewOffset(w, h, -words / 2, -Math.max(h * 0.02, bar / 2), w, h);
-    } else {
-      // Each chapter fits between the menu bar and its own words, however tall those are.
-      const bar = 98;
-      views = [...home.querySelectorAll<HTMLElement>(".ls-cap")].map((cap, i) => {
-        const [top, bottom, across] = NARROW[i];
-        const room = Math.max(80, cap.offsetTop - 16 - bar);
-        const tall = Math.max(((top - bottom) * h) / room, (across * h) / (w * 0.97));
-        return [tall / (2 * Math.tan(HALF_VIEW)), h / 2 - (bar + room / 2) - (((top + bottom) / 2) * h) / tall];
-      });
-    }
-    camera.updateProjectionMatrix();
+    const rail = home.querySelector<HTMLElement>(".ls-rail");
+    const right = rail?.offsetWidth ? rail.offsetLeft : w;
+    // Below the menu bar, which is closer to the edge on a phone held sideways.
+    const bar = wide ? (h <= 560 ? 76 : 96) : 98;
+    views = [...home.querySelectorAll<HTMLElement>(".ls-cap")].map((cap, i) => {
+      const [top, bottom, l, r] = (wide ? WIDE : NARROW)[i];
+      // Beside the words on a computer, above them on a phone, however long the words are.
+      const x0 = wide ? cap.offsetLeft + cap.offsetWidth + 24 : 8;
+      const x1 = right - (wide ? 24 : 0);
+      const y1 = wide ? h - 28 : cap.offsetTop - 16;
+      const unit = Math.min(Math.max(80, x1 - x0) / (r - l), Math.max(80, y1 - bar) / (top - bottom));
+      return [
+        h / unit / (2 * Math.tan(HALF_VIEW)),
+        w / 2 + ((l + r) / 2) * unit - (x0 + x1) / 2,
+        h / 2 - ((top + bottom) / 2) * unit - (bar + y1) / 2,
+      ];
+    });
     layout();
-    current = -1;
+    fresh = true;
   };
 
   const at = new THREE.Vector3();
-  const pose = (s: number) => {
+  const twist = new THREE.Quaternion();
+  const turn = new THREE.Euler();
+  /** Draws the story at s. The clock only drives a slight float, so nothing on screen is ever quite still. */
+  const pose = (s: number, clock: number) => {
     const k = Math.min(3, Math.floor(s));
     const f = s - k;
-    if (!wide) {
-      camera.position.z = mix(views[k][0], views[k + 1][0], f);
-      camera.setViewOffset(canvas.clientWidth, canvas.clientHeight, 0, mix(views[k][1], views[k + 1][1], f), canvas.clientWidth, canvas.clientHeight);
-    }
+    const pan = smooth(f);
+    const v = (n: 0 | 1 | 2) => mix(views[k][n], views[k + 1][n], pan);
+    camera.position.z = v(0);
+    camera.setViewOffset(canvas.clientWidth, canvas.clientHeight, v(1), v(2), canvas.clientWidth, canvas.clientHeight);
     papers.forEach((m, i) => {
-      // The top sheet leaves the pile first.
-      const lag = ((k === 0 ? N - 1 - i : i) / N) * 0.35;
-      const t = ease(clamp(f * 1.35 - lag));
+      // The top sheet leaves the pile first; the rest follow in one long wave.
+      const lag = ((k === 0 ? N - 1 - i : i) / (N - 1)) * 0.36;
+      const t = smooth(clamp((f - lag) / 0.64));
+      const arc = Math.sin(t * Math.PI);
       const A = poses[i][k];
       const B = poses[i][k + 1];
       const u = uniforms[i];
-      at.lerpVectors(A[0], B[0], t);
-      at.z += Math.sin(t * Math.PI) * (k === 0 ? 2.2 : k === 3 && i === 1 ? 0.8 : 1.1) * (1 + rnd(i));
-      m.position.copy(at);
-      m.quaternion.slerpQuaternions(A[1], B[1], t);
-      m.scale.lerpVectors(A[2], B[2], t);
-      u.uBend.value = mix(A[3], B[3], t) + Math.sin(t * Math.PI) * 0.14 * Number(k < 2);
-      u.uM.value = k < 2 ? 0 : k === 2 ? clamp((t - 0.45) * 3) : 1;
-      u.uFlat.value = k < 1 ? t * 0.88 : k === 1 ? mix(0.88, 0.92, t) : k === 2 ? mix(0.92, 1, t) : 1;
       const teach = k === 3 && i === 1;
+      const float = k === 0 ? t : 1;
+      at.lerpVectors(A[0], B[0], t);
+      at.x += arc * rnd(i + 31) * (k < 2 ? 0.9 : 0.3);
+      at.y += arc * (k === 0 ? 0.5 : 0.12) + Math.sin(clock * 0.8 + i * 1.7) * 0.014 * float;
+      at.z += arc * (k === 0 ? 1.8 : teach ? 0.8 : 1) * (1 + rnd(i));
+      m.position.copy(at);
+      const roll = k < 2 ? arc : arc * 0.35;
+      turn.set(roll * 0.3 * (1 + rnd(i + 5)), roll * rnd(i + 17) * 0.9, roll * rnd(i + 23) * 0.5 + Math.sin(clock * 0.6 + i * 2.3) * 0.004 * float);
+      m.quaternion.slerpQuaternions(A[1], B[1], t).multiply(twist.setFromEuler(turn));
+      m.scale.lerpVectors(A[2], B[2], t);
+      u.uBend.value = mix(A[3], B[3], t) + arc * 0.16 * Number(k < 2);
+      const swap = smooth(clamp((t - 0.3) * 2.2));
+      u.uM.value = k < 2 ? 0 : k === 2 ? swap : 1;
+      u.uFlat.value = k < 1 ? t * 0.88 : k === 1 ? mix(0.88, 0.92, t) : k === 2 ? mix(0.92, 1, t) : 1;
       u.uC.value = teach ? lesson : answers;
       u.uRC.value = teach ? WHOLE : cellRect[i];
-      u.uL.value = k === 3 ? (teach ? clamp((t - 0.3) * 2.6) : 0) : k === 1 ? clamp((t - 0.35) * 2.6) : k === 2 ? 1 - clamp((t - 0.45) * 3) : 0;
-      u.uDim.value = k === 3 && i !== 1 ? t * 0.74 : 0;
-      m.material.opacity = i >= 16 ? (k < 2 ? 1 : k === 2 ? 1 - clamp((t - 0.5) * 3) : 0) : 1;
+      u.uL.value = k === 3 ? (teach ? swap : 0) : k === 1 ? swap : k === 2 ? 1 - swap : 0;
+      u.uDim.value = k === 3 && i !== 1 ? t * 0.6 : 0;
+      // Four by four make the grid; at the end everything but the lesson falls away.
+      m.material.opacity = i >= 16 && k >= 2 ? (k === 2 ? 1 - swap : 0) : k === 3 && !teach ? 1 - smooth(clamp((t - 0.3) / 0.6)) : 1;
       m.visible = m.material.opacity > 0.01;
       m.renderOrder = teach ? 3 : 0;
       m.castShadow = s < 1.2;
     });
-    const away = clamp(s * 2.2);
-    desk.position.set(0, deskY - ease(away) * 8, wide ? 1.6 : 1);
+    const away = clamp(s * 1.5);
+    desk.position.set(0, deskY - away * away * (3 - 2 * away) * 9, wide ? 1.6 : 1);
     desk.scale.setScalar(near0);
     desk.quaternion.copy(deskTurn);
     desk.visible = away < 1;
-    const near = (c: number, w: number) => clamp(1 - Math.abs(s - c) * w);
-    right.material.opacity = wrong.material.opacity = near(2, 5);
-    for (const m of [...cols, ...(wide ? rowsWide : rowsNarrow)]) m.material.opacity = near(3, 5);
-    for (const m of wide ? rowsNarrow : rowsWide) m.material.opacity = 0;
+    const show = (m: THREE.Mesh<THREE.BufferGeometry, THREE.Material>, o: number) => {
+      m.material.opacity = o;
+      m.visible = o > 0;
+    };
+    const near = (c: number) => smooth(clamp(1.35 - Math.abs(s - c) * 4));
+    show(right, near(2));
+    show(wrong, near(2));
+    for (const m of [...cols, ...(wide ? rowsWide : rowsNarrow)]) show(m, near(3));
+    for (const m of wide ? rowsNarrow : rowsWide) m.visible = false;
     // The light passes while the wall is up.
     const pass = clamp((s - 0.72) / 0.75);
     uScan.value = mix(-5, 6.4, pass);
     uGlow.value = clamp((s - 0.7) * 8) * clamp((1.5 - s) * 6);
     beam.position.x = uScan.value;
-    beam.material.opacity = uGlow.value * 0.75 * Number(Math.abs(uScan.value) < 4.6);
+    show(beam, uGlow.value * 0.75 * clamp((4.8 - Math.abs(uScan.value)) * 3));
   };
   const WHOLE = whole();
   const cellRect = ORDER.map(rect);
@@ -525,30 +546,81 @@ export async function startScene(opts: {
   const watch = new IntersectionObserver((e) => { seen = e[0].isIntersecting; });
   watch.observe(home);
 
+  // Everything goes to the graphics card now, so no chapter stutters the first time it shows.
+  const pictured = [...pictures, blank, lesson, ...uniforms.map((u) => u.uB.value as THREE.Texture)];
+  for (const m of [right, wrong, ...cols, ...rowsWide, ...rowsNarrow]) pictured.push(m.material.map!);
+  pictured.forEach((t) => renderer.initTexture(t));
+  await renderer.compileAsync(scene, camera).catch(() => null);
+
   let raf = 0;
-  let last = "";
+  let ready = false;
+  let before = 0;
+  let s = -1;
+  let speed = 0;
+  let drawn = -1;
+  let lookX = 0;
+  let lookY = 0;
+  // How long frames take, on average. See "ratio" above.
+  let pace = 16;
+  let frames = 0;
+  let still = false;
   const lost = () => onLost();
-  const back = () => { last = ""; };
+  const back = () => { ready = false; fresh = true; };
   canvas.addEventListener("webglcontextlost", lost);
   canvas.addEventListener("webglcontextrestored", back);
-  const frame = () => {
+  const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    const gap = now - before;
+    before = now;
     if (!seen || !poses.length) return;
+    const dt = Math.min(gap, 50) / 1000;
     const target = where();
-    const s = current < 0 || Math.abs(target - current) < 0.0004 ? target : current + (target - current) * 0.13;
-    world.rotation.y += (mx * 0.07 - world.rotation.y) * 0.06;
-    world.rotation.x += (my * 0.04 - world.rotation.x) * 0.06;
-    // Nothing moved: nothing to draw.
-    const key = [s.toFixed(4), world.rotation.y.toFixed(3), world.rotation.x.toFixed(3), canvas.width, canvas.height].join();
-    if (key === last) return;
-    current = s;
-    pose(s);
-    chapter(s);
+    if (s < 0) s = target;
+    else {
+      // A spring that never overshoots, timed by the clock: the same glide at 60 or 120 frames a second.
+      const pull = 11;
+      const fade = Math.exp(-pull * dt);
+      const off = s - target;
+      const push = (speed + pull * off) * dt;
+      speed = (speed - pull * push) * fade;
+      s = clamp(target + (off + push) * fade, 0, 4);
+      if (Math.abs(target - s) < 0.00005) { s = target; speed = 0; }
+    }
+    const follow = 1 - Math.exp(-4 * dt);
+    const lookedX = lookX;
+    const lookedY = lookY;
+    lookX += (mx * 0.08 - lookX) * follow;
+    lookY += (my * 0.05 - lookY) * follow;
+    const moved = fresh || s !== drawn;
+    // A computer that can't keep up draws only when something moved.
+    if (still && !moved && Math.abs(lookX - lookedX) + Math.abs(lookY - lookedY) < 0.0002) return;
+
+    if (gap < 250) pace += (gap - pace) * 0.08;
+    if (++frames > 45 && pace > 23) {
+      frames = 0;
+      if (ratio > 1) {
+        ratio = Math.max(1, ratio * 0.75);
+        size();
+      } else still = true;
+    }
+    const clock = still ? 0 : now / 1000;
+    // Between chapters the camera swings a little to one side and back.
+    rig.rotation.y = -lookX + Math.sin(clock * 0.45) * 0.018 + Math.sin(s * Math.PI) * 0.1;
+    rig.rotation.x = -lookY + Math.sin(clock * 0.37 + 1) * 0.01;
+    pose(s, clock);
+    if (moved) {
+      chapter(s);
+      renderer.shadowMap.needsUpdate = s < 1.3;
+    }
     renderer.render(scene, camera);
-    if (!last && !renderer.getContext().isContextLost()) onReady();
-    last = key;
+    drawn = s;
+    fresh = false;
+    if (!ready && !renderer.getContext().isContextLost()) {
+      ready = true;
+      onReady();
+    }
   };
-  frame();
+  raf = requestAnimationFrame(frame);
 
   return {
     dispose() {
