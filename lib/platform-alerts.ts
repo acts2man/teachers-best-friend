@@ -147,7 +147,6 @@ const sizeAlertsFiled = new Set<string>();
  */
 export async function alertClassroomSize(
   teacherId: string,
-  bytes: number,
   refused: boolean,
 ): Promise<void> {
   const day = pacificDay();
@@ -155,13 +154,12 @@ export async function alertClassroomSize(
     ? `classroom_size:${teacherId}:refused:${day}`
     : `classroom_size:${teacherId}:near:${day.slice(0, 7)}`;
   if (sizeAlertsFiled.has(key)) return;
-  const mb = (bytes / 1e6).toFixed(1);
   const filed = await recordAlert(
     "classroom_size",
     refused
-      ? `A teacher's classroom is too large to save (${mb} MB). Their changes are being refused.`
-      : `A teacher's classroom is getting close to the most that can be saved (${mb} MB).`,
-    { teacher_id: teacherId, bytes },
+      ? "A teacher's classroom is too large to save. Their changes are being refused."
+      : "A teacher's classroom is getting close to the most that can be saved.",
+    { teacher_id: teacherId },
     key,
   );
   if (filed) sizeAlertsFiled.add(key);

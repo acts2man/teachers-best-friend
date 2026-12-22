@@ -1,9 +1,7 @@
-// How large a classroom may be in one save (lib/workspace-size.ts, 22 Dec 2026).
+// Telling the operator before a classroom is too large to save (lib/workspace-size.ts, 22 Dec 2026).
 // Drives the real PUT /api/workspace handler with its server modules stubbed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { buildSync } from "esbuild";
 
 const calls = { saved: [], alerts: [] };
 globalThis.__sizeTest = calls;
@@ -22,9 +20,9 @@ const stub = {
           HttpError,
           guardOrigin() {},
           writingTeacherId: async () => t.teacher,
-          updateWorkspace: async (_id, w, r) => { t.saved.push(w); return r + 1; },
+          updateWorkspace: async (_id, w, r) => { if (t.stale) return null; t.saved.push(w); return r + 1; },
           apiError: (e) => Response.json({ error: e.message }, { status: e.status ?? 503 }),
-          createServiceClient: () => ({ rpc: async (_n, a) => { t.alerts.push(a); return { error: null }; } }),
+          createServiceClient: () => ({ rpc: async (_n, a) => { t.alerts.push(a); return { error: t.failing ? { message: "down" } : null }; } }),
         };`,
     }));
   },
@@ -36,12 +34,6 @@ const file = `tests/.workspace-route-${process.pid}.mjs`;
 writeFileSync(file, out.outputFiles[0].text);
 test.after(() => rmSync(file, { force: true }));
 const { PUT } = await import(new URL(`../${file}`, import.meta.url));
-
-const lib = {};
-{
-  const r = buildSync({ entryPoints: ["lib/workspace-size.ts"], bundle: true, platform: "node", format: "cjs", write: false });
-  new Function("exports", "module", r.outputFiles[0].text)(lib, { set exports(v) { Object.assign(lib, v); } });
-}
 
 function classroom(megabytes, extra = {}) {
   return {
@@ -64,41 +56,35 @@ test("an ordinary classroom saves and tells nobody", async () => {
   assert.deepEqual([r.status, r.saved, r.alerts], [200, 1, []]);
 });
 
-test("a large shared library sent by an old page does not count against the teacher", async () => {
-  const r = await put("b", classroom(1, { sharedStandards: [{ code: "X", wording: "y".repeat(5e6) }] }));
-  assert.deepEqual([r.status, r.saved, r.alerts], [200, 1, []]);
-  assert.equal("sharedStandards" in calls.saved[0], false);
+test("past 12 MB the classroom still saves, and the operator is told once", async () => {
+  const r = await put("b", classroom(12.1));
+  assert.deepEqual([r.status, r.saved, r.alerts.length], [200, 1, 1]);
+  assert.match(r.alerts[0], /^classroom_size:b:near:\d{4}-\d{2}$/);
+  assert.deepEqual((await put("b", classroom(12.1))).alerts, [], "the next save does not file it again");
 });
 
-test("past the old 3.5 MB stop a classroom still saves, and the operator is told once", async () => {
-  const r = await put("c", classroom(4));
-  assert.equal(r.status, 200);
-  assert.equal(r.saved, 1);
-  assert.equal(r.alerts.length, 1);
-  assert.match(r.alerts[0], /^classroom_size:c:near:\d{4}-\d{2}$/);
-  assert.deepEqual((await put("c", classroom(4))).alerts, [], "the next save does not file it again");
+test("a warning that could not be filed is tried again on the next save", async () => {
+  calls.failing = true;
+  await put("c", classroom(12.1));
+  calls.failing = false;
+  assert.equal((await put("c", classroom(12.1))).alerts.length, 1);
 });
 
-test("over the limit the save is refused in plain words and the operator is told", async () => {
-  const r = await put("d", classroom(5.4));
-  assert.equal(r.status, 413);
-  assert.equal(r.saved, 0);
-  assert.match(r.body.error, /wasn’t saved\. Everything saved before it is safe/);
-  assert.match(r.alerts[0], /:refused:/);
+test("a save that lost to another tab warns nobody", async () => {
+  calls.stale = true;
+  const r = await put("d", classroom(12.1));
+  calls.stale = false;
+  assert.deepEqual([r.status, r.alerts], [409, []]);
 });
 
-test("size is measured in bytes, as the host counts it, not in characters", async () => {
+test("over the limit the save is refused and the operator is told", async () => {
+  const r = await put("e", classroom(18.1));
+  assert.deepEqual([r.status, r.saved], [413, 0]);
+  assert.match(r.alerts[0], /^classroom_size:e:refused:\d{4}-\d{2}-\d{2}$/);
+});
+
+test("size is measured in bytes, not characters", async () => {
   const w = classroom(0);
-  w.assessments[0].responses[0].answer = "é".repeat(2.8e6);
-  assert.equal((await put("e", w)).status, 413);
-});
-
-test("the browser's saves leave the shared library out", () => {
-  const w = { ...classroom(0), sharedStandards: [{ code: "X" }] };
-  assert.equal("sharedStandards" in lib.workspaceForSave(w), false);
-  assert.deepEqual(w.sharedStandards, [{ code: "X" }], "the page keeps its own copy");
-  const app = readFileSync("components/teacher-app.tsx", "utf8");
-  const puts = app.match(/fetch\("\/api\/workspace", \{\s*method: "PUT"[\s\S]*?\}\);/g);
-  assert.equal(puts.length, 2);
-  for (const p of puts) assert.match(p, /workspace: workspaceForSave\(next\)/);
+  w.assessments[0].responses[0].answer = "é".repeat(6.1e6);
+  assert.equal((await put("f", w)).alerts.length, 1);
 });

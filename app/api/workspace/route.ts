@@ -20,9 +20,15 @@ import { createDemoWorkspace } from "@/lib/teacher-data";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Workspace } from "@/lib/teacher-types";
 import { alertClassroomSize } from "@/lib/platform-alerts";
-import { byteLength, classroomSize } from "@/lib/workspace-size";
+import { nearSizeLimit } from "@/lib/workspace-size";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { validSchoolYear } from "@/lib/school-year";
+import {
+  TOO_LARGE_MESSAGE,
+  clampNames,
+  parseWorkspaceSave,
+  readWorkspaceSave,
+} from "@/lib/workspace-body";
 
 // Optional text the relational facade can legitimately store as NULL. The
 // facade now coalesces these (see the workspace_json_defaults migration), but
@@ -144,8 +150,18 @@ export async function PUT(request: Request) {
   try {
     guardOrigin(request);
     const id = await writingTeacherId();
-    const text = await request.text();
-    const body = JSON.parse(text);
+    // A large classroom arrives gzipped (lib/workspace-body.ts).
+    let text: string | null;
+    try {
+      text = await readWorkspaceSave(request);
+    } catch {
+      throw new HttpError(400, "That save didn’t arrive in one piece. Please try again.");
+    }
+    if (text === null) {
+      await alertClassroomSize(id, true);
+      throw new HttpError(413, TOO_LARGE_MESSAGE);
+    }
+    const body = parseWorkspaceSave(text) as { workspace?: { sharedStandards?: unknown } } | null;
     // The shared standards library is server-owned: it is sent to the client
     // so the catalog can resolve codes, but sync_workspace never reads it back
     // and a teacher can never change it. Drop it before validating rather than
@@ -153,16 +169,6 @@ export async function PUT(request: Request) {
     // echoed array past any cap and fail every teacher's save at once.
     if (body && typeof body === "object" && body.workspace)
       delete body.workspace.sharedStandards;
-    // Measured without that library, which is not the teacher's to shrink.
-    const bytes = byteLength(JSON.stringify(body?.workspace ?? null));
-    const size = classroomSize(bytes);
-    if (size === "over") {
-      await alertClassroomSize(id, bytes, true);
-      throw new HttpError(
-        413,
-        "This classroom now holds more student work than can be saved at once, so this change wasn’t saved. Everything saved before it is safe. We’ve been told. You can carry on by deleting a test you no longer need.",
-      );
-    }
     const parsed = z
       .object({
         workspace: dataSchema,
@@ -188,13 +194,10 @@ export async function PUT(request: Request) {
       );
     }
     const workspace = parsed.data.workspace as Workspace;
-    // The database caps an assessment title at 1-200 characters
-    // (assessments_title_check). Clamp every title here, once, so no client --
-    // a stale bundle, the blob backend, or a future call site that forgets --
-    // can hand sync_workspace a title that fails the whole save. A title is
-    // never allowed to be the reason a classroom cannot be saved.
-    for (const a of workspace.assessments)
-      if (typeof a.title === "string") a.title = a.title.slice(0, 200);
+    // The database caps the length of a title and of student and class names.
+    // Clamp them here, once, so no client -- a stale bundle, the blob backend,
+    // or a future call site that forgets -- can fail the whole save with one.
+    clampNames(workspace);
     const { revision } = parsed.data;
     if (!workspace.classes.some((item) => item.id === workspace.activeClassId))
       throw new HttpError(400, "Please select a classroom.");
@@ -204,7 +207,7 @@ export async function PUT(request: Request) {
         409,
         "This classroom changed in another tab. Reload to see the latest version before saving.",
       );
-    if (size === "near") await alertClassroomSize(id, bytes, false);
+    if (nearSizeLimit(text)) await alertClassroomSize(id, false);
     return Response.json({ revision: nextRevision });
   } catch (error) {
     return apiError(error);

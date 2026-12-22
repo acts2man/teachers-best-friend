@@ -1,5 +1,6 @@
 "use client";
 import { readJson } from "@/lib/utils";
+import { packWorkspaceSave } from "@/lib/workspace-body";
 import { withWorkspaceDefaults } from "@/lib/workspace-safety";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -44,7 +45,6 @@ import { catalogFor } from "@/lib/teacher-catalog";
 import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
 import { assessmentInClass } from "@/lib/teacher-classes";
 import { withLastWorkedOn } from "@/lib/last-worked-on";
-import { workspaceForSave } from "@/lib/workspace-size";
 import { frameworkOptions } from "@/lib/states";
 import type { Workspace } from "@/lib/teacher-types";
 import { ViewAsPicker } from "./teacher-view-as";
@@ -375,8 +375,7 @@ export default function TeacherApp({ view }: { view: string }) {
     try {
       const r = await fetch("/api/workspace", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: workspaceForSave(next), revision }),
+        ...(await packWorkspaceSave(next, revision)),
       });
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
@@ -460,8 +459,7 @@ export default function TeacherApp({ view }: { view: string }) {
     try {
       const r = await fetch("/api/workspace", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: workspaceForSave(next), revision: sendRevision }),
+        ...(await packWorkspaceSave(next, sendRevision)),
       });
       const d = await readJson(r);
       if (r.status === 409) return { ok: false, reason: "conflict" };
