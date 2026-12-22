@@ -1,6 +1,7 @@
 import "server-only";
 import { HttpError } from "@/lib/teacher-server";
-import { ledgerError } from "@/lib/page-ledger";
+import { createHash } from "node:crypto";
+import { freeCallMessage, ledgerError, type FreeKind } from "@/lib/page-ledger";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { deleteProviderCopy, type DeleteOutcome } from "@/lib/provider-retention";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -174,10 +175,50 @@ export async function relationalRow(
   return data as { id: string; class_id: string | null } | null;
 }
 
+/** What open_scan needs beyond the charge (migration 20261222080000). */
+export type ScanRequest = {
+  /** requestKey(): the same request, still running, is joined, not repeated. */
+  key?: string | null;
+  /** Which free request this is; null when it is charged. */
+  freeKind?: FreeKind | null;
+  lessonRun?: string | null;
+};
+
+/**
+ * What makes two requests the same one: everything sent to the AI (the prompt
+ * and the pages themselves), the settings it runs with, and the parameters its
+ * answer is checked against. Two of these running at once would be paid for
+ * twice and say the same thing. Left out: which batch of a class set it is, and
+ * whether "Read again" was pressed, neither of which changes the answer.
+ */
+export function requestKey(p: AnalyzeParams, settings: ModelSettings, content: unknown[]): string {
+  const { batchIndex: _batch, freshRead: _fresh, ...rest } = p;
+  return createHash("sha256").update(JSON.stringify([rest, settings, content])).digest("hex");
+}
+
+/**
+ * A joined request found the first one before it had reached the AI. Waits for
+ * it to get there, and says whether it did: the request that opened it may have
+ * been cut off, and then nothing would ever answer.
+ */
+export async function joinedScanStarted(
+  svc: ServiceClient,
+  scanId: string,
+  { tries = 12, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)) } = {},
+): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    const { data } = await svc.from("scans").select("status, provider_response_id").eq("id", scanId).maybeSingle();
+    if (data?.provider_response_id) return true;
+    if (data && data.status !== "queued") return false;
+    await wait(500);
+  }
+  return false;
+}
+
 /**
  * Opens a metered scan AND pays for it, in one database transaction.
  *
- * create_scan performs the page charge itself now: a billable, charging-mode
+ * open_scan calls create_scan, which performs the page charge itself: a billable, charging-mode
  * request is charged before its row exists, so this is the single point where
  * quota, account state and the charge are all enforced. A stack that does not
  * fit raises here and no scan row is created -- nothing reaches OpenAI and
@@ -193,8 +234,9 @@ export async function startScan(
   billable = true,
   uploadIds: string[] = [],
   buildRef: string | null = null,
-) {
-  const { data, error } = await svc.rpc("create_scan", {
+  request: ScanRequest = {},
+): Promise<{ id: string; joined: boolean }> {
+  const { data, error } = await svc.rpc("open_scan", {
     p_teacher: teacher,
     p_class_id: assessment?.class_id ?? student?.class_id ?? null,
     p_assessment_id: assessment?.id ?? null,
@@ -203,6 +245,9 @@ export async function startScan(
     p_billable: billable,
     p_stage: stage, // what kind of work this is, for the cost breakdown
     p_build_ref: buildRef, // which build opened this scan
+    p_request_key: request.key ?? null,
+    p_free_kind: request.freeKind ?? null,
+    p_lesson_run: request.lessonRun ?? null,
   });
   if (error) {
     if (error.message.includes("ACCOUNT_SUSPENDED"))
@@ -220,6 +265,8 @@ export async function startScan(
         error.message,
       );
     }
+    if (error.message.includes("FREE_CALL_REFUSED"))
+      throw new HttpError(402, freeCallMessage(request.freeKind), error.message);
     // The charge failures create_scan can raise. ledgerError gives the teacher
     // the page count and scans-left wording, the same as a direct charge would.
     if (
@@ -228,14 +275,15 @@ export async function startScan(
       error.message.includes("UPLOAD_NOT_FOUND")
     )
       throw ledgerError(error.message);
-    console.error("create_scan failed", error.code ?? "", error.message);
+    console.error("open_scan failed", error.code ?? "", error.message);
     throw new HttpError(500, "Couldn't start the analysis. Please try again.");
   }
-  if (typeof data !== "string" || !data) {
-    console.error("create_scan returned no scan id");
+  const row = (Array.isArray(data) ? data[0] : data) as { scan_id?: string; joined?: boolean } | null;
+  if (!row?.scan_id) {
+    console.error("open_scan returned no scan id");
     throw new HttpError(500, "Couldn't start the analysis. Please try again.");
   }
-  return data;
+  return { id: row.scan_id, joined: row.joined === true };
 }
 
 /**
