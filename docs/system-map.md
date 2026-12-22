@@ -453,6 +453,10 @@ computer can share one scan. They are separate from the workspace.
   - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
     keeps the progress with more students graded (`mergeSessions`);
   - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`);
+  - a poll asked before one of this device's own saves or clears, and answered after it, is
+    dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the
+    screen until a later poll, and brought a cleared or already saved scan back
+    (`scripts/browser-check/scan-stale-read.mjs`);
   - a save that does not land is said out loud (14 Dec 2026, `lib/scan-sync-notice.ts`):
     a refusal (413 too large, 401 signed out, 5xx) or a dropped connection puts a red line
     on the panel (`sync.saveProblem`) saying the other device cannot
