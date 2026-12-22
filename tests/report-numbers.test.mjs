@@ -132,7 +132,7 @@ test("partial credit adds up to the points the teacher gave, and to the gradeboo
     assert.deepEqual([W.studentReview(a, "s1").pointsEarned, columns], [n, n], n + " questions of " + total + " points");
   }
   // Fractions of a point: half credit, and the percentage it comes to.
-  for (const [total, full, half, points, percent] of [[30, 3, 4, 21.43, 71], [5, 10, 10, 3.75, 75], [10, 1, 5, 5.83, 58], [10, 0, 40, 5, 50]]) {
+  for (const [total, full, half, points, percent] of [[30, 3, 4, 21.43, 71], [5, 10, 10, 3.75, 75], [10, 1, 5, 5.83, 58], [10, 0, 40, 5, 50], [100, 0, 9, 50, 50]]) {
     const questions = Array.from({ length: full + half }, (_, i) => question(i + 1));
     const a = assessment(questions, questions.map((q, i) => answer("s1", q.id, i < full ? 100 : 50)), { pointsPossible: total });
     const review = W.studentReview(a, "s1");
@@ -164,7 +164,8 @@ test("editing the key of an undated test does not lose the date its records carr
   assert.equal(cleared[0].evidence.length, 0);
   assert.equal(reconcileEvidence(cleared, { ...edited, answerKeyVerified: true })[0].evidence[0].date, "2026-10-05");
   const mixed = [has, { ...learner("s2"), evidence: [{ ...has.evidence[0], date: "2026-10-09" }] }];
-  assert.equal(withRecordedDate(mixed, old).dateGiven, undefined, "records that disagree are left alone");
+  assert.equal(withRecordedDate([has], old).dateGiven, undefined, "any other save leaves the date unrecorded");
+  assert.equal(withRecordedDate(mixed, { ...old, answerKeyVerified: false }).dateGiven, undefined, "records that disagree are left alone");
   assert.equal(withRecordedDate([has], { ...old, dateGiven: "2026-09-01" }).dateGiven, "2026-09-01");
 });
 

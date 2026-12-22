@@ -328,6 +328,8 @@ export function pointsText(n: number): string {
 function creditOfWorth(match: number, worth: number): number {
   const earned = (match / 100) * worth;
   if (match <= 0 || match >= 100) return earned;
+  // Half of 11.11 is half, not 5.5.
+  if (match === 50) return earned;
   const given = Math.round(earned * 2) / 2;
   return Math.round((given / worth) * 100) === match ? given : earned;
 }
