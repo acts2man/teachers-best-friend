@@ -148,6 +148,17 @@ test("a reservation that aged out is checked against the plan again", () => {
   assert.equal(sql("select count(*) from public.page_charges"), "60", "on the same rows, never a second one");
 });
 
+test("a generated lesson's aged-out charge is checked against the plan again too", () => {
+  reset();
+  const gen = () => pg.sql(`select * from public.charge_pages('${T}', null, 'lesson', 'gen:x')`);
+  assert.equal(gen().out, "1|0|1|36|35");
+  assert.equal(gen().out, "0|1|1|36|35");
+  age();
+  pages(36, "a");
+  assert.ok(charge("a").ok);
+  assert.match(gen().err, /SCAN_QUOTA_EXCEEDED: needed 1 remaining 0/);
+});
+
 test("a graded page stays paid however old, and a live reservation is not charged twice", () => {
   reset();
   pages(2, "a");

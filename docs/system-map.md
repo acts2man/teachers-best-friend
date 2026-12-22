@@ -515,7 +515,10 @@ by `tests/spend-limits-sql.test.mjs` (each gap shown to work before it, and to f
   graded page stays paid for good.
 - **`sync_workspace_if_revision` and `get_workspace_json` may run for 30 seconds** instead of the
   API login's 8 (PostgREST applies a function's own `statement_timeout`). A save writes the whole
-  classroom: about 7 seconds at 14 MB on an isolated copy.
+  classroom: about 7 seconds at 14 MB on an isolated copy. A later migration that restates either
+  function whole drops this setting; patch with `pg_get_functiondef`, which keeps it.
+- **Still open:** the 18 MB limit is about 29 ten-question tests for 150 students, and nothing
+  warns a teacher before it. Saving only what changed is the lasting answer (rule R1 changes).
 
 ---
 

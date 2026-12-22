@@ -1,5 +1,5 @@
-// A classroom must go on saving however long a teacher uses the app (readiness
-// audit, 22 Dec 2026). Before: the save was refused over 3.5M characters, which
+// A large classroom must go on saving (readiness audit, 22 Dec 2026). The limit
+// is now 18 MB unpacked, about 29 such tests for 150 students: further, not gone. Before: the save was refused over 3.5M characters, which
 // 150 students reach on their fifth 10-question test, and every save after it
 // failed; and one character Postgres cannot store, or one name over its limit,
 // failed the whole classroom.

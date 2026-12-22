@@ -18,8 +18,8 @@ set lock_timeout = '5s';
 --    real cost replaces the estimate the moment the job is collected. Nothing
 --    is written: scans.cost_usd stays a measured number.
 --    A job the provider itself reported as failed, with no usage, cost nothing
---    and counts nothing, so an outage cannot pause everyone by adding up
---    estimates. One whose copy had expired before anyone collected it did run:
+--    and counts nothing, so an outage that fails jobs does not add up to a
+--    pause. (Jobs the provider accepts and then leaves hanging do count.) One whose copy had expired before anyone collected it did run:
 --    the poll route records that in its own words (app/api/analyze/[scanId]).
 create or replace function public.scan_spend(p_cost numeric, p_started text, p_status text, p_error text, p_created timestamptz)
 returns numeric language sql stable set search_path = public as $fn$
@@ -61,6 +61,8 @@ declare
   v_def text := pg_get_functiondef('public.charge_pages(uuid, uuid[], text, text)'::regprocedure);
   v_live_old text := E'and c.released_at is null\n                 ) as live';
   v_live_new text := E'and c.released_at is null\n                      and (c.confirmed_at is not null\n                           or c.reserved_at > now() - interval ''2 hours'')\n                 ) as live';
+  v_gen_old text := E'and c.content_sha256 = p_gen_key\n                  and c.released_at is null)';
+  v_gen_new text := E'and c.content_sha256 = p_gen_key\n                  and c.released_at is null\n                  and (c.confirmed_at is not null\n                       or c.reserved_at > now() - interval ''2 hours''))';
   v_set_old text := 'where page_charges.released_at is not null;';
   v_set_new text := E'where page_charges.released_at is not null\n         or (page_charges.confirmed_at is null\n             and page_charges.reserved_at <= now() - interval ''2 hours'');';
 begin
@@ -68,10 +70,13 @@ begin
   if (length(v_def) - length(replace(v_def, v_live_old, ''))) / length(v_live_old) <> 1 then
     raise exception 'charge_pages: the paid-already check was not found exactly once';
   end if;
+  if (length(v_def) - length(replace(v_def, v_gen_old, ''))) / length(v_gen_old) <> 1 then
+    raise exception 'charge_pages: the generation-key check was not found exactly once';
+  end if;
   if (length(v_def) - length(replace(v_def, v_set_old, ''))) / length(v_set_old) <> 2 then
     raise exception 'charge_pages: the on-conflict rule was not found exactly twice';
   end if;
-  execute replace(replace(v_def, v_live_old, v_live_new), v_set_old, v_set_new);
+  execute replace(replace(replace(v_def, v_live_old, v_live_new), v_gen_old, v_gen_new), v_set_old, v_set_new);
 end $patch$;
 
 -- 3. A large classroom needs longer than 8 seconds.

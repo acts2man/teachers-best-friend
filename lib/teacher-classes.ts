@@ -1,3 +1,4 @@
+import { clampText } from "./workspace-body";
 import type { Assessment, Classroom, Workspace } from "./teacher-types";
 
 // An assessment belongs to the class it was created in and can be shared with
@@ -286,7 +287,7 @@ export function renameStudent(
 ): { ok: true; workspace: Workspace; name: string } | { ok: false; error: string } {
   const student = w.students.find((s) => s.id === studentId);
   if (!student) return { ok: false, error: "That student is no longer on the roster." };
-  const next = name.trim().replace(/\s+/g, " ").slice(0, STUDENT_NAME_MAX).trim();
+  const next = clampText(name.trim().replace(/\s+/g, " "), STUDENT_NAME_MAX).trim();
   if (!next) return { ok: false, error: "Type the student’s name." };
   const clash = w.students.find(
     (s) => s.id !== studentId && s.classId === student.classId && nameKey(s.name) === nameKey(next),
