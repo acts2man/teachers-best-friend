@@ -1699,9 +1699,9 @@ Where a small change has the widest effect, roughly in order.
 - **What the pages may claim** is limited by what the app does: no accuracy figure, no invented quotes or
   customers, no saying why a student missed a question. The students, papers and scores shown are made up.
 - Prices and credits come from `lib/marketing-plans.ts` (the `plans` table, with a fallback copy).
-- **Videos:** Home shows `public/tutorials/overview.mp4` and For teachers the six step videos
-  (`components/marketing/tutorial-video.tsx`), filmed by `scripts/tutorials/` on the sample class. Remake
-  them when a screen changes.
+- **Videos:** Home shows the sales film `public/tutorials/story.mp4` (about three and a half minutes) and
+  For teachers the six step videos, one between each pair of sections. All are made by `scripts/tutorials/`
+  on the sample class. Remake them when a screen or a claim they make (price, credits, 14 days) changes.
 - `scripts/browser-check/public-pages.mjs` (in CI) walks the menu, the old links and the fallbacks.
 
 ## First-login onboarding and the walkthrough (written 2026-12-22 against `claude/project-thread-ybckku`, not yet live)
