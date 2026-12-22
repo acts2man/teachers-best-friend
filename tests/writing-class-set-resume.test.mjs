@@ -52,7 +52,7 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { pagesFiledTwice, writingRowSaved, writingScored, replaceWritingResponses, foldWritingStudent, withCreatedWritingStudents } = bundle("lib/teacher-workflow.ts");
+const { alreadyAdded, alsoFiledTo, writingRowSaved, writingScored, replaceWritingResponses, foldWritingStudent, withCreatedWritingStudents } = bundle("lib/teacher-workflow.ts");
 const { defaultRubric } = bundle("lib/writing-rubrics.ts");
 const { pagesWithoutRow } = bundle("lib/scan-session.ts");
 const { reconcileEvidence } = bundle("lib/teacher-data.ts");
@@ -73,12 +73,25 @@ function scored(studentId, howMany = RUBRIC.length) {
 }
 const page = (bodyId) => ({ key: bodyId, label: "Page", bodyId, stripId: null, pages: 1 });
 
-test("one paper saved to two students from two devices is found", () => {
-  const a = { studentUploadIds: { chloe: ["s2"], ella: ["s1", "s2"], ben: ["s3"] } };
-  assert.equal(pagesFiledTwice(a, "chloe", ["s2"]), true);
-  assert.equal(pagesFiledTwice(a, "ben", ["s3"]), false);
-  assert.equal(pagesFiledTwice(a, "amelia", ["s2"]), false, "not saved to them here");
-  assert.equal(pagesFiledTwice({}, "ben", ["s3"]), false);
+test("one paper saved to two students is found, with both", () => {
+  const a = { studentUploadIds: { chloe: ["s2"], ella: ["s1", "s2"], ben: ["s3", "blank"], cy: ["s4", "blank"] } };
+  assert.deepEqual(alsoFiledTo(a, "chloe", ["s2"]), ["ella"]);
+  assert.deepEqual(alsoFiledTo(a, "ben", ["s3", "blank"]), [], "a blank page both have is not one paper");
+  assert.deepEqual(alsoFiledTo(a, "amelia", ["s2"]), [], "not saved to them here");
+  assert.deepEqual(alsoFiledTo({}, "ben", ["s3"]), []);
+});
+
+test("a new student whose pages are already saved under that name is not added again", () => {
+  const on = (id, name) => ({ id, name });
+  const students = [on("a", "Pat Quinn"), on("b", "Pat Quinn 2"), on("c", "Student 1")];
+  const a = { studentUploadIds: { a: ["s0"], b: ["s1"], c: ["s2"] } };
+  const who = (name, pages) => alreadyAdded(a, students, name, pages)?.id;
+  assert.equal(who("Pat Quinn", ["s0"]), "a");
+  assert.equal(who(" pat quinn ", ["s1"]), "b", "numbered when added");
+  assert.equal(who("Pat Quinn", ["s9"]), undefined, "another child of that name");
+  assert.equal(who("Pat", ["s0"]), undefined);
+  assert.equal(who("Student 2", ["s2"]), undefined, "a corrected name is another student");
+  assert.equal(who("Pat Quinn", []), undefined);
 });
 
 // --- B2 / SF5: writingRowSaved ---

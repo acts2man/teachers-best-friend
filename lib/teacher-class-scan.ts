@@ -1,6 +1,7 @@
 import { pagesMayBelongElsewhere } from "./answer-mixups";
 import type { AnswerRegion, Assessment, Student, StudentResponse } from "./teacher-types";
 import {
+  alreadyAdded,
   mergeStudentResponses,
   normalizeRecognizedResponses,
 } from "./teacher-workflow";
@@ -1583,7 +1584,9 @@ export function applyScannedGroups(
   for (const [place, group] of groups.entries()) {
     if (!group.pageUploadIds.length || !group.responses.length) continue;
     let studentId =
-      group.studentId && onRoster.has(group.studentId) ? group.studentId : null;
+      group.studentId && onRoster.has(group.studentId)
+        ? group.studentId
+        : (alreadyAdded(a, students, group.name, group.pageUploadIds)?.id ?? null);
     if (!studentId) {
       const [name] = ensureDistinctNames(
         [group.name.trim() || "Unnamed student"],

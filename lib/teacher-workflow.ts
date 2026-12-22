@@ -899,14 +899,34 @@ export function writingRowSaved(
   return pageUploadIds.every((id) => saved.has(id));
 }
 
-/** True when these pages are saved to `studentId` and to someone else as well:
- * two devices gave one paper to two students. */
-export function pagesFiledTwice(a: Assessment, studentId: string, pageUploadIds: string[]): boolean {
-  const has = (id: string) => {
-    const saved = a.studentUploadIds?.[id] ?? [];
-    return pageUploadIds.some((page) => saved.includes(page));
-  };
-  return has(studentId) && Object.keys(a.studentUploadIds ?? {}).some((id) => id !== studentId && has(id));
+/** Whoever else these pages are saved to, when they are saved to `studentId`:
+ * a match corrected after the first save leaves the work with both. All the
+ * pages, not some: identical blank pages share one id across a class. */
+export function alsoFiledTo(a: Assessment, studentId: string, pageUploadIds: string[]): string[] {
+  const all = a.studentUploadIds ?? {};
+  const has = (id: string) => pageUploadIds.length > 0 && pageUploadIds.every((page) => all[id]?.includes(page));
+  return has(studentId) ? Object.keys(all).filter((id) => id !== studentId && has(id)) : [];
+}
+
+/** The student already added for a row still marked "new": the class was saved,
+ * and the scan came back (a reload before it was cleared). Adding them again
+ * would give one child two places on the roster. */
+export function alreadyAdded(
+  a: Pick<Assessment, "studentUploadIds">,
+  students: Student[],
+  name: string,
+  pageUploadIds: string[],
+): Student | undefined {
+  const wanted = (name.trim() || "Unnamed student").toLowerCase();
+  return students.find((s) => {
+    const saved = a.studentUploadIds?.[s.id] ?? [];
+    return (
+      pageUploadIds.length > 0 &&
+      pageUploadIds.every((id) => saved.includes(id)) &&
+      // A second child of one name is numbered when added ("Pat Quinn 2").
+      (s.name.toLowerCase() === wanted || (s.name.toLowerCase().startsWith(wanted + " ") && /^\d+$/.test(s.name.slice(wanted.length + 1))))
+    );
+  });
 }
 
 /** True once the teacher has confirmed every rubric dimension for this student. */
