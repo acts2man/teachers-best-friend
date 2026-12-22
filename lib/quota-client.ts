@@ -15,6 +15,8 @@ export type Quota = {
   used: number;
   remaining: number;
   canScan: boolean;
+  /** True when this is the balance of an account being viewed, not one's own. */
+  viewing: boolean;
 };
 
 /** Fired whenever credits are held, spent or given back, so the meter refreshes
@@ -46,6 +48,7 @@ export async function fetchQuota(): Promise<Quota | null> {
       used: Number(d.used) || 0,
       remaining: Number(d.remaining) || 0,
       canScan: Boolean(d.can_scan),
+      viewing: Boolean(d.viewing),
     };
   } catch {
     return null;
@@ -53,7 +56,7 @@ export async function fetchQuota(): Promise<Quota | null> {
 }
 
 /** How close to the limit the teacher is, for tone and for whether to warn. */
-export function quotaLevel(q: Quota): "ok" | "low" | "out" {
+export function quotaLevel(q: Pick<Quota, "quota" | "remaining" | "canScan">): "ok" | "low" | "out" {
   if (!q.canScan || q.remaining <= 0) return "out";
   if (q.quota > 0 && q.remaining / q.quota <= 0.15) return "low";
   return "ok";

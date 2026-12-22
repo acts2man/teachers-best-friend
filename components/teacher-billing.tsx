@@ -1,7 +1,7 @@
 "use client";
 import { readJson } from "@/lib/utils";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CreditCard, ExternalLink, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -141,15 +141,24 @@ export function BillingView() {
   // docs/url-derived-state.md.
   const wanted = params.get("plan");
 
-  const load = useCallback(async () => {
+  // Reads can overlap when work is held and then finishes; only the newest
+  // answer may be shown. `asked` is a teacher pressing Try again, who must hear
+  // about a second failure.
+  const latest = useRef(0);
+  const load = useCallback(async (asked = false) => {
+    const mine = ++latest.current;
     try {
       const r = await fetch("/api/billing/state", { cache: "no-store" });
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
+      if (mine !== latest.current) return;
       setState(d as State);
       setFailed("");
     } catch (e) {
-      setFailed(describeFailure(e, "Couldn’t load your plan."));
+      if (mine !== latest.current) return;
+      const message = describeFailure(e, "Couldn’t load your plan.");
+      setFailed(message);
+      if (asked) toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -292,7 +301,7 @@ export function BillingView() {
         ) : (
           <p className="billing-note" role="status">
             Your credits couldn’t be loaded just now.{" "}
-            <button type="button" className="text-link" onClick={() => void load()}>
+            <button type="button" className="text-link" onClick={() => void load(true)}>
               Try again
             </button>
           </p>

@@ -43,7 +43,7 @@ test("every kind of request that costs a credit has its own words", () => {
 
 test("the meter asks for the account being viewed, not for whoever is signed in", () => {
   const route = read("app/api/quota/route.ts");
-  assert.match(route, /const teacher = await owningTeacherId\(\)/);
+  assert.match(route, /const \{ id: teacher, impersonating \} = await resolveOwningTeacher\(\)/);
   assert.match(route, /rpc\("scan_quota_status", \{\s*p_teacher: teacher/);
   assert.doesNotMatch(route, /rpc\("my_scan_quota"/);
 });

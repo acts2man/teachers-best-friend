@@ -44,7 +44,7 @@ export function incompleteMessage(mode: AnalyzeParams["mode"]): string {
 
 /** A Generate refused for credit: nothing ran and nothing was charged. */
 export const OUT_OF_CREDITS_FOR_LESSON =
-  "Generating a lesson uses 1 credit, and you have none left this period, so it wasn’t written. Nothing was charged. You can add more on Plan and credits.";
+  "Generating a lesson uses 1 credit, and you have none left this period, so it wasn’t written. Nothing was charged. Plan and credits shows when they renew.";
 
 
 /** Whether a Generate can be paid for: one credit left, and the plan lets it scan. */

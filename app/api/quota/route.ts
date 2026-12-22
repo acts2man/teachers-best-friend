@@ -1,6 +1,6 @@
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { owningTeacherId, guardOrigin, apiError, HttpError } from "@/lib/teacher-server";
+import { resolveOwningTeacher, guardOrigin, apiError, HttpError } from "@/lib/teacher-server";
 
 type QuotaRow = {
   plan_id: string | null;
@@ -13,7 +13,7 @@ type QuotaRow = {
 export async function GET(request: Request) {
   try {
     guardOrigin(request);
-    const teacher = await owningTeacherId();
+    const { id: teacher, impersonating } = await resolveOwningTeacher();
     if (!hasSupabaseConfig())
       throw new HttpError(503, "Plans are not available on this host yet.");
     // Asked for by id, not through my_scan_quota(), which answers for whoever
@@ -38,7 +38,9 @@ export async function GET(request: Request) {
           can_scan: Boolean(row.can_scan),
         }
       : { plan_id: null, quota: 0, used: 0, remaining: 0, can_scan: false };
-    return Response.json(quota, {
+    // Whose number this is. A "view as" session can lapse while the page still
+    // shows the teacher; the meter drops an answer for the other account.
+    return Response.json({ ...quota, viewing: impersonating }, {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {

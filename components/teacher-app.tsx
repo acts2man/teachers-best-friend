@@ -67,7 +67,7 @@ import { StudentReportsView } from "./student-reports";
 import { ClassGradingModeField } from "./grading-mode-choice";
 import type { GradingMode } from "@/lib/grading-mode";
 import { BillingView } from "./teacher-billing";
-import { SCAN_COMPLETE_EVENT } from "@/lib/quota-client";
+import { announceScanComplete } from "@/lib/quota-client";
 import { CreditsChip, CreditsMeter, useCredits } from "./credits-meter";
 import { BrandLogo } from "@/components/brand-logo";
 // Ricky's menu (23 Oct 2026): New Assessment on top (the button above this
@@ -309,7 +309,7 @@ export default function TeacherApp({ view }: { view: string }) {
   // The credits meter. Plans only exist on the Supabase deployment, so the
   // ChatGPT Sites host simply never shows one.
   const hasPlans = authProvider === "supabase";
-  const quota = useCredits(hasPlans);
+  const quota = useCredits(hasPlans, impersonating?.teacherEmail ?? null);
   useEffect(() => {
     document.documentElement.classList.toggle(
       "reduce-motion",
@@ -517,8 +517,7 @@ export default function TeacherApp({ view }: { view: string }) {
     // would only fail: the server refuses every write for the whole session.
     readOnly: Boolean(impersonating),
     quota,
-    refreshQuota: () =>
-      window.dispatchEvent(new Event(SCAN_COMPLETE_EVENT)),
+    refreshQuota: announceScanComplete,
     save,
     saveWriting,
     latestSaved,

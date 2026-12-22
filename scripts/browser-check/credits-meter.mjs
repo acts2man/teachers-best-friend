@@ -39,7 +39,7 @@ async function open(width, height, path, bank) {
   await ctx.route("**/api/workspace", (r) => r.fulfill(json({ workspace: w, revision: 7, aiReady: true, authProvider: "supabase", impersonating: null })));
   await ctx.route("**/api/quota", (r) => {
     bank.reads = (bank.reads || 0) + 1;
-    return bank.down ? r.fulfill(json({ error: "down" }, 500)) : r.fulfill(json({ plan_id: bank.plan, quota: bank.quota, used: bank.used, remaining: Math.max(0, bank.quota - bank.used), can_scan: bank.used < bank.quota }));
+    return bank.down ? r.fulfill(json({ error: "down" }, 500)) : r.fulfill(json({ plan_id: bank.plan, quota: bank.quota, used: bank.used, remaining: Math.max(0, bank.quota - bank.used), can_scan: bank.used < bank.quota, viewing: Boolean(bank.viewing) }));
   });
   await ctx.route("**/api/billing/state", (r) => r.fulfill(json({
     billingEnabled: false,
@@ -142,6 +142,24 @@ const contrast = (page, sel) => page.evaluate((sel) => {
   bank.noSummary = true;
   await announce();
   await plan.getByText("couldn’t be loaded").waitFor({ timeout: 3000 }).then(() => check(true, "plan page: usage that did not load is said, not shown as zero"), () => check(false, "plan page: usage that did not load is said, not shown as zero"));
+  await ctx.close();
+}
+
+// Coming back from checkout: said once. It used to repeat for ever, because
+// each meter read made the page announce again.
+{
+  const bank = beta();
+  const { ctx, page } = await open(1366, 768, "/billing?checkout=done", bank);
+  await page.locator('[data-tour="plan"]').getByText("Where your credits went").waitFor({ timeout: 10000 });
+  await page.waitForTimeout(1200);
+  const reads = bank.reads;
+  await page.waitForTimeout(1500);
+  check(bank.reads === reads, "back from checkout: the page settles instead of reading for ever", `${reads} then ${bank.reads}`);
+  // A balance that belongs to the other account is never shown here.
+  bank.viewing = true; bank.used = 0;
+  await page.evaluate(() => window.dispatchEvent(new Event("tbf:scan-complete")));
+  await page.waitForTimeout(700);
+  check(/2,940/.test(await page.locator(".app-sidebar .quota-meter").innerText()), "another account's balance is not shown as this one's");
   await ctx.close();
 }
 

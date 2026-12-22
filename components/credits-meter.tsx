@@ -12,9 +12,10 @@ import {
 
 // Kept across screens, like the workspace itself: each screen mounts the app
 // shell again, and a meter that blinked out on every tap would push the menu
-// down and back up. Signing out and "view as" are full page loads, which
-// clear it, so one account's number never shows in another's.
-let lastKnown: Quota | null = null;
+// down and back up. Held with the account it belongs to, and only ever shown for
+// that account: an app manager can go from their own to a teacher's.
+type Known = { account: string; quota: Quota };
+let lastKnown: Known | null = null;
 
 const RETRY_MS = 5000;
 
@@ -26,9 +27,12 @@ const RETRY_MS = 5000;
  * grading can finish on the server, or on their other device, with this one
  * asleep. A read that fails keeps the last number and tries once more: the
  * server still refuses what does not fit, and a blank meter says less.
+ *
+ * `viewed` is the teacher whose account an app manager is looking at, if any.
  */
-export function useCredits(enabled: boolean): Quota | null {
-  const [quota, setQuota] = useState<Quota | null>(() => lastKnown);
+export function useCredits(enabled: boolean, viewed: string | null): Quota | null {
+  const account = viewed ? "viewing:" + viewed : "own";
+  const [known, setKnown] = useState<Known | null>(() => lastKnown);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
@@ -39,9 +43,12 @@ export function useCredits(enabled: boolean): Quota | null {
       const next = await fetchQuota();
       // An older answer must not overwrite a newer one.
       if (cancelled || mine !== latest) return;
+      // An answer about the other account (a view that has just started or
+      // lapsed) is not this one's balance. The workspace catches up by itself.
+      if (next && next.viewing !== Boolean(viewed)) return;
       if (next) {
-        lastKnown = next;
-        setQuota(next);
+        lastKnown = { account, quota: next };
+        setKnown(lastKnown);
       } else if (mayRetry && waiting === undefined) {
         schedule(RETRY_MS, false);
       }
@@ -70,8 +77,8 @@ export function useCredits(enabled: boolean): Quota | null {
       window.removeEventListener(SCAN_COMPLETE_EVENT, soon);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled]);
-  return quota;
+  }, [enabled, account, viewed]);
+  return known?.account === account ? known.quota : null;
 }
 
 /** "2,940 credits", "1 credit". */
