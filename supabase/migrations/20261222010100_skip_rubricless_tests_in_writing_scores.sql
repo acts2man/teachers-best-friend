@@ -13,6 +13,8 @@
 --
 -- Patches the live definition instead of restating it, and refuses to run if the
 -- text it expects is not there exactly once.
+set lock_timeout = '5s';
+
 do $patch$
 declare
   def  text := pg_get_functiondef('public.sync_workspace(uuid,jsonb)'::regprocedure);

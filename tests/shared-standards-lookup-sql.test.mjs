@@ -74,6 +74,10 @@ test("details still come through, including a teacher's own override of a shared
   assert.equal(all.find((s) => s.code === "BARE").dok, 2);
 });
 
+test("the lookup has an index that starts with the code", () => {
+  assert.match(run("select indexdef from pg_indexes where indexname = 'standards_code_lookup_idx'"), /\(code, framework, grade\)/);
+});
+
 test("the migration can run twice and leaves the function alone the second time", () => {
   const def = () => run("select md5(pg_get_functiondef('public.get_workspace_json(uuid)'::regprocedure))");
   const once = def();

@@ -13,12 +13,16 @@
 -- a new state, grade or subject.
 --
 -- 1. `offset 0` keeps the subquery whole, so it runs once per standard. The
---    JSON that comes back is unchanged (tests/shared-standards-lookup-sql.test.mjs).
+--    JSON that comes back is unchanged (tests/shared-standards-lookup-sql.test.mjs),
+--    except that a teacher's own standards sharing one code and one save time
+--    have no fixed order, before or after this.
 -- 2. An index that matches the lookup. It also serves sync_workspace()'s
 --    "resolve standard links" updates, which join on the code alone.
 --
 -- Patches the live definition instead of restating it, like the migrations
 -- before it, and refuses to run if the text it expects is not there exactly once.
+set lock_timeout = '5s';
+
 create index if not exists standards_code_lookup_idx
   on public.standards (code, framework, grade);
 
