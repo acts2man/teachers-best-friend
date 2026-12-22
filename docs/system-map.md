@@ -589,6 +589,9 @@ Migration `20261222040000_server_records_uploads_and_settings_match_production.s
   cache at 1.25 times the input rate. `billedInput()` (`lib/analyze-shared.ts`) counts such a token
   as 1.25 input tokens, so `scans.cost_usd` and the daily caps follow the invoice. The admin input
   token count is therefore billed tokens, up to a quarter above the raw number.
+- **Still open:** a PDF edited to declare fewer pages than it holds is counted at what it declares
+  (`lib/page-count.ts`, pdf.js `numPages`). Whether the AI provider then reads the extra pages is
+  not known. Counting page objects instead could overcharge ordinary PDFs that keep old pages.
 - **Left open on purpose:** the answer-key check and the extra lesson versions do not check that
   anything was paid, and the same page sent several times at once starts several AI jobs. Both cost
   us fractions of a cent and are held by the 20-at-once limit and, except on Beta, the plan's daily

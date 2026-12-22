@@ -10,7 +10,7 @@
 --    restates grants does not reopen it.
 --    APPLY ONLY AFTER that code is live: the older code uploads with the
 --    teacher's login and would be refused. Going back to the older code means
---    putting these three rules back first.
+--    putting these three rules AND the insert grant back first.
 -- 2. A database rebuilt from these files came up with other plan names and
 --    prices, no Tier 2, Tier 3 or Beta, and other AI models and reasoning
 --    levels, because those were changed on production by hand. These are

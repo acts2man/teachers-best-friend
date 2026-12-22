@@ -166,6 +166,9 @@ end $$;
 -- The server stores and records an upload, so its page count is the server's own.
 -- A teacher's login can add neither the row nor the file, nor replace a file,
 -- even if a later migration grants the insert again.
+do $$ begin
+  if has_table_privilege('authenticated', 'public.teacher_uploads', 'insert') then raise exception 'teachers can insert upload rows'; end if;
+end $$;
 grant insert on public.teacher_uploads to authenticated;
 select count(pg_temp.refused(what, 'authenticated', :A, q)) || ' made-up uploads, all refused.' from (values
   ('own upload row with a made-up page count', format('insert into public.teacher_uploads (id, owner_id, name, object_path, mime, size, page_count, content_sha256) select g, %L, ''x'', %L || ''/'' || g, ''image/jpeg'', 1, 1, ''made-up'' from (select gen_random_uuid() g) z', :A, :A)),
@@ -176,7 +179,6 @@ revoke insert on public.teacher_uploads from authenticated;
 
 -- What the server and the teacher's login do still works.
 do $$ declare n int; g uuid := gen_random_uuid(); a text := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; begin
-  if has_table_privilege('authenticated', 'public.teacher_uploads', 'insert') then raise exception 'teachers can insert upload rows'; end if;
   set local role service_role;
   insert into public.teacher_uploads (id, owner_id, name, object_path, mime, size, content_sha256) values (g, a::uuid, 'n', a || '/' || g, 'image/jpeg', 1, 'new');
   get diagnostics n = row_count; if n <> 1 then raise exception 'the server cannot record an upload'; end if;
