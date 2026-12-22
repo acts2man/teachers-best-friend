@@ -162,9 +162,9 @@ export function rubricLevel(score: number, max: number): MasteryLevelInfo {
   return masteryLevel4(max > 0 && max !== 4 ? (score / max) * 4 : score);
 }
 
-/** How writing reads beside those levels (lib/rubric-evidence.ts). */
+/** How a 0–4 score reads beside those levels (lib/rubric-evidence.ts). */
 export const RUBRIC_LEVELS_NOTE =
-  "Writing keeps its rubric levels: Beginning 0–1.9, Approaching 2.0–2.9, Proficient 3.0–3.4, Exceeding 3.5–4. Averaged with percentage scores, a 2 counts as 60%, a 3 as 80% and a 4 as 100%.";
+  "Writing and Standards-Based tests keep their 0–4 levels: Beginning 0–1.9, Approaching 2.0–2.9, Proficient 3.0–3.4, Exceeding 3.5–4. Averaged with percentage scores, a 2 counts as 60%, a 3 as 80% and a 4 as 100%.";
 
 /** The plain-language rule, for method notes and reports. */
 export const MASTERY_LEVELS_NOTE =
