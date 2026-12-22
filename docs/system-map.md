@@ -577,9 +577,13 @@ computer can share one scan. They are separate from the workspace.
   - grading first takes this browser's lock (`lib/scan-lock.ts`, one tab at a time, let go when the panel closes) and then the
     account (`claim`, one device at a time), so two that start together send the class once
     (SCAN-11). An account that cannot be reached does not stop the grading;
-  - Confirm & save asks the account the same way first (`savable`, `claim(false)`): a correction or
-    a save made on the other device since the last check is shown, and nothing is saved until the
-    teacher taps again. Before 22 Dec 2026 it saved what was on screen over the correction;
+  - Confirm & save and Score take the same lock and ask the account the same way first
+    (`whenSavable`, `claim`): a correction made on the other device since the last check is shown,
+    also when it comes in with a save already on its way, and nothing is saved until the teacher
+    taps again. Before 22 Dec 2026 it saved what was on screen over the correction. The device that
+    is saving is noted like one that grades, so the other cannot score the same essays. Its rows
+    cannot be changed meanwhile, and a page that comes in during the save outlives the clear
+    (`sync.clear(taken)`);
   - a poll asked before one of this device's own saves or clears, and answered after it, is
     dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the
     screen until a later poll, and brought a cleared or already saved scan back

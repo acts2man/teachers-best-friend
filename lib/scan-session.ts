@@ -677,8 +677,16 @@ export function withoutSeen(state: unknown, seen: Set<string>): ScanSession | nu
 
 /** The same scan, whichever device is noted as grading it. */
 export function sameScan(a: ScanSession | null, b: ScanSession | null): boolean {
-  const strip = (s: ScanSession | null) => s && { ...s, grading: null };
+  // Read the way the account's copy is read: a screen always carries its own
+  // failed-page list, even empty, and a merge leaves empty ones out.
+  const strip = (s: ScanSession | null) => s && { ...(parseSession(s) ?? s), grading: null };
   return canonical(strip(a)) === canonical(strip(b));
+}
+/** The same pages, students and answers, whatever pages either device could
+ * not upload: what grading or saving a class rests on. */
+export function sameClass(a: ScanSession | null, b: ScanSession | null): boolean {
+  const work = (s: ScanSession | null) => s && { ...s, failed: undefined, dismissed: undefined };
+  return sameScan(work(a), work(b));
 }
 
 /** Stable text for "has anything changed since we last agreed". */

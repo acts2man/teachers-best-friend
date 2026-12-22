@@ -451,8 +451,11 @@ export function ClassScanPanel({
       clearInterval(t);
     };
   }, []);
+  // Scoring a class set of essays takes minutes: noted like grading, so the
+  // other device does not score them too.
+  const working = scanning || saving;
   useEffect(() => {
-    if (!scanning) return;
+    if (!working) return;
     const beat = () => setGradingAt(Date.now());
     const first = setTimeout(beat, 0);
     const t = setInterval(beat, 30_000);
@@ -460,7 +463,7 @@ export function ClassScanPanel({
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [scanning]);
+  }, [working]);
   // This tab's own pages are never another device's (review of #194).
   const ownFailed = useMemo(
     () => [...failedPages.map((f) => f.key), ...lostPages.map((f) => f.key)],
@@ -567,9 +570,9 @@ export function ClassScanPanel({
           ...session,
           // This device's own note while it grades; otherwise keep the other
           // device's, so saving here never erases it.
-          grading: scanning && gradingAt ? { device, at: gradingAt } : remoteGrading,
+          grading: working && gradingAt ? { device, at: gradingAt } : remoteGrading,
         },
-      [session, scanning, gradingAt, remoteGrading, device],
+      [session, working, gradingAt, remoteGrading, device],
     ),
     apply: applyRemote,
     // Also while the camera is open or a student is still uploading: the piles
@@ -1433,7 +1436,7 @@ export function ClassScanPanel({
 
   /** After a save: the class is saved, but these pages were never graded.
    * They stay on screen as the next scan to grade; nothing else carries over. */
-  function keepForNextGrading(left: Page[][], opts?: { silent?: boolean }) {
+  function keepForNextGrading(left: Page[][], taken: string[], opts?: { silent?: boolean }) {
     const count = left.flat().length;
     const keptIds = new Set(left.flat().map((p) => p.bodyId));
     // The saved scan is finished, exactly as reset() finishes it: give back
@@ -1442,7 +1445,7 @@ export function ClassScanPanel({
     // in (#144 review, round 2). The kept pages are then saved as a NEW scan
     // by the next session save.
     void releaseStack(pageUploadIds.filter((id) => !keptIds.has(id)));
-    void sync.clear();
+    void sync.clear(taken);
     setRemoteGrading(null);
     // Pages already paid for stay marked so: the cost shown for grading the
     // rest must not price them again.
@@ -1476,7 +1479,8 @@ export function ClassScanPanel({
     );
   }
 
-  function reset() {
+  /** `taken`: after a save, the pages it was made from (see `sync.clear`). */
+  function reset(taken?: string[]) {
     clearFailed();
     // Starting over clears the other devices' counts too (review of #194).
     setRemoteFailed({});
@@ -1485,7 +1489,7 @@ export function ClassScanPanel({
     // charged, so this cannot be used to undo work already delivered.
     void releaseStack(pageUploadIds);
     // And clear it from the account, so the other device clears too.
-    void sync.clear();
+    void sync.clear(taken);
     setRemoteGrading(null);
     setPaidIds(new Set());
     setProgress(null);
@@ -2492,14 +2496,15 @@ export function ClassScanPanel({
       (g) => !!g.studentId && writingRowSaved(savedAssessment, g.studentId, g.pageUploadIds),
     );
 
+    const taken = piles.flat().map((p) => p.bodyId);
     const scored = graded + alreadyScored;
     const failed = rows.length - scored;
     if (outOfScans) {
       // One accurate message (SF5): no "Press Done" and "pages are saved" at
       // once. Already-scored students' pages are covered above, so they are
       // not kept as ungraded. keepForNextGrading stays silent here.
-      if (left.length) keepForNextGrading(left, { silent: true });
-      else reset();
+      if (left.length) keepForNextGrading(left, taken, { silent: true });
+      else reset(taken);
       toast.error(
         scored +
           " of " +
@@ -2510,8 +2515,8 @@ export function ClassScanPanel({
       );
       return;
     }
-    if (left.length) keepForNextGrading(left);
-    else reset();
+    if (left.length) keepForNextGrading(left, taken);
+    else reset(taken);
     toast.success(
       scored +
         " student" +
@@ -2530,13 +2535,25 @@ export function ClassScanPanel({
 
   /** Asks the account, just before a class is saved, whether the other device
    * has changed the scan: a correction made there seconds ago was saved over,
-   * and pages added there were cleared unseen. If so, it is on screen now. */
-  async function savable(): Promise<boolean> {
+   * and pages added there were cleared unseen. If so, it is on screen now.
+   * One tab and one device at a time, as for grading. Then runs `go`. */
+  async function whenSavable(go: () => Promise<void>) {
     setSaving(true);
-    const changed = (await sync.claim(false)) !== "ok";
-    setSaving(false);
-    if (changed) toast.info("Your other device just changed this class. Nothing is saved yet: check it, then save again.");
-    return !changed;
+    const letGo = await takeScanLock(a.id);
+    lockRef.current = letGo;
+    try {
+      const mine = letGo ? await sync.claim() : "tab";
+      if (mine === "ok") return await go();
+      setSaving(false);
+      toast.info(
+        mine === "changed"
+          ? "Your other device just changed this class. Nothing is saved yet: check it, then save again."
+          : "This class is being graded or saved " + (mine === "tab" ? "in another tab" : "on your other device") + ". Nothing was saved here.",
+      );
+    } finally {
+      letGo?.();
+      lockRef.current = null;
+    }
   }
 
   /** `replaceConfirmed`: the teacher's answer to the re-scan question (G5);
@@ -2619,7 +2636,7 @@ export function ClassScanPanel({
           return;
         }
       }
-      if (await savable()) await gradeWritingAndSave(kept, replaceConfirmed === true);
+      await whenSavable(() => gradeWritingAndSave(kept, replaceConfirmed === true));
       return;
     }
     // Students this scan would re-grade who already have grades the teacher
@@ -2637,7 +2654,11 @@ export function ClassScanPanel({
         return;
       }
     }
-    if (!(await savable())) return;
+    await whenSavable(() => saveMatched(kept, replaceConfirmed === true));
+  }
+
+  async function saveMatched(kept: ResolvedGroup[], replaceConfirmed: boolean) {
+    if (!groups) return;
     setSaving(true);
     const result = applyScannedGroups(
       a,
@@ -2651,7 +2672,7 @@ export function ClassScanPanel({
         detectedName: g.detectedName,
         seenFits: g.seenFits,
       })),
-      { replaceConfirmed: replaceConfirmed === true },
+      { replaceConfirmed },
     );
     const ok = await save(
       {
@@ -2677,8 +2698,9 @@ export function ClassScanPanel({
       // pages the other device added mid-grade -- are kept for the next
       // grading instead of cleared with the rest (G1).
       const left = pagesWithoutRow(piles, groups, discarded, rowSaved);
-      if (left.length) keepForNextGrading(left);
-      else reset();
+      const taken = piles.flat().map((p) => p.bodyId);
+      if (left.length) keepForNextGrading(left, taken);
+      else reset(taken);
       // Straight into grading by question, not the one-student-at-a-time list
       // further down: after confirming names Michael ended up working student
       // by student, which is the slow way through a class set.
@@ -3179,7 +3201,7 @@ export function ClassScanPanel({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep my pages</AlertDialogCancel>
-                <AlertDialogAction onClick={reset}>Start over</AlertDialogAction>
+                <AlertDialogAction onClick={() => reset()}>Start over</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -3302,8 +3324,9 @@ export function ClassScanPanel({
         <div className="read-document-status" role="status">
           <LoaderCircle className="spin" size={18} />
           <p>
-            This class is being graded {elsewhere}. The students will appear here
-            when it&rsquo;s done.
+            {groups
+              ? `This class is being graded or saved ${elsewhere}.`
+              : `This class is being graded ${elsewhere}. The students will appear here when it’s done.`}
           </p>
         </div>
       )}
@@ -3389,6 +3412,7 @@ export function ClassScanPanel({
                   {g.detectedName ? " · read as “" + g.detectedName + "”" : " · no name read"}
                 </span>
                 <Pick
+                  disabled={saving}
                   label={
                     g.candidateIds.length
                       ? "Which " + (firstNameRead(g) || "student") + "?"
@@ -3440,6 +3464,7 @@ export function ClassScanPanel({
                   <input
                     className="class-scan-name-input"
                     aria-label="New student name"
+                    disabled={saving}
                     value={g.name}
                     onChange={(e) => updateGroup(g.key, { name: e.target.value })}
                     placeholder="Student name"
@@ -3454,6 +3479,7 @@ export function ClassScanPanel({
                     <span className="cell-meta">Best guess: {suggested.name}</span>
                     <Action
                       variant="secondary small"
+                      disabled={saving}
                       onClick={() => chooseStudent(g, "existing:" + suggested.id)}
                     >
                       <Check size={14} /> Use {suggested.name}
@@ -3508,7 +3534,7 @@ export function ClassScanPanel({
                 type="button"
                 className="icon-button"
                 aria-label={discarded.has(g.key) ? "Keep this group" : "Discard this group"}
-                disabled={!!splitting}
+                disabled={saving || !!splitting}
                 onClick={() => toggleDiscard(g.key)}
               >
                 {discarded.has(g.key) ? <Check size={16} /> : <X size={16} />}
@@ -3552,7 +3578,7 @@ export function ClassScanPanel({
           )}
           <div className="review-heading-actions">
             <Action
-              disabled={saving || busy || busyScanning || !!splitting || undecided.length > 0 || writingDuplicate}
+              disabled={saving || busy || busyScanning || gradingElsewhere || !!splitting || undecided.length > 0 || writingDuplicate}
               onClick={() => void saveAll()}
             >
               {saving ? <LoaderCircle className="spin" size={16} /> : <Users size={16} />}

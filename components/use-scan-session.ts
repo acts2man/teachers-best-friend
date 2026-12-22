@@ -8,6 +8,7 @@ import {
   mergeSessions,
   parseSession,
   releaseGrading,
+  sameClass,
   sameScan,
   scanPollMs,
   shortId,
@@ -636,14 +637,20 @@ export function useScanSession({
     }
   }, [assessmentId, device, available]);
 
-  /** The class was saved or the teacher started over: clear it everywhere. */
-  const clear = useCallback(async () => {
+  /**
+   * The class was saved or the teacher started over: clear it everywhere.
+   * `taken`: the pages the save was made from. One that came in while it ran
+   * was neither graded nor saved, so it stays.
+   */
+  const clear = useCallback(async (taken?: string[]) => {
     const c = channel(assessmentId);
     c.cleared++;
     const synced = readSynced(assessmentId);
     const its = scan.current || synced?.scan || "";
-    const seen = [latest.current, base.current, ...unanswered.current].flatMap((s) => (s ? s.piles.flat().map((p) => p.bodyId) : []));
-    c.owed.set(its, [...new Set([...(c.owed.get(its) ?? []), ...[...seen, ...(synced?.pages ?? [])].map(shortId)])]);
+    const pagesOf = (s: ScanSession | null) => (s ? s.piles.flat().map((p) => p.bodyId) : []);
+    const since = new Set(taken ? pagesOf(latest.current).filter((id) => !taken.includes(id)) : []);
+    const seen = [latest.current, base.current, ...unanswered.current].flatMap(pagesOf);
+    c.owed.set(its, [...new Set([...(c.owed.get(its) ?? []), ...[...seen, ...(synced?.pages ?? [])].filter((id) => !since.has(id)).map(shortId)])]);
     rememberOwed(assessmentId);
     scan.current = "";
     agree(null);
@@ -665,21 +672,23 @@ export function useScanSession({
   }, [url, available, assessmentId, agree]);
 
   /**
-   * Takes the scan for this device just before it grades (SCAN-11). The note
-   * each device saves while grading reaches the other a few seconds later; two
+   * Takes the scan for this device just before it grades it (SCAN-11) or saves
+   * the class, so a correction made on the other device a moment ago is not
+   * saved over and no essay is scored by both. The note each device saves while grading reaches the other a few seconds later; two
    * that start in those seconds both sent the class. This asks the account
    * first, and the account takes only one of two saves made from one revision.
    *
-   * "elsewhere": another device has it. "changed": the scan on the account was
-   * newer and is now on screen, so what was about to be graded is out of date.
-   * An account that cannot be reached does not stop a teacher grading.
-   *
-   * `grading` false: about to save the class instead. The same question, since
-   * a correction made on the other device a moment ago must not be saved over;
-   * nobody is noted as grading.
+   * "elsewhere": another device has it. "changed": the scan is not what it was
+   * when this was asked (the account's was newer and is now on screen, here or
+   * through a save that was already on its way), so what was about to be graded
+   * or saved is out of date. An account that cannot be reached does not stop a
+   * teacher.
    */
-  const claim = useCallback(async (grading = true): Promise<"ok" | "elsewhere" | "changed"> => {
+  const claim = useCallback(async (): Promise<"ok" | "elsewhere" | "changed"> => {
     const c = channel(assessmentId);
+    const asked = latest.current;
+    const heldElsewhere = (note: ScanSession["grading"]) =>
+      !!note && note.device !== device && Date.now() - note.at < GRADING_STALE_MS;
     // Grading has gone ahead without the answer: nothing on screen changes now.
     let late = false;
     const run = async (): Promise<"ok" | "elsewhere" | "changed"> => {
@@ -696,7 +705,9 @@ export function useScanSession({
         for (let attempt = 0; attempt < 2; attempt++) {
           const mine = latest.current;
           if (!mine) return "ok";
-          const state = grading ? { ...mine, grading: { device, at: Date.now() } } : mine;
+          // Known already: writing our note now would only replace theirs.
+          if (heldElsewhere(mine.grading)) return "elsewhere";
+          const state = { ...mine, grading: { device, at: Date.now() } };
           scan.current ||= crypto.randomUUID();
           const r = await sendWithin(PATIENCE_MS, { assessmentId, state, baseRevision: revision.current, scan: scan.current });
           if (late) return "ok";
@@ -727,11 +738,11 @@ export function useScanSession({
           const merged = merge(theirs, mine);
           known(remote);
           agree(theirs);
-          const note = theirs.grading;
-          const busy = grading && !!note && note.device !== device && Date.now() - note.at < GRADING_STALE_MS;
+          const busy = heldElsewhere(theirs.grading);
           if (!busy && sameScan(merged, mine)) continue;
           show(merged);
-          return busy ? "elsewhere" : "changed";
+          if (busy) return "elsewhere";
+          if (!sameClass(merged, mine)) return "changed";
         }
         return "ok";
       } catch {
@@ -745,7 +756,7 @@ export function useScanSession({
     };
     const got = await atMost(run(), "ok");
     late = true;
-    return got;
+    return got === "ok" && !sameClass(asked, latest.current) ? "changed" : got;
   }, [assessmentId, url, available, device, merge, agree, known, show]);
 
   return {

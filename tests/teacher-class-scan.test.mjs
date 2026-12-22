@@ -1013,7 +1013,7 @@ test("the review screen asks, blocks and flags rather than defaulting", () => {
   assert.match(ui, /"Which " \+ \(firstNameRead\(g\) \|\| "student"\) \+ "\?"/, "and is asked as a question");
   // (#125 follow-up: it also waits while a "2 different students" split grades.)
   // (#227 review: and while pages are still landing -- busyScanning.)
-  assert.match(ui, /disabled=\{saving \|\| busy \|\| busyScanning \|\| !!splitting \|\| undecided\.length > 0( \|\| writingDuplicate)?\}/, "saving waits for the answer");
+  assert.match(ui, /disabled=\{saving \|\| busy \|\| busyScanning \|\| gradingElsewhere \|\| !!splitting \|\| undecided\.length > 0( \|\| writingDuplicate)?\}/, "saving waits for the answer");
   assert.match(ui, /papers matched to/, "and two papers on one student are named");
   assert.ok(
     !/value=\{g\.studentId \? "existing:" \+ g\.studentId : "new"\}/.test(ui),

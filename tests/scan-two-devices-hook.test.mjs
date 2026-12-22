@@ -456,16 +456,15 @@ test("the same files scanned again and sorted otherwise do not take an old answe
 });
 
 test("saving a class asks the account first: a correction just made elsewhere is shown", async () => {
-  const { a, one, two } = await bothHave(matched());
+  const { one, two } = await bothHave(matched());
   await pass(16000, one, two);
   two.set(choose(two.session, 0, "dee"));
   await pass(1200, two);
   assert.deepEqual(who(one.session), ["ana", "ben"], "not seen yet");
-  assert.equal(await one.out.claim(false), "changed");
+  assert.equal(await one.out.claim(), "changed");
   assert.deepEqual(who(one.session), ["dee", "ben"]);
   one.render();
-  assert.equal(await one.out.claim(false), "ok");
-  assert.equal(a.state.grading ?? null, null, "nobody is noted as grading");
+  assert.equal(await one.out.claim(), "ok");
 });
 
 test("a class the other device has just saved is not graded or saved again here", async () => {
@@ -473,7 +472,7 @@ test("a class the other device has just saved is not graded or saved again here"
   await pass(16000, one, two);
   one.set(null);
   await one.out.clear();
-  assert.equal(await two.out.claim(false), "changed");
+  assert.equal(await two.out.claim(), "changed");
   assert.equal(two.session, null);
   two.render();
   assert.match(two.out.notice, /saved or cleared this class/);
@@ -523,4 +522,68 @@ test("a save waiting its turn as the class is cleared elsewhere does not send it
     await pass(40000, one, two);
     assert.equal(a.state, null, "after " + gap);
   }
+});
+
+// ---- Third independent review of #277 (22 Dec 2026) ----
+
+/** Taps Confirm on `d` while its last answer's save is on its way. */
+async function confirmBesideASave(a, d) {
+  d.set(choose(d.session, 1, "eli"));
+  a.hold = "PUT";
+  await pass(1200, d);
+  const got = d.out.claim();
+  await flush();
+  await a.release();
+  await pass(1200, d);
+  return got;
+}
+
+test("a correction that comes in with a save already on its way stops the saving too", async () => {
+  const { a, one, two } = await bothHave(matched());
+  two.set(choose(two.session, 0, "dee"));
+  await pass(1200, two);
+  assert.equal(await confirmBesideASave(a, one), "changed");
+  assert.deepEqual(who(one.session), ["dee", "eli"], "both answers are on screen");
+  assert.equal(await one.out.claim(), "ok", "and a second tap goes ahead");
+});
+
+test("so does a page the other device added", async () => {
+  const { a, one, two } = await bothHave(matched());
+  two.set({ ...two.session, piles: [...two.session.piles, [page("p9")]] });
+  await pass(1200, two);
+  assert.equal(await confirmBesideASave(a, one), "changed");
+  assert.deepEqual(pages(one.session), ["p1", "p2", "p9"]);
+});
+
+test("a page that comes in while the class is being saved outlives the clear", async () => {
+  const { a, one, two } = await bothHave(matched());
+  two.set({ ...two.session, piles: [...two.session.piles, [page("p9")]] });
+  await pass(20000, one, two);
+  assert.deepEqual(pages(one.session), ["p1", "p2", "p9"]);
+  const cleared = one.out.clear(["p1", "p2"]);
+  one.set(null);
+  await cleared;
+  await pass(20000, one, two);
+  for (const s of [a.state, one.session, two.session]) assert.deepEqual(pages(s), ["p9"]);
+});
+
+test("one device alone is not told that another changed the class", async () => {
+  const a = account();
+  // As the panel hands it over: its own empty failed-page list is always there.
+  const own = (s) => ({ ...s, failed: { one: [] }, dismissed: [] });
+  const one = device(a, "one", own(matched()));
+  await pass(2000, one);
+  a.lose = "PUT";
+  one.set(own(choose(one.session, 1, "eli")));
+  await pass(1200, one);
+  assert.equal(await one.out.claim(), "ok");
+  assert.deepEqual(who(a.state), ["ana", "eli"]);
+});
+
+test("two devices that save one class together: one does, the other is told each time it asks", async () => {
+  const { one, two } = await bothHave(matched());
+  assert.equal(await one.out.claim(), "ok");
+  assert.equal(await two.out.claim(), "elsewhere");
+  two.render();
+  assert.equal(await two.out.claim(), "elsewhere");
 });

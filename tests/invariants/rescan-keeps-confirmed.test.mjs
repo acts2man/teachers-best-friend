@@ -127,7 +127,8 @@ test("all three scan paths ask before a re-scan can replace confirmed grades", (
   const save = panel.slice(panel.indexOf("async function saveAll("));
   const beforeApply = save.slice(0, save.indexOf("applyScannedGroups("));
   assert.match(beforeApply, /confirmedGradesAtRisk\(a, scannedIds\)\.answers > 0[\s\S]*setAskRescan\(scannedIds\);\s*return;/, "the class scan asks before applying");
-  assert.match(save, /\{ replaceConfirmed: replaceConfirmed === true \}/, "and replaces only on the teacher's Replace");
+  assert.match(beforeApply, /whenSavable\(\(\) => saveMatched\(kept, replaceConfirmed === true\)\)/, "and replaces only on the teacher's Replace");
+  assert.match(save, /applyScannedGroups\([\s\S]*?\{ replaceConfirmed \},\s*\);/, "which is what the save is given");
   const one = strip("components/teacher-scan.tsx");
   assert.match(one, /mode === "responses" && rescanRisk\.answers > 0\s*\?\s*setAskRescan\(true\)/, "the one-student scan asks before reading");
   // The review screen's "Upload pages" / "Take a photo" for one student too.
