@@ -117,6 +117,18 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - `name_strip`, `catalog` and `key_check` are free (`lib/page-ledger.ts:31`), within limits (§1.17).
 - A failed run releases only the pages it never graded: `ungradedReservations`
   (`lib/teacher-class-scan.ts:1251-1268`), applied at `components/teacher-class-scan.tsx:830`.
+- **What the teacher sees** (22 Dec 2026, built, not yet live). `components/credits-meter.tsx` shows the
+  balance at the top of the sidebar and, under 768px, in the top bar. It is the server's number:
+  `/api/quota` calls `scan_quota_status()`, which counts with `current_period_scan_count()`, the same
+  function `charge_pages` refuses on, so pages held for a running scan are already off it. It asks for
+  the account being viewed, not `my_scan_quota()`, which answered for the app manager during "view as".
+  It is read again on `announceScanComplete()` (held, released, finished or failed), on coming back to the
+  tab, and once more after a failed read; a failed read keeps the last number. Both elements carry
+  `data-tour="credits"`, and the plan card `data-tour="plan"`, for the guided walkthrough.
+- `/billing` ("Plan and credits") adds held credits, the renewal date and a breakdown from
+  `credit_summary()` (`20261222090000`, server only). It picks rows with the same conditions as
+  `current_period_scan_count()`. **Change one and change the other**; `tests/credit-summary-sql.test.mjs`
+  fails if they add up differently. Beta accounts have a real allowance (5,000) and see it like anyone else.
 
 ### 1.4 Name pass (`name_strip`, AI)
 

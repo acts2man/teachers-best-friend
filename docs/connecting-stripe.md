@@ -211,7 +211,7 @@ Save.
 ### 11. Run a test checkout
 
 1. Sign in to the app with a test teacher account.
-2. Go to **Plan and billing** in the left sidebar.
+2. Go to **Plan and credits** in the left sidebar.
 3. The buttons should now read **Choose Tier 1** and so on, not "Opening
    soon". *If they still say "Opening soon", one of the five variables is
    missing or the redeploy has not finished.*

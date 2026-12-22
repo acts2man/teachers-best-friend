@@ -3,6 +3,7 @@ import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { billingEnabled } from "@/lib/billing/config";
 import { readBilling } from "@/lib/billing/server";
+import { parseCreditSummary } from "@/lib/credit-summary";
 
 /**
  * Everything the billing page needs to draw itself.
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
       throw new HttpError(503, "Plans are not available on this host yet.");
     const svc = createServiceClient();
 
-    const [{ data: plans, error }, state] = await Promise.all([
+    const [{ data: plans, error }, state, credits] = await Promise.all([
       svc
         .from("plans")
         .select("id, name, price_cents, scan_quota")
@@ -33,11 +34,16 @@ export async function GET(request: Request) {
         .gt("price_cents", 0)
         .order("sort_order"),
       readBilling(svc, teacher),
+      svc.rpc("credit_summary", { p_teacher: teacher }),
     ]);
     if (error) {
       console.error("Reading plans failed", error.message);
       throw new HttpError(500, "Couldn’t load the plans. Please try again.");
     }
+
+    // Not fatal: the plan and the prices are still worth showing. The page
+    // says the usage could not be loaded rather than showing a zero.
+    if (credits.error) console.error("credit_summary failed", credits.error.message);
 
     // The teacher's own plan is read separately so a plan they are on but that
     // is no longer listed -- beta, today -- still shows its real name and
@@ -58,6 +64,7 @@ export async function GET(request: Request) {
       {
         billingEnabled: billingEnabled(),
         plans: plans ?? [],
+        credits: credits.error ? null : parseCreditSummary(credits.data),
         current: state
           ? {
               planId: state.planId,
