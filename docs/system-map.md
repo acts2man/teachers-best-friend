@@ -664,7 +664,7 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   an unfinished scan (`lib/unfinished-here.ts`): storage and sign-in belong to one address and do not
   follow. Changing it again: the runbook in `README.md`.
 - **A change to an account that does not exist is refused** (`NO_SUCH_ACCOUNT`) and leaves no audit line:
-  status, plan, admin and app-manager role (`20261222080000_missing_accounts_and_long_support_messages.sql`).
+  status, plan, admin and app-manager role (`20261222100000_missing_accounts_and_long_support_messages.sql`).
   The same file caps a support message at 10,000 characters; the form stops there too
   (`MAX_MESSAGE`, `lib/support-client.ts`).
 - **Every admin action that changes or reads out something writes its audit line first** and does

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { startScratchPg } from "./helpers/scratch-pg.mjs";
 
-const MIGRATION = "supabase/migrations/20261222080000_missing_accounts_and_long_support_messages.sql";
+const MIGRATION = "supabase/migrations/20261222100000_missing_accounts_and_long_support_messages.sql";
 const ADMIN = "11111111-1111-4111-8111-111111111111";
 const TEACHER = "22222222-2222-4222-8222-222222222222";
 const NOBODY = "33333333-3333-4333-8333-333333333333";
