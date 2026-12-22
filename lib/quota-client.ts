@@ -17,7 +17,8 @@ export type Quota = {
   canScan: boolean;
 };
 
-/** Fired after any analysis finishes, so the meter refreshes without a poll. */
+/** Fired whenever credits are held, spent or given back, so the meter refreshes
+ * without a poll. */
 export const SCAN_COMPLETE_EVENT = "tbf:scan-complete";
 
 export function announceScanComplete() {

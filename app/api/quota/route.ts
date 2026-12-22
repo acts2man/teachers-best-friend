@@ -1,4 +1,5 @@
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
+import { hasSupabaseConfig } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { owningTeacherId, guardOrigin, apiError, HttpError } from "@/lib/teacher-server";
 
 type QuotaRow = {
@@ -12,15 +13,17 @@ type QuotaRow = {
 export async function GET(request: Request) {
   try {
     guardOrigin(request);
-    await owningTeacherId();
+    const teacher = await owningTeacherId();
     if (!hasSupabaseConfig())
       throw new HttpError(503, "Plans are not available on this host yet.");
-    // my_scan_quota is granted to authenticated and scopes itself to
-    // auth.uid(), so it runs with the signed-in user's session client.
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("my_scan_quota");
+    // Asked for by id, not through my_scan_quota(), which answers for whoever
+    // is signed in: an app manager viewing a teacher's account saw their own
+    // credits there. The id comes from the session, never from the request.
+    const { data, error } = await createServiceClient().rpc("scan_quota_status", {
+      p_teacher: teacher,
+    });
     if (error) {
-      console.error("my_scan_quota failed", error.code ?? "", error.message);
+      console.error("scan_quota_status failed", error.code ?? "", error.message);
       throw new HttpError(500, "Couldn’t load your plan. Please try again.");
     }
     const row = (Array.isArray(data) ? data[0] : data) as
