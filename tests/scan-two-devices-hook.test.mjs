@@ -652,3 +652,13 @@ test("a note dated an hour ahead does not hold the class", () => {
   assert.ok(S.gradingElsewhere({ grading: { device: "x", at: at + 30000 } }, "me", at));
   assert.ok(!S.gradingElsewhere({ grading: { device: "x", at: at + 3600000 } }, "me", at));
 });
+
+// ---- Fifth independent review of #277 (22 Dec 2026) ----
+
+test("the same picture on two rows is not a change, whichever is set aside", () => {
+  const twins = [row("group-0", "p1", "ana"), row("group-1", "p1", "ben")];
+  for (const aside of [[], ["group-0"], ["group-1"]])
+    assert.deepEqual(S.changedPapers({ groups: twins, discarded: new Set(aside) }, { groups: twins, discarded: aside }), []);
+  const swapped = [twins[0], { ...twins[1], studentId: "cy", name: "cy" }];
+  assert.deepEqual(S.changedPapers({ groups: twins, discarded: new Set() }, { groups: swapped, discarded: [] }).map((c) => c.was.key), ["group-1"]);
+});

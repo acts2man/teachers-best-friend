@@ -333,9 +333,32 @@ await Promise.all([
     // One made a moment before it was told.
     a.session = { ...a.session, revision: a.session.revision + 1, state: { ...a.session.state, groups: a.session.state.groups.map((g, i) => (i ? g : { ...g, studentId: idOf("Ella S."), name: "Ella S." })) } };
     ok(await until(async () => (await one.page.getByText("1 paper was changed on your other device while this class was being saved").count()) > 0, 10000), "it says so");
-    ok((await one.page.getByText("Check the scores of Amelia R., saved before the change").count()) > 0, "and whose scores to check");
+    ok((await one.page.getByText("Check the scores of Amelia R.").count()) > 0, "and whose scores to check");
     ok(same(await one.whose(), [idOf("Ella S."), idOf("Benjamin L."), idOf("Chloe M.")]), "and shows the new match");
     ok(await until(() => a.session.state !== null && a.session.state.grading === null, 8000), "the scan is kept, and nobody is saving it");
+  }),
+  scenario("a new student in a class changed while it is saved", async (make, ok) => {
+    const a = account({ state: matching(row(0, "Amelia R.", { studentId: null, name: "Pat Quinn", detectedName: "Pat Quinn" }), row(1, "Benjamin L.")) });
+    a.saveMs = 2000;
+    const one = await tab(await make(a));
+    await one.save.click();
+    await one.page.waitForTimeout(1200);
+    a.session = { ...a.session, revision: a.session.revision + 1, state: { ...a.session.state, groups: a.session.state.groups.map((g, i) => (i ? { ...g, studentId: idOf("Ella S."), name: "Ella S." } : g)) } };
+    await one.page.getByText("1 paper was changed on your other device").waitFor({ timeout: 10000 });
+    await one.page.waitForTimeout(500);
+    const [pat] = await one.whose();
+    ok(!!pat && !base.students.some((s) => s.id === pat), "the new student is matched to the one just added " + JSON.stringify(pat));
+    await one.save.click();
+    ok(await until(() => a.session.state === null, 15000), "a second tap finishes");
+    ok((await one.page.getByText("(1 new)").count()) <= 1, "and adds nobody again");
+  }),
+  scenario("the same picture twice in one class", async (make, ok) => {
+    const twin = { pageUploadIds: ["s0"] };
+    const state = matching(row(0, "Amelia R.", twin), row(1, "Amelia R.", twin));
+    const a = account({ state: { ...state, discarded: ["group-1"] } });
+    const one = await tab(await make(a));
+    await one.save.click();
+    ok(await until(() => a.session.state === null, 8000), "with the copy discarded, it saves on the first tap");
   }),
   scenario("Start over beside pages it has not seen", async (make, ok) => {
     const a = account();

@@ -1562,6 +1562,8 @@ export function applyScannedGroups(
   } = {},
 ) {
   const newStudents: Student[] = [];
+  /** The student made for each group that had none, by the group's place. */
+  const createdFor = new Map<number, Student>();
   const responsesByStudent = new Map<string, StudentResponse[]>();
   const studentUploadIds: Record<string, string[]> = {};
   let colorOffset = students.length;
@@ -1578,7 +1580,7 @@ export function applyScannedGroups(
   // whose work a page is. A created student is numbered instead.
   const usedNames = students.map((s) => s.name);
   const scanned: string[] = [];
-  for (const group of groups) {
+  for (const [place, group] of groups.entries()) {
     if (!group.pageUploadIds.length || !group.responses.length) continue;
     let studentId =
       group.studentId && onRoster.has(group.studentId) ? group.studentId : null;
@@ -1598,6 +1600,7 @@ export function applyScannedGroups(
       };
       colorOffset++;
       newStudents.push(created);
+      createdFor.set(place, created);
       studentId = created.id;
     }
     // Same rule as the single-student path: a later batch is another page of
@@ -1652,6 +1655,7 @@ export function applyScannedGroups(
     students: [...students, ...newStudents],
     assessment: dated,
     newStudents,
+    createdFor,
     studentCount: touchedIds.size,
   };
 }

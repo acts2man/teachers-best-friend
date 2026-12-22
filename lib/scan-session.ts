@@ -571,7 +571,10 @@ export function changedPapers(
   const rows = now.groups;
   const out: { was: ResolvedGroup; is: ResolvedGroup | null }[] = [];
   for (const was of then.groups) {
-    const is = rows.find((g) => g.pageUploadIds.join() === was.pageUploadIds.join()) ?? null;
+    // By its own key first: the same picture scanned twice keeps one id, so
+    // two rows can hold the same pages.
+    const alike = rows.filter((g) => g.pageUploadIds.join() === was.pageUploadIds.join());
+    const is = alike.find((g) => g.key === was.key) ?? alike[0] ?? null;
     const aside = then.discarded.has(was.key);
     const student =
       !!is &&

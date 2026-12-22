@@ -572,8 +572,14 @@ export function ClassScanPanel({
           // This device's own note while it grades; otherwise keep the other
           // device's, so saving here never erases it. A note of its own that
           // came back with a merge is not kept once the work has ended.
+          // One this panel did not write is another tab's, or a save still
+          // running from before the teacher left this page and came back.
           grading:
-            working && gradingAt ? { device, at: gradingAt } : remoteGrading?.device === device ? null : remoteGrading,
+            working && gradingAt
+              ? { device, at: gradingAt }
+              : gradingAt && remoteGrading?.device === device
+                ? null
+                : remoteGrading,
         },
       [session, working, gradingAt, remoteGrading, device],
     ),
@@ -2380,6 +2386,10 @@ export function ClassScanPanel({
     let alreadyScored = 0;
     let outOfScans = false;
     let saveFailed = false;
+    let takenOver = false;
+    // An account that does not answer is asked once, not once per essay: each
+    // time costs ten seconds.
+    let unreachable = false;
 
     // New students exist only in the browser until a save writes them, and the
     // scoring call checks its studentId against the SAVED workspace, so a new
@@ -2473,7 +2483,13 @@ export function ClassScanPanel({
         }
         // Asked again before anything is filed: an essay takes long enough to
         // score for the other device to have changed whose it is.
-        await sync.claim();
+        if (!unreachable) {
+          const asked = Date.now();
+          takenOver = (await sync.claim()) === "elsewhere";
+          unreachable = Date.now() - asked > 8000;
+        }
+        // The other device has the class now, and scores all of it.
+        if (takenOver) break;
         if (isChanged(row)) continue;
         const willGrade = responses.length > 0;
         setStatus("Scored " + (done + 1) + " of " + rows.length + "…");
@@ -2488,7 +2504,7 @@ export function ClassScanPanel({
         if (willGrade) graded++;
         done++;
       }
-      await sync.claim();
+      if (!takenOver && !unreachable) await sync.claim();
     } catch (e) {
       toast.error(describeFailure(e, "The class set couldn’t be scored. The pages are saved.", PAGES_KEPT));
     } finally {
@@ -2498,6 +2514,10 @@ export function ClassScanPanel({
     // A save that genuinely failed leaves the scan as it is -- the workspace
     // was not persisted, so clearing or releasing now would strand it.
     if (saveFailed) return;
+    if (takenOver) {
+      toast.info("Your other device is scoring this class now, so this one stopped. The students scored so far are saved.");
+      return;
+    }
 
     // Which pages are done, judged from the workspace the loop just saved and
     // the rows' real student ids (new students included) -- NOT the stale
@@ -2572,7 +2592,10 @@ export function ClassScanPanel({
       // Also what changed before the claim began: the save is made from the
       // rows as they were at the tap.
       if (mine === "ok" && changedPapers({ groups: groups ?? [], discarded }, sync.current()).length) mine = "changed";
-      if (mine === "ok") return await go();
+      if (mine === "ok") {
+        toast.dismiss("scan-changed-" + a.id);
+        return await go();
+      }
       setSaving(false);
       toast.info(
         mine === "changed"
@@ -2694,12 +2717,16 @@ export function ClassScanPanel({
     toast.warning(
       (moved.length === 1 ? "1 paper was" : moved.length + " papers were") +
         " changed on your other device while this class was being saved. " +
-        (names.length ? "Check the scores of " + names.join(", ") + ", saved before the change. " : "") +
         "Check the matches here, then tap " +
         button +
         " again.",
       { id: "scan-changed-" + a.id, duration: Infinity },
     );
+    // On its own: it still holds once the class is saved again.
+    if (names.length)
+      toast.warning("Check the scores of " + names.join(", ") + ": they were saved before your other device changed the match.", {
+        duration: Infinity,
+      });
   }
 
   async function saveMatched(kept: ResolvedGroup[], replaceConfirmed: boolean) {
@@ -2742,6 +2769,17 @@ export function ClassScanPanel({
     setSaving(false);
     const moved = ok ? changedPapers({ groups, discarded }, sync.current()) : [];
     if (moved.length) {
+      // The new students are on the roster now: left "new", the next save
+      // would add each of them a second time.
+      setGroups((prev) =>
+        prev
+          ? prev.map((g) => {
+              const at = kept.findIndex((k) => k.key === g.key && k.pageUploadIds.join() === g.pageUploadIds.join());
+              const made = result.createdFor.get(at);
+              return made && !g.studentId && g.name === kept[at].name ? { ...g, studentId: made.id, name: made.name } : g;
+            })
+          : prev,
+      );
       sayChanged(moved, new Set(moved.filter((m) => kept.includes(m.was)).map((m) => m.was.key)), "Confirm & save");
       return;
     }
