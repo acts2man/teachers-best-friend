@@ -21,6 +21,10 @@ import { onlyFailedChanged } from "@/lib/scan-session";
  *
  * Writes are conditional on the revision the device last saw, so two devices
  * cannot silently overwrite each other; the client merges on a 409.
+ *
+ * A device that has seen a scan (baseRevision above 0) is refused when there is
+ * no scan any more: it was saved or started over, and a save still on its way
+ * must not bring it back. The answer is a 409 with no state.
  */
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
@@ -32,6 +36,12 @@ const putInput = z.object({
   state: z.record(z.string(), z.unknown()),
   baseRevision: z.number().int().min(0),
 });
+
+/** A new scan's first revision: seconds since 2026, so it is always higher
+ * than any revision of the scan before it. Counting from 1 again, a device
+ * still holding the old scan could match the new one's number by chance: its
+ * save replaced the new scan, or it never noticed there was one. */
+const firstRevision = () => Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000);
 
 function unavailable() {
   // The single-node deployment has no account storage: the client keeps its
@@ -88,22 +98,33 @@ export async function PUT(request: Request) {
     const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
     if (!existing) {
-      // Nothing live: write fresh (over an expired row, if there is one).
+      if (baseRevision > 0)
+        return Response.json({ state: null, revision: 0 }, { status: 409, headers: NO_STORE });
+      // Nothing live: write fresh, once any expired row is out of the way.
+      const old = await svc
+        .from("class_scan_sessions")
+        .delete()
+        .eq("teacher_id", teacher)
+        .eq("assessment_id", assessmentId)
+        .lt("expires_at", new Date().toISOString());
+      if (old.error) throw new HttpError(500, "Couldn’t save the scan in progress.", old.error.message);
       const { data, error } = await svc
         .from("class_scan_sessions")
-        .upsert(
-          {
-            teacher_id: teacher,
-            assessment_id: assessmentId,
-            state,
-            revision: baseRevision + 1,
-            updated_at: new Date().toISOString(),
-            expires_at: expires,
-          },
-          { onConflict: "teacher_id,assessment_id" },
-        )
+        .insert({
+          teacher_id: teacher,
+          assessment_id: assessmentId,
+          state,
+          revision: firstRevision(),
+          updated_at: new Date().toISOString(),
+          expires_at: expires,
+        })
         .select("revision")
         .single();
+      // The other device's first save got there in between.
+      if (error?.code === "23505") {
+        const now = await current(teacher, assessmentId);
+        return Response.json(now ? { state: now.state, revision: now.revision } : { state: null, revision: 0 }, { status: 409, headers: NO_STORE });
+      }
       if (error) throw new HttpError(500, "Couldn’t save the scan in progress.", error.message);
       return Response.json({ revision: data.revision }, { headers: NO_STORE });
     }

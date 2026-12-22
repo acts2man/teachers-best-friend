@@ -20,7 +20,8 @@ import { analyzeRequest, resumeScan, isRetryableAnalyzeError } from "@/lib/analy
 import { uploadFile, type UploadOptions } from "@/lib/upload-client";
 import { dropBody, readJson } from "@/lib/utils";
 import { splitForClassScan, uprightPage } from "@/lib/image-prep";
-import { isPdf, keepPdfMark, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
+import { isLockedPdf, isPdf, keepPdfMark, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limit";
 import { PAGES_KEPT, describeFailure, useOnline } from "@/lib/connection";
 import { announceScanComplete, isOutOfScans, SEE_PLANS } from "@/lib/quota-client";
 import { gradeButtonLabel, stackCost } from "@/lib/scan-cost";
@@ -53,6 +54,7 @@ import {
   parseProgress,
   planResume,
   pileForNewStudent,
+  addToPile,
   placeRetriedPage,
   rowLinesUpWith,
   addOpensNewPile,
@@ -61,6 +63,8 @@ import {
   type ScanProgress,
   type ScanSession,
 } from "@/lib/scan-session";
+import { onScanLockFree, takeScanLock } from "@/lib/scan-lock";
+import { alignRows, alignRun } from "@/lib/scan-merge";
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
 import { Action, Pick, Pill, SectionTitle, Score } from "./teacher-shared";
@@ -544,6 +548,12 @@ export function ClassScanPanel({
       const run = { names: [], ids: restoredIds, nameIds: restoredIds.map(() => null) };
       shownRunRef.current = run;
       setShownRun(run);
+    } else if (shownRunRef.current && restoredIds.length) {
+      const run = alignRun(shownRunRef.current, restoredIds);
+      if (run !== shownRunRef.current) {
+        shownRunRef.current = run;
+        setShownRun(run);
+      }
     }
     resumeRef.current = false;
   }
@@ -605,11 +615,15 @@ export function ClassScanPanel({
     onCameraControl?.({ state: cameraControlState, open: openCameraNow });
     return () => onCameraControl?.(null);
   }, [cameraControlState, openCameraNow, onCameraControl]);
+  // Another tab of this browser is grading this test (lib/scan-lock.ts).
+  const [otherTab, setOtherTab] = useState(false);
   const gradingElsewhere =
-    !!remoteGrading &&
-    remoteGrading.device !== device &&
-    now > 0 &&
-    now - remoteGrading.at < GRADING_STALE_MS;
+    otherTab ||
+    (!!remoteGrading &&
+      remoteGrading.device !== device &&
+      now > 0 &&
+      now - remoteGrading.at < GRADING_STALE_MS);
+  const elsewhere = otherTab ? "in another tab" : "on your other device";
   // Leaving the screen mid-grade hands the grading note back, so the device the
   // teacher moves to resumes at once rather than waiting out the stale window
   // (Ricky: "leaving the grading screen stops grading"). Read through refs so
@@ -670,8 +684,24 @@ export function ClassScanPanel({
     // phone slept, the tab closed) this device picks the scan up.
     if (!progress || scanning || groups || resumeRef.current || gradingElsewhere) return;
     resumeRef.current = true;
-    void gradeCaptured();
+    void gradeCaptured(false, true);
   }, [progress, scanning, groups, gradingElsewhere]);
+  // The other tab finished, or was closed part-way: this one may go on, once
+  // what the other tab did has had time to reach the account and this screen.
+  useEffect(() => {
+    if (!otherTab) return;
+    let settle: ReturnType<typeof setTimeout>;
+    const stop = onScanLockFree(a.id, () => {
+      settle = setTimeout(() => {
+        resumeRef.current = false;
+        setOtherTab(false);
+      }, 5000);
+    });
+    return () => {
+      stop();
+      clearTimeout(settle);
+    };
+  }, [otherTab, a.id]);
 
 
   // Keep the draft in step with the piles, including emptying it once the
@@ -743,9 +773,18 @@ export function ClassScanPanel({
 
   /** A page that still failed after uploadFile's retries: it waits with a
    * Retry button, remembering its student's pile and its place in it. */
-  function pageFailed(file: File, pile: number, index: number, stack: boolean, error: unknown, shotId?: string) {
+  function pageFailed(
+    file: File,
+    pile: number,
+    index: number,
+    stack: boolean,
+    error: unknown,
+    shotId?: string,
+    /** FailedPage's `near` and `student`. */
+    place: { near?: string | null; student?: string } = {},
+  ) {
     const label = file.name || "Page";
-    if (shotId) void markShotFailed(shotId, { pile, index, label }).catch(() => {});
+    if (shotId) void markShotFailed(shotId, { pile, index, label, ...place }).catch(() => {});
     setFailedPages((f) => [
       ...f,
       {
@@ -754,11 +793,26 @@ export function ClassScanPanel({
         label,
         pile,
         index,
+        ...place,
         ...(stack ? { stack: true as const } : {}),
         reason: describeFailure(error, "It couldn't be uploaded.", PAGES_KEPT),
         ...(shotId ? { shotId } : {}),
       },
     ]);
+  }
+
+  /** A student whose first pages failed has a page up at last: the ones still
+   * waiting belong beside it, whatever number their pile has by then. */
+  function nowBeside(student: string | undefined, bodyId: string) {
+    if (!student) return;
+    setFailedPages((all) =>
+      all.map((f) => {
+        if (f.near !== null || f.student !== student) return f;
+        const { pile, index, label } = f;
+        if (f.shotId) void markShotFailed(f.shotId, { pile, index, label, near: bodyId, student }).catch(() => {});
+        return { ...f, near: bodyId };
+      }),
+    );
   }
 
   /** A failed page is done with -- its Retry landed, or the teacher left it
@@ -797,6 +851,7 @@ export function ClassScanPanel({
             label,
             pile: place?.pile ?? -1,
             index: place?.index ?? 0,
+            ...(place && place.near !== undefined ? { near: place.near, student: place.student } : {}),
             ...(place ? {} : { cameraGroup: shot.group }),
             reason: shot.failed
               ? "It didn't upload after three tries."
@@ -820,9 +875,9 @@ export function ClassScanPanel({
     };
   }, [a.id]);
 
-  // A camera student that had no pile when the tab reloaded, and the pile its
-  // first page was given: its other pages join that one student.
-  const newStudentPiles = useRef(new Map<number, number>());
+  // A camera student that had no pile when the tab reloaded, and its first page
+  // to land: its other pages join that one student.
+  const newStudents = useRef(new Map<number, string>());
 
   /** Try a failed page again; on success it goes back where it was. */
   async function retryPage(failed: FailedPage) {
@@ -843,28 +898,22 @@ export function ClassScanPanel({
         dropFailed(failed);
         return;
       }
-      let place: FailedPage = failed;
-      if (failed.pile < 0) {
-        const group = failed.cameraGroup ?? -1;
-        let pile = newStudentPiles.current.get(group);
-        let piles = pilesNow.current;
-        if (pile === undefined || pile >= piles.length) {
-          ({ piles, pile } = pileForNewStudent(piles));
-          newStudentPiles.current.set(group, pile);
-          pilesNow.current = piles;
-        }
-        place = { ...failed, pile, index: piles[pile]?.length ?? 0 };
-        // The student's other waiting pages now know their pile, after a
-        // reload too.
+      const group = failed.pile < 0 && failed.near === undefined ? (failed.cameraGroup ?? -1) : null;
+      const place: FailedPage =
+        group === null ? failed : { ...failed, near: newStudents.current.get(group) ?? null, index: MAX_PAGES };
+      if (group !== null && !place.near) {
+        newStudents.current.set(group, prepared.bodyId);
+        // The student's other waiting pages now have a place, after a reload too.
         for (const other of failedNow.current)
-          if (other.cameraGroup === group && other.pile < 0 && other.shotId)
-            void markShotPlace(other.shotId, { pile, index: 0, label: other.label }).catch(() => {});
+          if (other.cameraGroup === group && other.key !== failed.key && other.shotId)
+            void markShotPlace(other.shotId, { pile: -1, index: MAX_PAGES, label: other.label, near: prepared.bodyId }).catch(() => {});
       }
       const page = { key: failed.key, label: failed.label, ...prepared };
       setPiles((p) => {
-        const base = place.pile >= p.length ? pileForNewStudent(p).piles : p;
+        const base = place.near === undefined && place.pile >= p.length ? pileForNewStudent(p).piles : p;
         return placeRetriedPage(base, place, page);
       });
+      if (failed.near === null) nowBeside(failed.student, page.bodyId);
       dropFailed(failed);
     } catch (e) {
       toast.error(describeFailure(e, failed.label + " still couldn't be uploaded. Try again in a moment."));
@@ -915,7 +964,8 @@ export function ClassScanPanel({
    * The picked files with every PDF opened into its pages, so each page's name
    * is read as a photograph's is (lib/pdf-pages.ts). Null when the pick was
    * refused, with the reason said. A PDF that cannot be opened here: in one
-   * student's pile it is still that student's, and goes up whole; in a stack
+   * student's pile it is still that student's, and goes up whole if it is small
+   * enough to; in a stack
    * it may hold a whole class, and nothing could split it, so the stack is
    * refused rather than graded as one child.
    */
@@ -933,6 +983,18 @@ export function ClassScanPanel({
       } catch (e) {
         if (e instanceof TooManyPdfPages) {
           toast.error("Scan up to " + MAX_PAGES + " pages at a time, then grade and start another batch.");
+          return null;
+        }
+        if (isLockedPdf(e)) {
+          toast.error(file.name + " is locked with a password. Nothing was added. Save a copy without the password and add that.");
+          return null;
+        }
+        // Too big to send whole, so a Retry could never land it (SCAN-12).
+        if (!isStack && file.size > MAX_UPLOAD_BYTES) {
+          toast.error(
+            file.name +
+              " couldn't be opened here, and it is too big to send whole. Nothing was added. Print it to a new PDF, or photograph the pages.",
+          );
           return null;
         }
         if (isStack) {
@@ -998,6 +1060,9 @@ export function ClassScanPanel({
       if (intoNewPile) setPiles((p) => pileForNewStudent(p).piles);
       const pile = intoNewPile ? piles.length : piles.length - 1;
       let added = openLen;
+      // The student is known by their pages, not by the pile's number (pileAt).
+      const student = crypto.randomUUID();
+      let near = intoNewPile ? null : (piles[pile].at(-1)?.bodyId ?? null);
       const arrived = noteOnTheWay(files);
       for (const [i, raw] of files.entries()) {
         setStatus("Adding page " + (captured.length + 1) + "…");
@@ -1006,7 +1071,7 @@ export function ClassScanPanel({
         try {
           prepared = await preparePage(raw);
         } catch (e) {
-          pageFailed(raw, pile, added, false, e);
+          pageFailed(raw, pile, added, false, e, undefined, { near, student });
           arrived[i]();
           continue;
         }
@@ -1014,11 +1079,10 @@ export function ClassScanPanel({
         added++;
         const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
         landed.push(page);
-        setPiles((p) => {
-          const next = p.map((pile) => [...pile]);
-          next[next.length - 1].push(page);
-          return next;
-        });
+        const at = { pile, near };
+        setPiles((p) => addToPile(p, at, page));
+        if (!near) nowBeside(student, page.bodyId);
+        near = page.bodyId;
       }
       // The file picker / this student's camera adds to one pile (a fresh one
       // over a matching), so the landed pages are one student: one new row.
@@ -1070,6 +1134,8 @@ export function ClassScanPanel({
       for (let g = 0; g < groups.length; g++) {
         if (g > 0 || intoNewPile) setPiles((p) => [...p, []]);
         let added = g === 0 && !intoNewPile ? piles[first].length : 0;
+        const student = crypto.randomUUID();
+        let near = g === 0 && !intoNewPile ? (piles[first].at(-1)?.bodyId ?? null) : null;
         const groupPages: number[] = [];
         for (const raw of groups[g]) {
           const here = arrived[nth++];
@@ -1082,7 +1148,7 @@ export function ClassScanPanel({
           try {
             prepared = await preparePage(raw);
           } catch (e) {
-            pageFailed(raw, first + g, added, false, e);
+            pageFailed(raw, first + g, added, false, e, undefined, { near, student });
             here();
             continue;
           }
@@ -1091,11 +1157,10 @@ export function ClassScanPanel({
           const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
           groupPages.push(landed.length);
           landed.push(page);
-          setPiles((p) => {
-            const next = p.map((pile) => [...pile]);
-            next[next.length - 1].push(page);
-            return next;
-          });
+          const at = { pile: first + g, near };
+          setPiles((p) => addToPile(p, at, page));
+          if (!near) nowBeside(student, page.bodyId);
+          near = page.bodyId;
         }
         if (groupPages.length) groupsOf.push(groupPages);
       }
@@ -1202,11 +1267,16 @@ export function ClassScanPanel({
         added = 0;
         setPiles((p) => [...p, []]);
       }
+      const openedNew = cameraPile.current !== null || ontoMatching;
       cameraPile.current = pile;
+      // The student is known by their pages, not by the pile's number: the
+      // computer's pages can be merged in while the camera is open (pileAt).
+      const student = crypto.randomUUID();
+      let near = openedNew ? null : (pilesNow.current[pile]?.at(-1)?.bodyId ?? null);
       // Where each page is going, saved with its copy as its upload starts:
       // a page still uploading when the tab reloads is retried into it.
       shotIds?.forEach(
-        (id, i) => id && void markShotPlace(id, { pile, index: added + i, label: files[i].name || "Page" }).catch(() => {}),
+        (id, i) => id && void markShotPlace(id, { pile, index: added + i, label: files[i].name || "Page", near, student }).catch(() => {}),
       );
       for (const [i, raw] of files.entries()) {
         setStatus("Uploading scanned pages…");
@@ -1214,18 +1284,22 @@ export function ClassScanPanel({
         try {
           prepared = await preparePage(raw);
         } catch (e) {
-          pageFailed(raw, pile, added, false, e, shotIds?.[i]);
+          pageFailed(raw, pile, added, false, e, shotIds?.[i], { near, student });
           outcome[i] = "failed";
           continue;
         }
         added++;
         const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
         landed.push(page);
-        setPiles((p) => {
-          const next = p.map((x) => [...x]);
-          next[pile].push(page);
-          return next;
-        });
+        const at = { pile, near };
+        setPiles((p) => addToPile(p, at, page));
+        if (!near) {
+          nowBeside(student, page.bodyId);
+          shotIds?.forEach(
+            (id, j) => id && j > i && void markShotPlace(id, { pile, index: added + j - i - 1, label: files[j].name || "Page", near: page.bodyId, student }).catch(() => {}),
+          );
+        }
+        near = page.bodyId;
         outcome[i] = "landed";
         onLanded?.(i);
       }
@@ -1983,13 +2057,14 @@ export function ClassScanPanel({
   }
 
   /** `fresh`: ignore saved progress and grade from the start (the teacher
-   * chose "Grade again" after askToRegrade). */
-  async function gradeCaptured(fresh = false) {
+   * chose "Grade again" after askToRegrade). `resuming`: nobody tapped
+   * anything, so there is nothing to answer when it does not start. */
+  async function gradeCaptured(fresh = false, resuming = false) {
     if (scanningRef.current) return;
     if (busyScanning || !captured.length) return;
     if (!ready()) return;
     if (gradingElsewhere) {
-      toast.error("This class is being graded on your other device. It will show here when it's done.");
+      toast.error("This class is being graded " + elsewhere + ". It will show here when it's done.");
       return;
     }
     if (failedPages.length) {
@@ -2044,6 +2119,17 @@ export function ClassScanPanel({
       return;
     }
     setScanning(true);
+    // Only one tab, and one device, sends the class (SCAN-11).
+    const letGo = await takeScanLock(a.id);
+    const mine = letGo ? await sync.claim() : "tab";
+    if (mine !== "ok") {
+      letGo?.();
+      setScanning(false);
+      if (mine === "tab") setOtherTab(true);
+      else if (mine === "changed" && !resuming)
+        toast.info("Your other device just changed this scan. Check it, then tap Grade again.");
+      return;
+    }
     try {
       let resumed = plan?.kind === "resume" ? progress : null;
       if (resumed?.key) {
@@ -2098,6 +2184,7 @@ export function ClassScanPanel({
         });
       else toast.error(message);
     } finally {
+      letGo?.();
       partial.current = null;
       setScanning(false);
       setStatus("");
@@ -2113,10 +2200,23 @@ export function ClassScanPanel({
       toast.error("Scan up to " + MAX_PAGES + " pages at a time.");
       return;
     }
+    if (gradingElsewhere) {
+      toast.error("This class is being graded " + elsewhere + ". It will show here when it's done.");
+      if (stack.current) stack.current.value = "";
+      return;
+    }
     setScanning(true);
+    const letGo = await takeScanLock(a.id);
+    if (!letGo) {
+      setScanning(false);
+      setOtherTab(true);
+      if (stack.current) stack.current.value = "";
+      return;
+    }
     noteOnTheWay(picked);
     const files = await openPdfs(picked, MAX_PAGES, true);
     if (!files) {
+      letGo();
       setOnTheWay([]);
       setScanning(false);
       setStatus("");
@@ -2165,6 +2265,7 @@ export function ClassScanPanel({
           " The pages are uploaded — you can try scanning again.",
       );
     } finally {
+      letGo();
       setOnTheWay([]);
       setScanning(false);
       setStatus("");
@@ -2613,7 +2714,10 @@ export function ClassScanPanel({
         },
       ];
       const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();
-      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? rows : [x])) : prev));
+      // Positions as they are now: the other device's pages may have come in
+      // while this was graded.
+      const placed = alignRows(rows, shownRunRef.current?.ids ?? run.ids);
+      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? placed : [x])) : prev));
       setDiscarded((d) => {
         if (!d.has(g.key)) return d;
         const next = new Set(d);
@@ -2671,7 +2775,10 @@ export function ClassScanPanel({
       // Only onto the same row: if the screen moved on while this graded (a new
       // scan, another device), nothing is replaced.
       const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();
-      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? rows : [x])) : prev));
+      // Positions as they are now: the other device's pages may have come in
+      // while this was graded.
+      const placed = alignRows(rows, shownRunRef.current?.ids ?? run.ids);
+      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? placed : [x])) : prev));
       setDiscarded((d) => {
         if (!d.has(g.key)) return d;
         const next = new Set(d);
@@ -3174,7 +3281,7 @@ export function ClassScanPanel({
         <div className="read-document-status" role="status">
           <LoaderCircle className="spin" size={18} />
           <p>
-            This class is being graded on your other device. The students will appear here
+            This class is being graded {elsewhere}. The students will appear here
             when it&rsquo;s done.
           </p>
         </div>
@@ -3332,7 +3439,7 @@ export function ClassScanPanel({
                     </Action>
                   </div>
                 )}
-                {g.candidateIds.length > 0 && (
+                {g.candidateIds.length > 0 && !g.unassigned && (
                   <p className="key-notice" role="status">
                     “{g.detectedName}” fits {g.candidateIds.length} students in this
                     class. Choose whose paper this is before saving.
@@ -3348,6 +3455,10 @@ export function ClassScanPanel({
                         ". If this is two students’ work, split it so each is graded alone. "
                       : g.unassigned === "long"
                       ? "This paper has " + g.pageUploadIds.length + " pages, more than the others, and the extra ones have no name. They may be another student’s: if so, split them off. "
+                      : g.unassigned === "clash"
+                      ? "This paper was matched differently on your two devices" +
+                        (g.clashNames?.length ? ": " + g.clashNames.map((n) => "“" + n + "”").join(" and ") : "") +
+                        ". "
                       : g.unassigned === "unread"
                       ? "The name on this paper couldn’t be read clearly. "
                       : "“" + g.detectedName + "” was read on several papers, each after a different student. It may be printed on the sheet, or a student who isn’t on your roster. "}

@@ -475,13 +475,16 @@ export type ResolvedGroup = ScannedGroup & {
    * stack split by names, more pages than the other papers have, the extra
    * ones without a name -- perhaps the next student's. "unread": the
    * class has a roster and no name could be read well enough to place the
-   * paper, so "a new student" is not assumed. */
-  unassigned?: "repeated" | "split" | "mixed" | "long" | "unread" | false;
+   * paper, so "a new student" is not assumed. "clash": the teacher's two
+   * devices gave this paper to different students (lib/scan-merge.ts). */
+  unassigned?: "repeated" | "split" | "mixed" | "long" | "unread" | "clash" | false;
   /** "mixed" and "long" only: the position in `pageIndexes` of the first page
    * that carries someone else's name (or is past the usual length), where the row can be split in two. */
   mixedAt?: number;
   /** "mixed" only: the different names read, in page order. */
   mixedNames?: string[];
+  /** "clash" only: the names each device chose. */
+  clashNames?: string[];
 };
 
 /**
@@ -962,7 +965,43 @@ function maySamePerson(a: string, b: string, students: Student[], clear: boolean
   // "Maria Garcia" and "Maria Garcia Lopez": one family name left off.
   const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
   if (short.length > 1 && short[0] === long[0] && short.every((w) => long.includes(w))) return true;
+  // One word read shakily ("Anq", "Lopz") is a misreading of a word of the
+  // other name when it is a letter away from it.
+  if (!clear && short.length === 1 && short[0].length > 2)
+    return long.some((w) => {
+      const [s, l] = w.length <= short[0].length ? [w, short[0]] : [short[0], w];
+      return s.length > 1 && (l.startsWith(s) || oneLetterApart(s, l) || shortFormPair(s, l));
+    });
   return Math.max(rosterFit(a, b), rosterFit(b, a)) >= FUZZY_FLOOR;
+}
+
+/**
+ * Whether two names that may be one student are still spelled as two could be:
+ * "Gonzalez" and "Gonzales", "Martin" and "Martinez", or "Jose L." beside Jose
+ * Garcia Lopez, whose L is not the family name people go by. Nothing on the
+ * paper settles it, so the teacher is asked, with that student as the
+ * suggestion (SCAN-9). An initial, a short form and a word left off are how one
+ * student writes their own name. One wrong letter is a misreading when either
+ * name was read shakily, and another spelling when both were read clearly.
+ */
+function spelledApart(a: string, b: string, clear: boolean): boolean {
+  if (sameWords(a, b)) return false;
+  const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
+  const left = [...long];
+  const take = (fits: (l: string, i: number) => boolean) => {
+    const at = left.findIndex(fits);
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  };
+  // Exact words first, then whole words, so an initial gets what is left.
+  const rest = short.filter((w) => !take((l) => l === w)).sort((x, y) => y.length - x.length);
+  return !rest.every((w) =>
+    take((l, i) => {
+      if (w.length === 1 || l.length === 1) return i === 0 && w[0] === l[0];
+      const [s, t] = w.length <= l.length ? [w, l] : [l, w];
+      return shortFormPair(w, l) || (!clear && oneLetterApart(s, t));
+    }),
+  );
 }
 
 /** The words of a name, a hyphen dividing two of them, without the "de la" of
@@ -1060,19 +1099,31 @@ const SHAKY_READ = 40;
  * nothing on the screen saying a second name had been read (22 Dec 2026).
  *
  * A name counts when it was read with confidence; when it could be a student on
- * the roster, however shakily it was read; or when it is a whole name read at
- * SHAKY_READ or better. Every name is held against every other, not against the
+ * the roster, however shakily it was read; or when it is a whole name, or one
+ * word of three letters or more, read at SHAKY_READ or better. Every name is held against every other, not against the
  * first: "Maria" fits both "Maria Garcia" and "Maria Guzman", who are two people.
  * `printed` names a line that sits beside different names in several piles (a
  * worksheet motto, the teacher's name) and is nobody's name. Returns where the
  * first page of someone else is, as a position in `pages`, and the names.
+ * `near`: they may be one student whose name is spelled two ways (spelledApart).
  */
 export function pileNameConflict(
   pages: number[],
   nameOf: Map<number, PageName>,
   students: Student[],
   printed: (name: string) => boolean = () => false,
-): { at: number; names: string[] } | null {
+): { at: number; names: string[]; near: boolean } | null {
+  const find = (near: boolean) => differingNames(pages, nameOf, students, printed, near);
+  return find(false) ?? find(true);
+}
+
+function differingNames(
+  pages: number[],
+  nameOf: Map<number, PageName>,
+  students: Student[],
+  printed: (name: string) => boolean,
+  near: boolean,
+): { at: number; names: string[]; near: boolean } | null {
   const read: { name: string; clear: boolean }[] = [];
   const people: { name: string; clear: boolean }[] = [];
   let at = -1;
@@ -1081,10 +1132,14 @@ export function pileNameConflict(
     const name = page?.name.trim() ?? "";
     if (!page || page.failed || !name || printed(name)) return;
     const clear = page.confidence >= PREFILL_READ;
-    const whole = page.confidence >= SHAKY_READ && normalizeName(name).split(" ").filter((w) => w.length > 1).length > 1;
+    const words = normalizeName(name).split(" ").filter((w) => w.length > 1);
+    const whole = page.confidence >= SHAKY_READ && (words.length > 1 || (words[0]?.length ?? 0) > 2);
     if (!clear && !whole && !rosterMatchCount(name, students)) return;
     const me = { name, clear };
-    const differs = (other: typeof me) => !maySamePerson(name, other.name, students, clear && other.clear);
+    const differs = (other: typeof me) =>
+      near
+        ? spelledApart(name, other.name, clear && other.clear)
+        : !maySamePerson(name, other.name, students, clear && other.clear);
     if (!people.length) {
       const other = read.find(differs);
       if (other) {
@@ -1094,7 +1149,7 @@ export function pileNameConflict(
     } else if (people.every(differs)) people.push(me);
     read.push(me);
   });
-  return at > 0 ? { at, names: people.map((p) => p.name) } : null;
+  return at > 0 ? { at, names: people.map((p) => p.name), near } : null;
 }
 
 /**
@@ -1312,19 +1367,22 @@ export function resolveScannedGroups(
   for (const [i, { row }] of (rows as { row: ResolvedGroup }[]).entries()) {
     if (row.unassigned) continue;
     // Two people's names in one pile: whose it is, or whether it is two
-    // papers, is the teacher's to say. Nothing is chosen or suggested.
+    // papers, is the teacher's to say. Nothing is chosen, and only a name
+    // spelled two ways still suggests the student it fits.
     const conflict = pileNameConflict(row.pageIndexes, nameOf, students, printed);
-    if (conflict)
+    if (conflict) {
+      const fits = !conflict.near ? [] : row.studentId ? [row.studentId] : row.candidateIds;
       Object.assign(row, {
         unassigned: "mixed",
         mixedAt: conflict.at,
         mixedNames: conflict.names,
         studentId: null,
         name: row.detectedName,
-        candidateIds: [],
-        suggestedId: null,
-        matchConfidence: 0,
+        candidateIds: fits,
+        suggestedId: fits.length ? (row.studentId ?? row.suggestedId) : null,
+        matchConfidence: fits.length ? row.matchConfidence : 0,
       });
+    }
     // In a stack split by names, a page with no name goes with the student
     // before it. That is right for page 2 of a paper, and wrong for a child who
     // forgot to write their name: a paper longer than the rest of the stack,

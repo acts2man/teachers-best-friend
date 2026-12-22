@@ -18,6 +18,9 @@ export const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/
 /** Thrown when a PDF holds more pages than there is room for. */
 export class TooManyPdfPages extends Error {}
 
+/** Whether a PDF would not open because it asks for a password. */
+export const isLockedPdf = (e: unknown) => (e as { name?: string } | null)?.name === "PasswordException";
+
 const QUALITY = 0.92;
 
 /**

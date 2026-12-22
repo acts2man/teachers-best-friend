@@ -11,6 +11,10 @@
  * memory exactly as before.
  */
 
+/** Where a saved page belongs: its pile's number, one of the student's own
+ * pages, and which student (FailedPage in lib/scan-session.ts). */
+export type ShotPlace = { pile: number; index: number; label: string; near?: string | null; student?: string };
+
 export type StoredShot = {
   id: string;
   assessmentId: string;
@@ -29,12 +33,12 @@ export type StoredShot = {
   /** Where a failed page belongs, written by the scan screen when it fails:
    * its student's pile, its place there and its label, so after a reload its
    * Retry puts it back with the right student. */
-  failedAt?: { pile: number; index: number; label: string };
+  failedAt?: ShotPlace;
   /** Where a page is going, written by the scan screen the moment it starts
    * uploading it (review of #188): a page still uploading when the tab
    * reloads is retried into that place. Absent on a page whose student was
    * still waiting in the upload queue -- it gets a pile of its own. */
-  placeAt?: { pile: number; index: number; label: string };
+  placeAt?: ShotPlace;
 };
 
 /** What happened to one page handed over at "Next student". */
@@ -187,12 +191,12 @@ export async function deleteShot(id: string): Promise<void> {
 /** The unsaved pages held for an assessment, in capture order. [] on any failure. */
 /** Flags a handed-over page as failed after its retries, with where it
  * belongs (the scan screen calls this; see StoredShot.failedAt). */
-export async function markShotFailed(id: string, at: { pile: number; index: number; label: string }): Promise<void> {
+export async function markShotFailed(id: string, at: ShotPlace): Promise<void> {
   return patchShot(id, { sent: true, failed: true, failedAt: at });
 }
 
 /** Records where a page is going as its upload starts (StoredShot.placeAt). */
-export async function markShotPlace(id: string, at: { pile: number; index: number; label: string }): Promise<void> {
+export async function markShotPlace(id: string, at: ShotPlace): Promise<void> {
   return patchShot(id, { placeAt: at });
 }
 

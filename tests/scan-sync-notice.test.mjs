@@ -106,7 +106,7 @@ function harness(answers) {
     calls.push(method);
     const a = await answers[method].shift();
     if (a === "network") throw new TypeError("Failed to fetch");
-    return { status: a.status, ok: a.status >= 200 && a.status < 300, json: async () => a.body };
+    return { status: a.status, ok: a.status >= 200 && a.status < 300, json: async () => a.body, text: async () => JSON.stringify(a.body) };
   };
   const react = makeReact();
   globalThis.__fakeModules = { react: react.R };

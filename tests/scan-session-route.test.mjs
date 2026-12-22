@@ -1,0 +1,107 @@
+// /api/scans/session against a table with the real one's key and revision
+// rules (SCAN-10, LEAD-14): a save on its way never brings back a scan that was
+// saved or started over, and never lands on the scan that came after it.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { build } from "esbuild";
+
+const db = (globalThis.__scanTable = { rows: [], before: {} });
+const stub = `
+  const db = globalThis.__scanTable;
+  export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+  export const guardOrigin = () => {};
+  export const owningTeacherId = async () => "t1";
+  export const writingTeacherId = async () => "t1";
+  export const apiError = (e) => Response.json({ error: e.message }, { status: e.status ?? 500 });
+  export const hasSupabaseConfig = () => true;
+  export const createServiceClient = () => ({ from: () => {
+    let act = "select", values = null;
+    const tests = [];
+    const run = () => {
+      db.before[act]?.();
+      const hit = db.rows.filter((r) => tests.every((t) => t(r)));
+      if (act === "delete") db.rows = db.rows.filter((r) => !hit.includes(r));
+      if (act === "update") hit.forEach((r) => Object.assign(r, values));
+      if (act === "insert") {
+        if (db.rows.some((r) => r.teacher_id === values.teacher_id && r.assessment_id === values.assessment_id))
+          return { data: null, error: { code: "23505", message: "duplicate key" } };
+        db.rows.push(values);
+        return { data: [values], error: null };
+      }
+      return { data: hit, error: null };
+    };
+    const one = () => { const r = run(); return { ...r, data: r.data?.[0] ?? null }; };
+    const q = {
+      select: () => q,
+      insert: (v) => (act = "insert", values = v, q),
+      update: (v) => (act = "update", values = v, q),
+      delete: () => (act = "delete", q),
+      eq: (k, v) => (tests.push((r) => r[k] === v), q),
+      lt: (k, v) => (tests.push((r) => r[k] < v), q),
+      maybeSingle: async () => one(),
+      single: async () => one(),
+      then: (ok, no) => Promise.resolve().then(run).then(ok, no),
+    };
+    return q;
+  } });
+`;
+const built = await build({
+  entryPoints: ["app/api/scans/session/route.ts"], bundle: true, platform: "node", format: "cjs", write: false,
+  plugins: [{ name: "stub", setup(b) {
+    b.onResolve({ filter: /^@\/lib\/(teacher-server|supabase\/server|supabase\/service)$/ }, () => ({ path: "stub", namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: stub, loader: "js" }));
+  } }],
+});
+const m = { exports: {} };
+new Function("module", "exports", "require", built.outputFiles[0].text)(m, m.exports, createRequire(import.meta.url));
+
+const url = "https://x/api/scans/session?assessmentId=a1";
+const put = async (state, baseRevision) => {
+  const r = await m.exports.PUT(new Request(url, { method: "PUT", body: JSON.stringify({ assessmentId: "a1", state, baseRevision }) }));
+  return [r.status, await r.json()];
+};
+const clear = () => m.exports.DELETE(new Request(url, { method: "DELETE" }));
+const scan = (n) => ({ v: 1, piles: [[{ key: "k", bodyId: "b" + n }]] });
+test.beforeEach(() => Object.assign(db, { rows: [], before: {} }));
+
+test("a save on its way does not bring back a scan that was cleared", async () => {
+  const [, { revision }] = await put(scan(1), 0);
+  await clear();
+  assert.deepEqual(await put(scan(2), revision), [409, { state: null, revision: 0 }]);
+  assert.equal(db.rows.length, 0);
+});
+
+test("nor land on the scan started after it, though both are first saves", async () => {
+  const [, old] = await put(scan(1), 0);
+  await clear();
+  const later = Date.now() + 5000;
+  const now = Date.now;
+  Date.now = () => later;
+  const [, fresh] = await put(scan(2), 0).finally(() => (Date.now = now));
+  assert.ok(fresh.revision > old.revision);
+  assert.deepEqual(await put(scan(3), old.revision), [409, { state: scan(2), revision: fresh.revision }]);
+  assert.deepEqual(db.rows[0].state, scan(2));
+});
+
+test("two first saves at one moment: one lands, the other is told", async () => {
+  // The other device's row appears between this one's read and its write.
+  db.before.insert = () => {
+    db.before = {};
+    db.rows.push({ teacher_id: "t1", assessment_id: "a1", state: scan(1), revision: 7, expires_at: new Date(Date.now() + 1e6).toISOString() });
+  };
+  assert.deepEqual(await put(scan(2), 0), [409, { state: scan(1), revision: 7 }]);
+  assert.deepEqual(db.rows.map((r) => r.state), [scan(1)]);
+});
+
+test("an expired scan gives way to a new one", async () => {
+  db.rows = [{ teacher_id: "t1", assessment_id: "a1", state: scan(1), revision: 4, expires_at: new Date(Date.now() - 1000).toISOString() }];
+  assert.equal((await put(scan(2), 0))[0], 200);
+  assert.deepEqual(db.rows.map((r) => r.state), [scan(2)]);
+});
+
+test("saves from one revision: the second is refused with the first's scan", async () => {
+  const [, { revision }] = await put(scan(1), 0);
+  assert.deepEqual(await put(scan(2), revision), [200, { revision: revision + 1 }]);
+  assert.deepEqual(await put(scan(3), revision), [409, { state: scan(2), revision: revision + 1 }]);
+});
