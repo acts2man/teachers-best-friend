@@ -149,6 +149,9 @@ for (const [width, height] of VIEWPORTS) {
     await confirm.waitFor({ timeout: 30000 });
     await page.screenshot({ path: join(OUT, `class-scan-match-${tag}.png`), fullPage: false });
     await confirm.click();
+    // The sample assessment already holds confirmed grades for the matched
+    // student, so since G5 (#147) the save asks before touching them. Keep them.
+    await page.getByRole("button", { name: "Keep my confirmed grades" }).click({ timeout: 10000 });
     await page.waitForTimeout(1500);
   } catch (e) {
     fail.push(`${tag}: could not drive the flow: ${String(e).split("\n")[0]}`);

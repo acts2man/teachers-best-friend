@@ -1094,7 +1094,7 @@ Where a small change has the widest effect, roughly in order.
 8. **Migrations applied by hand.** Merging a PR does not apply its SQL. The app can ship ahead
    of the schema, and a field then round-trips in tests and vanishes on production. Confirm on
    production with the round-trip check before merging.
-9. **Force-static screens keep a stale query in the URL** (`app/[view]/page.tsx`, Next 16.2.6).
+9. **Force-static screens keep a stale query in the URL** (`app/[view]/page.tsx`; found on Next 16.2.6, workaround kept and its browser check re-run on 16.5.3).
    Once a screen has loaded in full with a query (a refresh, a shared link, the phone reloading
    the tab), the client router keeps that route's cached URL — including its query — when the
    sidebar `<Link>` navigates back to it. `lib/navigate.ts` (`go()`) works around it for
