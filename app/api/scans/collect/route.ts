@@ -26,12 +26,11 @@ export async function POST(request: Request) {
   const body = input.safeParse(await request.json().catch(() => null));
   if (!body.success) return reply("refused", 403);
   try {
-    const { token } = body.data;
-    const { data, error } = await createServiceClient().rpc("redeem_scan_collection", { p_token: token });
+    const { data, error } = await createServiceClient().rpc("redeem_scan_collection", { p_token: body.data.token });
     if (error) throw new HttpError(500, "redeem_scan_collection failed", error.message);
     const due = (data as { scan_id: string; teacher_id: string }[] | null)?.[0];
     if (!due) return reply("refused", 403);
-    return reply((await collectScan(due.teacher_id, due.scan_id, { collection: token })).status);
+    return reply((await collectScan(due.teacher_id, due.scan_id, { background: true })).status);
   } catch (e) {
     // The next minute's run asks again while the provider still has the job.
     console.error("Collecting a finished job failed", e instanceof HttpError ? String(e.detail || e.message) : e instanceof Error ? e.name : "unknown");

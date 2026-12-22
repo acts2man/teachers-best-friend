@@ -1,4 +1,4 @@
-import type { GradedGroup, ResolvedGroup } from "./teacher-class-scan";
+import type { GradedGroup, ResolvedGroup, SentJob } from "./teacher-class-scan";
 
 /**
  * A class scan in progress, as it is saved to the teacher's account so the
@@ -104,31 +104,19 @@ export type ScanProgress = {
    * groups; otherwise the job's answers are numbered against some other set
    * of students, and it is sent again (free: pages are charged once). */
   inFlight?: number[];
-  /** Every job sent whose answers are not banked yet, with the whole-scan
-   * groups each was sent for: batches run three at a time, and `scanId` names
-   * only the first. A resume waits on each that matches a batch it plans
-   * (savedJobFor), and the background collector (supabase/migrations/
-   * 20261222060000) collects only jobs named here or in `scanId`. */
-  jobs?: { scanId: string; groups: number[] }[];
+  /** Every job sent whose students are not all banked yet (jobsStillOut):
+   * batches run three at a time, and `scanId` names only the first. A resume
+   * keeps each one's students together and waits on it (planResumedBatches),
+   * and the background collector (supabase/migrations/20261222060000) collects
+   * only jobs named here or in `scanId`. */
+  jobs?: SentJob[];
 };
 
-const sameGroups = (a: number[], b: number[]) => a.length === b.length && a.every((g, i) => g === b[i]);
-
-/** The saved job that was sent for exactly these groups, if there is one. */
-export function savedJobFor(progress: ScanProgress | null | undefined, groupIndexes: number[]): string | null {
-  const job = progress?.jobs?.find((j) => sameGroups(j.groups, groupIndexes));
-  return job?.scanId ?? (inFlightMatches(progress, groupIndexes) ? progress!.scanId : null);
-}
-
-/** Whether a saved in-flight job may be waited on for this batch. */
-export function inFlightMatches(progress: ScanProgress | null | undefined, groupIndexes: number[]): boolean {
-  const saved = progress?.inFlight;
-  return (
-    !!progress?.scanId &&
-    Array.isArray(saved) &&
-    saved.length === groupIndexes.length &&
-    saved.every((g, i) => g === groupIndexes[i])
-  );
+/** The jobs a resume may wait on. Progress saved by a tab running the build
+ * before `jobs` existed names one, in `scanId` / `inFlight`. */
+export function savedJobs(progress: ScanProgress | null | undefined): SentJob[] {
+  if (progress?.jobs) return progress.jobs;
+  return progress?.scanId && progress.inFlight?.length ? [{ scanId: progress.scanId, groups: progress.inFlight }] : [];
 }
 
 /** The layout a run's progress is numbered against: each group's body ids. */
@@ -190,7 +178,7 @@ export function parseProgress(raw: unknown): ScanProgress | null {
     scanId: typeof p.scanId === "string" ? p.scanId : null,
     ...(layout ? { layout } : {}),
     ...(inFlight ? { inFlight } : {}),
-    ...(jobs?.length ? { jobs } : {}),
+    ...(jobs ? { jobs } : {}),
   };
 }
 

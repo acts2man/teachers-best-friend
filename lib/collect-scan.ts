@@ -55,16 +55,14 @@ const TERMINAL_FAILURES = new Set(["failed", "cancelled", "canceled", "incomplet
  * open. Safe to repeat and safe to run twice at once; see the charging note
  * above. `user` must already have been established by the caller.
  *
- * `collection` is the background collector's token (scan_collections). The
- * names read on the piles are never stored, and with no browser there to turn
- * them into "which students could this be", that is worked out here and kept
- * under the token until the teacher comes back: without it the "answers may
- * belong to another page" check would silently not run on that work.
+ * `background`: nobody is there to receive the result, so it is collected only
+ * while the scan in progress still waits for it. A save or start-over landing
+ * while the provider answers leaves the job as it was: not stored, not charged.
  */
 export async function collectScan(
   user: string,
   scanId: string,
-  { collection }: { collection?: string } = {},
+  { background = false }: { background?: boolean } = {},
 ): Promise<PollReply> {
   const config = await aiConfig();
   const svc = createServiceClient();
@@ -288,15 +286,25 @@ export async function collectScan(
     return { status: "failed", error: message };
   }
 
-  // Before the result, so grades are never on the row without the check that
-  // goes with them. A failure stops here with nothing settled; the next request
-  // collects the same job again.
-  if (collection) {
-    const { error: fitsError } = await svc.rpc("keep_seen_fits", {
-      p_token: collection,
+  // The names read on the piles are never stored, and whoever reads the stored
+  // result later has none to check with. So which students each could be is
+  // kept, before the result, for as long as the scan in progress waits on this
+  // job: without it the "answers may belong to another page" check would
+  // silently not run after a closed browser or a lost reply.
+  if (p.mode === "class_scan" && p.assessmentId) {
+    const { data: wanted, error: fitsError } = await svc.rpc("keep_seen_fits", {
+      p_teacher: user,
+      p_assessment: p.assessmentId,
+      p_scan: scanId,
       p_fits: seenFitsByGroup(output, w, p.assessmentId),
     });
-    if (fitsError) throw new HttpError(500, RESULT_NOT_SAVED_MESSAGE, fitsError.message);
+    if (background) {
+      if (fitsError) throw new HttpError(500, RESULT_NOT_SAVED_MESSAGE, fitsError.message);
+      if (!wanted) return { status: "analyzing" };
+    } else if (fitsError) {
+      // This browser has the names in the reply it is about to get.
+      console.error("Keeping seen fits failed", fitsError.message);
+    }
   }
 
   // Write the result before recording usage: record_scan_usage flips the row
@@ -310,7 +318,10 @@ export async function collectScan(
       // Kept without the names read on the piles: those reach only this reply
       // (lib/name-seen.ts withoutNameSeen, review of #203).
       .update({ result: withoutNameSeen(output), build_ref_finish: buildStamp() })
-      .eq("id", scanId),
+      .eq("id", scanId)
+      // An account deleted meanwhile keeps its scan rows, without a teacher
+      // and without their contents: never write the work back onto one.
+      .eq("teacher_id", user),
   );
   if (!resultWrite.ok && resultWrite.permanent) {
     // Postgres refused the value itself; trying again cannot help. Deliver
@@ -382,19 +393,18 @@ function seenFitsByGroup(output: Record<string, unknown>, w: Workspace, assessme
   return Object.fromEntries(groups.flatMap((g) => (g.seenFits ? [[String(g.group), g.seenFits]] : [])));
 }
 
-/** A stored result with what the background collector kept for it put back. */
+/** A stored result with which students its names could be put back. */
 async function withKeptFits(svc: ReturnType<typeof createServiceClient>, scanId: string, result: unknown) {
   const groups = (result as { groups?: unknown } | null)?.groups;
   if (!Array.isArray(groups)) return result;
   const { data, error } = await svc
-    .from("scan_collections")
-    .select("seen_fits")
+    .from("scan_seen_fits")
+    .select("fits")
     .eq("scan_id", scanId)
-    .not("seen_fits", "is", null)
     .limit(1);
   // The poll is asked again rather than answered without the check.
   if (error) throw new HttpError(500, "Couldn't check the analysis. Please try again.", error.message);
-  const fits = data?.[0]?.seen_fits as Record<string, string[]> | undefined;
+  const fits = data?.[0]?.fits as Record<string, string[]> | undefined;
   if (!fits) return result;
   return {
     ...(result as object),

@@ -40,16 +40,24 @@ begin
   update scan_collections set created_at = now() - interval '3 minutes' where token = tok;
   if exists (select 1 from redeem_scan_collection(tok)) then raise exception 'an old token worked'; end if;
 
-  -- What is kept for the name check goes when the class is saved or started over.
-  select token into tok from scan_collections where scan_id = job;
-  if not keep_seen_fits(tok, '{"0":["s1"]}') then raise exception 'not kept'; end if;
-  update class_scan_sessions set revision = 2 where teacher_id = t;
-  if not exists (select 1 from scan_collections where seen_fits is not null) then raise exception 'an ordinary save cleared it'; end if;
+  -- What is kept for the name check: only for a job still waited on, gone the
+  -- moment its answers are banked, or the class is saved or started over.
+  if not keep_seen_fits(t, 'a1', job, '{"0":["s1"]}') or not keep_seen_fits(t, 'a1', second, '{"0":["s2"]}') then raise exception 'not kept'; end if;
+  if keep_seen_fits(other, 'a1', job, '{}') then raise exception 'kept for another teacher'; end if;
+  update class_scan_sessions set state = state || '{"step":1}' where teacher_id = t;
+  if (select count(*) from scan_seen_fits) <> 2 then raise exception 'an ordinary save cleared it'; end if;
+  update class_scan_sessions set state = jsonb_build_object('progress', jsonb_build_object('scanId', null, 'jobs', jsonb_build_array(jsonb_build_object('scanId', job)))) where teacher_id = t;
+  if (select array_agg(scan_id) from scan_seen_fits) is distinct from array[job] then raise exception 'banked, but still kept'; end if;
   delete from class_scan_sessions where teacher_id = t and assessment_id = 'a1';
-  if exists (select 1 from scan_collections where seen_fits is not null) then raise exception 'still kept after the scan in progress ended'; end if;
-  if keep_seen_fits(tok, '{"0":["s1"]}') then raise exception 'kept with nobody waiting'; end if;
+  if exists (select 1 from scan_seen_fits) then raise exception 'still kept after the scan in progress ended'; end if;
+  if keep_seen_fits(t, 'a1', job, '{"0":["s1"]}') then raise exception 'kept with nobody waiting'; end if;
+  -- Saved, and a new scan of the same test begun: not that scan's job.
+  insert into class_scan_sessions (teacher_id, assessment_id, state) values (t, 'a1', '{"piles":[]}');
+  if keep_seen_fits(t, 'a1', job, '{"0":["s1"]}') then raise exception 'kept for a new scan that never sent it'; end if;
+  delete from class_scan_sessions where teacher_id = t;
 
   -- Started over between asking and collecting: refused, nothing is charged.
+  select token into tok from scan_collections where scan_id = job;
   update scan_collections set used_at = null, created_at = now() where token = tok;
   if exists (select 1 from redeem_scan_collection(tok)) then raise exception 'collected work nobody waits for'; end if;
 
@@ -89,10 +97,11 @@ begin
   if request_scan_collection(ask) <> 0 then raise exception 'odd jobs'; end if;
 
   -- Deleting the scan or the account takes the row with it.
-  insert into scan_collections (scan_id, teacher_id, assessment_id, seen_fits) values (job, t, 'a1', '{}'), (second, t, 'a1', '{}');
+  insert into scan_collections (scan_id, teacher_id, assessment_id) values (job, t, 'a1'), (second, t, 'a1');
+  insert into scan_seen_fits (scan_id, teacher_id, assessment_id, fits) values (job, t, 'a1', '{}'), (second, t, 'a1', '{}');
   delete from scans where id = second;
   delete from auth.users where id = t;
-  if exists (select 1 from scan_collections) then raise exception 'left behind after deletion'; end if;
+  if exists (select 1 from scan_collections) or exists (select 1 from scan_seen_fits) then raise exception 'left behind after deletion'; end if;
 end $$;
 select 'Background collector: right jobs, one use per token, nothing kept after a save, 8 tries at most.';
 rollback;

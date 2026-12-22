@@ -85,6 +85,9 @@ test("the read name is kept only as which students it could be", () => {
   const out = M.withSeenFits({ groups: [{ group: 0, nameSeen: "Gus Hale", responses: [] }, { group: 1, nameSeen: "illegible", responses: [] }] }, students);
   assert.deepEqual(out.groups, [{ group: 0, responses: [], seenFits: ["s6"] }, { group: 1, responses: [] }]);
   assert.ok(!JSON.stringify(out).includes("Gus"), "no name left in what is banked and saved");
+  // A job finished with no browser open brings this already, for every class
+  // the test is given to: only this class's students are kept.
+  assert.deepEqual(M.withSeenFits({ groups: [{ group: 0, seenFits: ["s6", "elsewhere"], responses: [] }] }, students).groups, [{ group: 0, responses: [], seenFits: ["s6"] }]);
   // The stored job result carries no name either.
   assert.deepEqual(N.withoutNameSeen({ groups: [{ group: 0, nameSeen: "Gus Hale", responses: [] }] }), { groups: [{ group: 0, responses: [] }] });
   const poll = readFileSync("lib/collect-scan.ts", "utf8");

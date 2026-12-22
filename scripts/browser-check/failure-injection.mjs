@@ -335,7 +335,8 @@ await scenario("Browser closed with three jobs out", {
   },
   poll: (r, log, graded) => {
     const piles = jobs.get(r.request().url().split("/").pop());
-    if (!log.back || !piles) return r.fulfill(json({ status: "analyzing" }));
+    // The middle job comes back before the browser is closed.
+    if ((!log.back && !r.request().url().endsWith("job-2")) || !piles) return r.fulfill(json({ status: "analyzing" }));
     const { result } = graded({ pageGroups: piles });
     // Each answer names the page it was read from.
     result.groups.forEach((g, k) => g.responses.forEach((x) => (x.answer = x.finalAnswer = "read from " + piles[k].join("+"))));
@@ -344,10 +345,10 @@ await scenario("Browser closed with three jobs out", {
 }, async (ui) => {
   await ui.gradeEnabled();
   await ui.gradeButton().click();
-  for (let t = 0; t < 300 && !(jobs.size === 3 && ui.remote.state?.progress?.jobs?.length === 3); t++) await sleep(100);
+  for (let t = 0; t < 300 && !(jobs.size === 3 && ui.remote.state?.progress?.graded?.length === 3); t++) await sleep(100);
   const saved = ui.remote.state?.progress?.jobs ?? [];
-  check(saved.length === 3, `closed: all three jobs are saved to the account (${JSON.stringify(saved)})`);
-  check(saved.flatMap((j) => j.groups).sort().join() === "0,1,2,3,4,5,6,7", "closed: with the students each was sent for");
+  check(saved.length === 2, `closed: one batch is banked and both jobs still out are saved to the account (${JSON.stringify(saved)})`);
+  check(saved.flatMap((j) => j.groups).sort().join() === "0,1,2,6,7", "closed: with the students each was sent for");
   await ui.page.goto("about:blank");
   ui.log.back = true;
   await ui.page.goto(`${BASE}/assessments?id=ela-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });

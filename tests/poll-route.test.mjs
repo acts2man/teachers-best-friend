@@ -54,7 +54,10 @@ function setup({ provider, fail = {}, user = "teacher-1", confirmed = false }) {
       params: { mode: "class_scan", uploadIds: [uid(1), uid(2)], pageGroups: [[0], [1]], onlyQuestionIds: [], grade: 3, subject: "Math", framework: "California", assessmentId: "a1" } },
     page: { confirmed, released: false },
     // The background collector's row for this scan (scan_collections).
-    ticket: { token: uid(9), used: false, wanted: true, seen_fits: null },
+    ticket: { token: uid(9), used: false },
+    // Whether the saved scan in progress waits on this job (scan_still_wanted),
+    // and what is kept for it (scan_seen_fits).
+    wanted: true, fits: null,
   };
   const failing = (k) => (fail[k] > 0 ? (fail[k]--, { error: { message: "down", code: "08006" } }) : null);
   const query = (table) => {
@@ -65,12 +68,11 @@ function setup({ provider, fail = {}, user = "teacher-1", confirmed = false }) {
       eq: (k, v) => ((where[k] = v), self),
       update: (p) => ((patch = p), self),
       insert: async () => ({ error: null }),
-      not: () => self,
-      limit: async () => ({ data: table === "scan_collections" && t.ticket.seen_fits ? [{ seen_fits: t.ticket.seen_fits }] : [], error: null }),
+      limit: async () => ({ data: table === "scan_seen_fits" && t.fits ? [{ fits: t.fits }] : [], error: null }),
       maybeSingle: async () => ({ data: Object.entries(where).every(([k, v]) => t.scan[k] === v) ? structuredClone(t.scan) : null, error: null }),
       then: (ok, no) => {
         const bad = patch && "result" in patch ? failing("result") : null;
-        if (!bad && patch) Object.assign(t.scan, structuredClone(patch));
+        if (!bad && patch && Object.entries(where).every(([k, v]) => t.scan[k] === v)) Object.assign(t.scan, structuredClone(patch));
         return Promise.resolve(bad ?? { error: null }).then(ok, no);
       },
     };
@@ -84,15 +86,16 @@ function setup({ provider, fail = {}, user = "teacher-1", confirmed = false }) {
       if (name === "redeem_scan_collection") {
         if (p.p_token !== t.ticket.token || t.ticket.used) return { data: [], error: null };
         t.ticket.used = true;
-        return { data: t.ticket.wanted && t.scan.status === "analyzing" ? [{ scan_id: "scan-1", teacher_id: "teacher-1" }] : [], error: null };
+        return { data: t.wanted && t.scan.status === "analyzing" ? [{ scan_id: "scan-1", teacher_id: "teacher-1" }] : [], error: null };
       }
       if (name === "keep_seen_fits") {
-        t.ticket.seen_fits = structuredClone(p.p_fits);
-        return { data: true, error: null };
+        assert.deepEqual([p.p_teacher, p.p_assessment, p.p_scan], ["teacher-1", "a1", "scan-1"]);
+        if (t.wanted) t.fits = structuredClone(p.p_fits);
+        return { data: t.wanted, error: null };
       }
       t.writes.push(name);
       if (name === "record_scan_usage") Object.assign(t.scan, { status: p.p_status, error: p.p_error, completed_at: new Date().toISOString() });
-      if (name === "confirm_pages" && !t.page.confirmed && !t.page.released) t.page.confirmed = true;
+      if (name === "confirm_pages" && !t.page.confirmed) t.page = { confirmed: true, released: false };
       if (name === "release_pages" && !t.page.confirmed) t.page.released = true;
       return { data: 1, error: null };
     },
@@ -232,7 +235,7 @@ quiet("browser closed: the job is collected, charged once, and there when the te
 quiet("the name check survives a closed browser: which students it could be, never the name", async () => {
   const t = withRoster(setup({ provider: () => [200, completed([answer(0, "3"), { ...answer(1, "4"), nameSeen: "" }])] }));
   await t.collect();
-  assert.equal(JSON.stringify([t.scan.result, t.ticket.seen_fits]).includes("Ana"), false, "no name is stored");
+  assert.equal(JSON.stringify([t.scan.result, t.fits]).includes("Ana"), false, "no name is stored");
   assert.equal(JSON.stringify(t.scan.result).includes("s-ana"), false, "and who it could be is not on the 48-hour result");
   const r = await t.poll();
   assert.deepEqual(r.result.groups.map((g) => g.seenFits), [["s-ana"], undefined], "this test's class only");
@@ -252,7 +255,7 @@ quiet("a token works once, and only while the scan in progress still wants the j
   assert.equal((await once.collect()).http, 403);
   assert.deepEqual(once.writes, [], "still running: nothing is settled");
   const startedOver = setup({ provider: () => [200, completed(good)] });
-  startedOver.ticket.wanted = false;
+  startedOver.wanted = false;
   assert.equal((await startedOver.collect()).http, 403);
   assert.deepEqual(startedOver.page, { confirmed: false, released: false }, "work nobody is waiting for is not charged");
 });
@@ -284,4 +287,26 @@ quiet("a job the provider failed is told and handed back, with the browser close
   assert.deepEqual(await t.collect(), { http: 200, status: "failed" });
   assert.deepEqual(t.page, { confirmed: false, released: true });
   assert.equal((await t.poll()).status, "failed");
+});
+
+quiet("started over, or saved, while the provider was answering: not stored, not charged", async () => {
+  const t = withRoster(setup({ provider: (n, x) => ((x.wanted = false), [200, completed(good)]) }));
+  assert.deepEqual(await t.collect(), { http: 200, status: "analyzing" });
+  assert.deepEqual([t.scan.status, t.scan.result, t.fits, t.writes, t.deletes], ["analyzing", null, null, [], 0]);
+  assert.deepEqual(t.page, { confirmed: false, released: false });
+});
+
+quiet("a browser that finished the job and lost the reply: the next poll still has the name check", async () => {
+  const t = withRoster(setup({ provider: () => [200, completed(good)] }));
+  await t.poll();
+  assert.deepEqual((await t.poll()).result.groups.map((g) => g.seenFits), [["s-ana"], ["s-ana"]]);
+  // Not being able to keep it never costs the browser its result.
+  const down = withRoster(setup({ provider: () => [200, completed(good)], fail: { keep_seen_fits: 1 } }));
+  assert.equal((await down.poll()).status, "complete");
+});
+
+quiet("the account is deleted while the job is collected: the work is not written back", async () => {
+  const t = withRoster(setup({ provider: (n, x) => ((x.scan.teacher_id = null), [200, completed(good)]) }));
+  await t.collect();
+  assert.equal(t.scan.result, null);
 });

@@ -30,18 +30,30 @@ create table if not exists public.scan_collections (
   teacher_id uuid not null references auth.users(id) on delete cascade,
   assessment_id text not null,
   created_at timestamptz not null default now(),
-  used_at timestamptz,
-  -- {"<group>": ["<student id>", ...]}: which of the teacher's students the name
-  -- seen on each pile could be, for the "answers may belong to another page"
-  -- check. The browser works this out when it collects a job itself; the name
-  -- is never stored. Deleted with the scan in progress (trigger below).
-  seen_fits jsonb
+  used_at timestamptz
 );
 create index if not exists scan_collections_scan_idx on public.scan_collections (scan_id, created_at desc);
-create index if not exists scan_collections_teacher_idx on public.scan_collections (teacher_id, assessment_id);
 alter table public.scan_collections enable row level security;
 revoke all on public.scan_collections from public, anon, authenticated;
 grant all on public.scan_collections to service_role;
+
+-- Which of the teacher's students the name seen on each pile could be, for the
+-- "answers may belong to another page" check: {"<group>": ["<student id>", ...]}.
+-- The browser works this out the moment it receives a job; when it is not there
+-- to receive it, this is what lets the check still run when the teacher comes
+-- back. The name itself is never stored. A row lives only while the scan in
+-- progress is still waiting on the job (triggers below).
+create table if not exists public.scan_seen_fits (
+  scan_id uuid primary key references public.scans(id) on delete cascade,
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  assessment_id text not null,
+  fits jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists scan_seen_fits_teacher_idx on public.scan_seen_fits (teacher_id, assessment_id);
+alter table public.scan_seen_fits enable row level security;
+revoke all on public.scan_seen_fits from public, anon, authenticated;
+grant all on public.scan_seen_fits to service_role;
 
 -- Whether this teacher's saved scan in progress is still waiting on this job.
 create or replace function public.scan_still_wanted(p_teacher uuid, p_assessment text, p_scan uuid)
@@ -142,10 +154,11 @@ as $$
      and public.scan_still_wanted(spent.teacher_id, spent.assessment_id, s.id);
 $$;
 
--- Keeps which students the names could be, only while the scan in progress is
--- there to use them. Locks that row, so a save or start-over landing at the
--- same moment waits and then its trigger clears this too. False: not wanted.
-create or replace function public.keep_seen_fits(p_token uuid, p_fits jsonb)
+-- Keeps which students the names could be, if the scan in progress is waiting
+-- on this job; says whether it is. Locks that row first, so a save or
+-- start-over landing at the same moment either is seen here or waits, and then
+-- its trigger clears what this kept.
+create or replace function public.keep_seen_fits(p_teacher uuid, p_assessment text, p_scan uuid, p_fits jsonb)
 returns boolean
 language plpgsql
 volatile
@@ -153,20 +166,19 @@ security definer
 set search_path = public
 as $$
 begin
-  perform 1
-     from public.scan_collections c
-     join public.class_scan_sessions cs
-       on cs.teacher_id = c.teacher_id and cs.assessment_id = c.assessment_id
-    where c.token = p_token
-      for share of cs;
-  if not found then return false; end if;
-  update public.scan_collections set seen_fits = p_fits where token = p_token;
+  perform 1 from public.class_scan_sessions
+    where teacher_id = p_teacher and assessment_id = p_assessment
+      for share;
+  if not public.scan_still_wanted(p_teacher, p_assessment, p_scan) then return false; end if;
+  insert into public.scan_seen_fits (scan_id, teacher_id, assessment_id, fits)
+  select s.id, p_teacher, p_assessment, p_fits from public.scans s where s.id = p_scan and s.teacher_id = p_teacher
+  on conflict (scan_id) do update set fits = excluded.fits;
   return found;
 end;
 $$;
 
--- Saving the class, starting over and the 7-day expiry all delete the scan in
--- progress; what was kept for it goes with it.
+-- Banked, saved, started over or expired: the job is no longer waited on, and
+-- what was kept for it goes in the same moment.
 create or replace function public.forget_seen_fits()
 returns trigger
 language plpgsql
@@ -174,25 +186,26 @@ security definer
 set search_path = public
 as $$
 begin
-  update public.scan_collections set seen_fits = null
-   where teacher_id = old.teacher_id and assessment_id = old.assessment_id and seen_fits is not null;
+  delete from public.scan_seen_fits f
+   where f.teacher_id = old.teacher_id and f.assessment_id = old.assessment_id
+     and not public.scan_still_wanted(f.teacher_id, f.assessment_id, f.scan_id);
   return null;
 end;
 $$;
 drop trigger if exists class_scan_sessions_forget_seen_fits on public.class_scan_sessions;
 create trigger class_scan_sessions_forget_seen_fits
-  after delete on public.class_scan_sessions
+  after update of state or delete on public.class_scan_sessions
   for each row execute function public.forget_seen_fits();
 
 revoke execute on function public.scan_still_wanted(uuid, text, uuid) from public, anon, authenticated;
 revoke execute on function public.request_scan_collection(text) from public, anon, authenticated;
 revoke execute on function public.redeem_scan_collection(uuid) from public, anon, authenticated;
-revoke execute on function public.keep_seen_fits(uuid, jsonb) from public, anon, authenticated;
+revoke execute on function public.keep_seen_fits(uuid, text, uuid, jsonb) from public, anon, authenticated;
 revoke execute on function public.forget_seen_fits() from public, anon, authenticated;
 grant execute on function public.scan_still_wanted(uuid, text, uuid) to service_role;
 grant execute on function public.request_scan_collection(text) to service_role;
 grant execute on function public.redeem_scan_collection(uuid) to service_role;
-grant execute on function public.keep_seen_fits(uuid, jsonb) to service_role;
+grant execute on function public.keep_seen_fits(uuid, text, uuid, jsonb) to service_role;
 grant execute on function public.forget_seen_fits() to service_role;
 
 -- The site's address is here and nowhere else in the database. When the domain

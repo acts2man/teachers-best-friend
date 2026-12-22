@@ -122,7 +122,7 @@ test("the panel resumes only through planResume and never grades a stack upload 
   // writes are one: record(), which saves the layout with the in-flight job.
   assert.ok(banks.length >= 1, "found the progress writes");
   assert.ok(
-    banks.includes("setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: waiting })"),
+    banks.includes("setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: stillOut })"),
     "the grading run's progress write is record(), with its layout",
   );
   for (const b of banks) assert.match(b, /layout/, `progress saved without its layout: ${b}`);
@@ -172,7 +172,7 @@ test("a resume grades every remaining student once, each with their own answers,
     const banked = first[0].groupIndexes.map((g) => ({ group: g, responses: [{ questionId: "q1", answer: "from group " + g, verdict: "other" }] }));
     const progress = { graded: banked, nextBatch: 1, scanId: "job-1", inFlight: first[1].groupIndexes };
     const batches = C.planRemainingBatches(thirty, thirtyIds, resumeQ, banked);
-    const wait = S.inFlightMatches(progress, batches[0].groupIndexes);
+    const wait = String(S.savedJobs(progress)[0].groups) === String(batches[0].groupIndexes);
     assert.equal(wait, firstQ === resumeQ, `${firstQ}->${resumeQ}: wait on the old job only when it holds the same students`);
     const inFlightJob = answerFor(first[1]);
     let first_ = true;
@@ -195,29 +195,78 @@ test("two devices: the progress kept is the one with more students graded", () =
   assert.equal(S.mergeSessions({ ...base, progress: more }, { ...base, progress: fewer }).progress, more);
 });
 
-test("a saved job is waited on only for exactly the students it was sent for, in any batch", () => {
-  const progress = S.parseProgress({
+test("jobs saved with the progress: unusable ones are dropped, older progress still names its one", () => {
+  const p = S.parseProgress({
     graded: [], nextBatch: 0, scanId: "job-0", inFlight: [0, 1],
     jobs: [{ scanId: "job-0", groups: [0, 1] }, { scanId: "job-1", groups: [2, 3] }, { scanId: 7, groups: [4] }, { scanId: "job-3", groups: ["x"] }, null],
   });
-  assert.deepEqual(progress.jobs.map((j) => j.scanId), ["job-0", "job-1"], "unusable entries are dropped");
-  assert.equal(S.savedJobFor(progress, [2, 3]), "job-1");
-  for (const other of [[2], [3, 2], [2, 3, 4], [1, 2], [4], []]) assert.equal(S.savedJobFor(progress, other), null, JSON.stringify(other));
-  // Progress saved by the build before this one names only the first job.
-  assert.equal(S.savedJobFor({ graded: [], nextBatch: 0, scanId: "old", inFlight: [0, 1] }, [0, 1]), "old");
-  assert.equal(S.savedJobFor({ graded: [], nextBatch: 0, scanId: "old" }, [0, 1]), null);
-  assert.equal(S.savedJobFor(null, [0]), null);
+  assert.deepEqual(S.savedJobs(p).map((j) => j.scanId), ["job-0", "job-1"]);
+  assert.deepEqual(S.savedJobs(S.parseProgress({ graded: [], nextBatch: 0, scanId: "old", inFlight: [0, 1] })), [{ scanId: "old", groups: [0, 1] }]);
+  assert.deepEqual(S.savedJobs({ graded: [], nextBatch: 0, scanId: "old" }), []);
+  assert.deepEqual(S.savedJobs(null), []);
+});
+
+// The background collector's review, 22 Dec 2026: re-planning the ungraded
+// students picked another request size, matched no saved job, and sent the
+// papers to the AI again.
+test("closed at any moment, for any class size: no job already sent is sent again, and every answer lands on its own student", async () => {
+  let resumed = 0;
+  for (let size = 1; size <= 36; size++) {
+    const piles = Array.from({ length: size }, (_, i) => (i % 5 === 4 ? [2 * i, 2 * i + 1] : [2 * i]));
+    const ids = Array.from({ length: 2 * size }, (_, i) => "u" + i);
+    const first = C.planResumedBatches(piles, ids, 10, [], []);
+    assert.ok(first.waitOn.every((x) => x === null));
+    assert.deepEqual(first.batches, C.planRemainingBatches(piles, ids, 10, []), "a fresh run is planned as before");
+    // Every subset of the first four batches banked, the next three still out.
+    for (let mask = 0; mask < 16; mask++) {
+      const isBanked = (i) => i < 4 && (mask >> i) & 1;
+      const say = (pages) => "read from " + pages.join("+");
+      const own = (g) => ({ group: g, responses: [{ questionId: "q1", answer: say(piles[g].map((p) => ids[p])), verdict: "other" }] });
+      const banked = first.batches.flatMap((b, i) => (isBanked(i) ? b.groupIndexes.map(own) : []));
+      const out = first.batches.map((_, i) => i).filter((i) => !isBanked(i)).slice(0, 3);
+      const sent = new Map(first.batches.flatMap((_, i) => (isBanked(i) || out.includes(i) ? [[i, "job-" + i]] : [])));
+      const jobs = C.jobsStillOut(first.batches, sent, banked);
+      assert.deepEqual(jobs.map((j) => j.scanId), out.map((i) => "job-" + i), "only what is not banked is saved");
+      const again = C.planResumedBatches(piles, ids, 10, banked, S.savedJobs(S.parseProgress(JSON.parse(JSON.stringify({ graded: banked, nextBatch: 0, scanId: null, jobs })))));
+      assert.deepEqual(again.waitOn.filter(Boolean).sort(), out.map((i) => "job-" + i).sort(), `${size} students, banked ${mask}: every job out is waited on`);
+      resumed += out.length;
+      // What each job answers: by its own numbering, from the request it was sent as.
+      const reply = (b) => ({ groups: b.groups.map((pages, k) => ({ group: k, responses: [{ questionId: "q1", answer: say(pages.map((p) => b.uploadIds[p])), verdict: "other" }] })) });
+      const graded = await C.gradeInBatches(again.batches, async (b, i) => (again.waitOn[i] ? reply(first.batches[Number(again.waitOn[i].slice(4))]) : reply(b)), undefined, 0, banked);
+      assert.deepEqual(graded.map((g) => g.group).sort((x, y) => x - y), piles.map((_, i) => i), "each student once");
+      for (const g of graded) assert.equal(g.responses[0].answer, own(g.group).responses[0].answer, `student ${g.group} has another's answers`);
+    }
+  }
+  assert.ok(resumed > 1000);
+});
+
+test("a saved job that cannot be trusted is ignored, and its students are graded afresh", () => {
+  const piles = [[0], [1], [2], [3]];
+  const ids = ["a", "b", "c", "d"];
+  const plan = (jobs, graded = []) => C.planResumedBatches(piles, ids, 10, graded, jobs);
+  const covers = (p) => p.batches.flatMap((b) => b.groupIndexes).sort();
+  for (const groups of [[], [9], [-1], [0, 0], [0.5]]) {
+    const p = plan([{ scanId: "x", groups }]);
+    assert.ok(p.waitOn.every((w) => w === null), JSON.stringify(groups));
+    assert.deepEqual(covers(p), [0, 1, 2, 3]);
+  }
+  const overlap = plan([{ scanId: "x", groups: [0, 1] }, { scanId: "y", groups: [1, 2] }]);
+  assert.deepEqual(overlap.waitOn.filter(Boolean), ["x"]);
+  assert.deepEqual(covers(overlap), [0, 1, 2, 3]);
+  const partly = plan([{ scanId: "x", groups: [0, 1] }], [{ group: 1, responses: [] }]);
+  assert.ok(partly.waitOn.every((w) => w === null), "part of it is banked already");
+  assert.deepEqual(covers(partly), [0, 2, 3]);
 });
 
 test("the panel plans only the ungraded students and never skips by nextBatch", () => {
   const src = readFileSync("components/teacher-class-scan.tsx", "utf8").replace(/\/\/.*$/gm, "");
   const run = src.slice(src.indexOf("async function gradePages("), src.indexOf("function showGraded("));
-  assert.match(run, /planRemainingBatches\(/);
+  assert.match(run, /planResumedBatches\(/);
   assert.doesNotMatch(run, /resume\.nextBatch|resuming\?\.nextBatch/, "a resume must not skip batches by number");
   // Every batch looks for its own saved job, matched by the students it was
   // sent for; the first call for a batch waits on it, a retry never does.
-  assert.match(run, /const id = resuming \? savedJobFor\(resuming, b\.groupIndexes\) : null/);
-  assert.match(run, /const sent = batch === batches\[index\] \? waitOn\.get\(index\) : undefined/);
+  assert.match(run, /const id = batch === batches\[index\] \? waitOn\[index\] : null/);
+  assert.match(run, /const stillOut = jobsStillOut\(batches, jobs, banked\);/);
   // With batches three at a time, the job recorded is the first batch not
   // yet back (the only one a resume, planning from the top, can wait on),
   // with the students it was sent for -- and only the batch itself, never a
