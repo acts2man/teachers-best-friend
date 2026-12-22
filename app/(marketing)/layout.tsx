@@ -22,7 +22,7 @@ const atkinson = Atkinson_Hyperlegible({
 const caveat = Caveat({ subsets: ["latin"], weight: ["500"], variable: "--font-caveat", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "A Teacher’s Best Friend — Photograph a worksheet. See what to reteach.",
+  title: "GradeLume — Photograph a worksheet. See what to reteach.",
   description:
     "Photograph student work, get it aligned to California standards, and get reteaching material aimed at the exact misconception. No student names required. Nothing used to train AI.",
 };
@@ -72,7 +72,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             </div>
           </div>
           <div className="mk-wrap mk-foot-copy">
-            <span>© {new Date().getFullYear()} A Teacher’s Best Friend. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} GradeLume. All rights reserved.</span>
             <span className="mk-foot-legal">
               SOPIPA-compliant · No advertising · Never trained on student work
             </span>

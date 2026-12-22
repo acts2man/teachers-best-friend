@@ -1,4 +1,4 @@
-# How A Teacher's Best Friend Uses AI
+# How GradeLume Uses AI
 
 Effective date: [EFFECTIVE DATE]
 

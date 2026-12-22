@@ -31,3 +31,13 @@ test("the logo and tab icon files the site points at exist", () => {
   const icon = readFileSync("app/layout.tsx", "utf8").match(/icon:"([^"]+)"/)[1];
   for (const f of [logo, icon]) assert.ok(existsSync("public" + f), f);
 });
+
+// Troy, 22 Dec 2026: the product is GradeLume everywhere, legal pages included.
+// Web addresses (ateachersbestfriend.com) are not the name and stay.
+test("no screen or legal page still says the old name", () => {
+  const legal = readdirSync("content/legal").filter((f) => f.endsWith(".md")).map((f) => `content/legal/${f}`);
+  assert.ok(legal.length > 0);
+  for (const f of [...["app", "components", "lib"].flatMap(sources), ...legal, "public/manifest.webmanifest"]) {
+    assert.doesNotMatch(readFileSync(f, "utf8"), /best\s+friend|teachers-best-friend/i, f);
+  }
+});

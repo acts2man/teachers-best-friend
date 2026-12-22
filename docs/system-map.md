@@ -1466,7 +1466,7 @@ Where a small change has the widest effect, roughly in order.
 - The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
   the legal drafts in `content/legal/` still do.
 
-## The logo (written 2026-12-22 against `claude/project-thread-7kp3xc`, built, not yet live)
+## The logo and the name (written 2026-12-22 against `claude/project-thread-7kp3xc`; logo merged as `00db4ab`, name change built, not yet live)
 
 - Every on-screen logo is `BrandLogo` (`components/brand-logo.tsx`, one file:
   `public/brand/gradelume-logo.png`): public header and footer, `/login`, `/reset-password`, the app
@@ -1474,8 +1474,10 @@ Where a small change has the widest effect, roughly in order.
   panels, so those pass `plate`, which puts the logo on white in every color theme. The theme does
   not tint it. The tab icon is `public/brand/gradelume-favicon.png`; home-screen icons are in
   `public/icons/`. Guard: `tests/brand-logo.test.mjs`.
-- Only the logo changed. The written name is still "A Teacher's Best Friend" in page titles, the
-  installed app's name (its home-screen label is "Best Friend"), printed footers, the student report, the data export and the legal pages.
+- The written name is GradeLume too (Troy, 22 Dec 2026): page titles, the installed app's name and
+  label, printed footers, the student report, the data export, the "wrong address" notices
+  and the legal pages (name only; no promise changed). Web addresses, the contact email, the repository and the
+  Supabase and Netlify project names keep the old name. Guard: `tests/brand-logo.test.mjs`.
 
 ---
 

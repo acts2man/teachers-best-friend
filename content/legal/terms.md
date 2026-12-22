@@ -1,6 +1,6 @@
 # Terms of Service
 
-**A Teacher's Best Friend**
+**GradeLume**
 
 Effective date: [EFFECTIVE DATE]
 Last updated: [EFFECTIVE DATE]
@@ -35,8 +35,7 @@ The rest of this document is the detail.
 ## 1. Who these terms are between
 
 These terms are an agreement between you and [LEGAL ENTITY NAME], [ENTITY TYPE, e.g. a
-California limited liability company] ("we", "us"), the operator of A Teacher's Best
-Friend (the "Service").
+California limited liability company] ("we", "us"), the operator of GradeLume (the "Service").
 
 By creating an account or using the Service, you agree to these terms. If you do not
 agree, please do not use the Service.

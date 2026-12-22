@@ -63,7 +63,7 @@ export function buildExportJson(w: Workspace, meta: ExportMeta) {
   const clean = stripUploadRefs(w) as Workspace;
   return {
     exportedAt: meta.generatedAt,
-    application: "A Teacher's Best Friend",
+    application: "GradeLume",
     note:
       "Everything this account holds, apart from uploaded images and PDFs. " +
       "Those are deleted automatically 14 days after upload, so they are " +

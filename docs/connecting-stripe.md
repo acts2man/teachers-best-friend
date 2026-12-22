@@ -56,7 +56,7 @@ is changing the variables, nothing else.
 
 **Products → Add product.**
 
-- **Name:** `A Teacher's Best Friend`
+- **Name:** `GradeLume`
 - **Description:** optional.
 
 Under **Pricing**:

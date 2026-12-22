@@ -98,7 +98,7 @@ export function SupportView() {
         <div>
           <h1>Support</h1>
           <p>
-            Reach the team behind A Teacher’s Best Friend, and see every
+            Reach the team behind GradeLume, and see every
             reply in one place.
           </p>
         </div>

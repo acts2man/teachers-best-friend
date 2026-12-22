@@ -196,7 +196,7 @@ export function studentReportHtml(
   if (note) parts.push(`<section class="report-note"><h2>Notes for this report</h2><p>${escapeHtml(note)}</p></section>`);
 
   parts.push(
-    "<footer>A progress summary from classroom tests, made by the teacher with A Teacher&rsquo;s Best Friend. " +
+    "<footer>A progress summary from classroom tests, made by the teacher with GradeLume. " +
       "It is not an assessment of disability; an IEP team may use it as one input among many.</footer>",
   );
 

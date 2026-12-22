@@ -12,7 +12,7 @@ import Link from "next/link";
  * Swap in a form once a destination exists.
  */
 export const metadata: Metadata = {
-  title: "Contact — A Teacher’s Best Friend",
+  title: "Contact — GradeLume",
   description:
     "Talk to us about a school or district rollout, student data privacy agreements, or anything else.",
 };

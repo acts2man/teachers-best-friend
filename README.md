@@ -1,4 +1,4 @@
-# A Teacher’s Best Friend
+# GradeLume
 
 A private teaching workspace that connects assignment alignment, an accurate answer key, individual student review, and focused reteaching.
 
