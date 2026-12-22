@@ -10,17 +10,22 @@ globalThis.__sizeTest = calls;
 const stub = {
   name: "stub",
   setup(b) {
-    b.onResolve({ filter: /^@\/lib\/(teacher-server|supabase-admin|supabase\/server|supabase\/service)$|^server-only$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+    b.onResolve({ filter: /^@\/lib\/(teacher-server|supabase-admin|supabase\/server|supabase\/service)$|^server-only$|^next\/headers$/ }, (a) => ({ path: a.path, namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
       loader: "js",
+      // CommonJS on purpose: whatever else the route imports is just undefined
+      // here, so a new import there does not break this test.
       contents: `
-        export class HttpError extends Error { constructor(s, m) { super(m); this.status = s; } }
-        export const guardOrigin = () => {};
-        export const writingTeacherId = async () => globalThis.__sizeTest.teacher;
-        export const updateWorkspace = async (_id, w, r) => { globalThis.__sizeTest.saved.push(w); return r + 1; };
-        export const apiError = (e) => Response.json({ error: e.message }, { status: e.status ?? 503 });
-        export const createServiceClient = () => ({ rpc: async (_n, a) => { globalThis.__sizeTest.alerts.push(a); return { error: null }; } });
-        export const resolveOwningTeacher = 0, aiConfig = 0, authProvider = 0, readWorkspace = 0, initializeWorkspace = 0, replaceWorkspace = 0, deleteAllDocuments = 0, supabaseAdmin = 0, hasSupabaseConfig = 0;`,
+        class HttpError extends Error { constructor(s, m) { super(m); this.status = s; } }
+        const t = globalThis.__sizeTest;
+        module.exports = {
+          HttpError,
+          guardOrigin() {},
+          writingTeacherId: async () => t.teacher,
+          updateWorkspace: async (_id, w, r) => { t.saved.push(w); return r + 1; },
+          apiError: (e) => Response.json({ error: e.message }, { status: e.status ?? 503 }),
+          createServiceClient: () => ({ rpc: async (_n, a) => { t.alerts.push(a); return { error: null }; } }),
+        };`,
     }));
   },
 };
