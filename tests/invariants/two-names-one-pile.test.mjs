@@ -75,7 +75,7 @@ test("piles that are each one page out are asked about, with no roster too", () 
 });
 
 test("one student's name written differently on each page is still one student", () => {
-  for (const pile of [["Ana Lopez", "Ana Lopez"], ["Ana", "Ana Lopez"], ["Maria", "Maria Garcia"], ["Ana Lopez", "Ana Lopes"], ["Ana Lopez", ["Xq", 30]], ["Ana Lopez", null], ["Ana Lopez", "Lopez Ana"], ["Ana Lopez", "A. Lopez"], ["Ben Carter", "Benjamin Carter"], ["Ana Lopez", "Ana Maria Lopez"], ["Ana Lopez Cruz", "Ana Lopez"], ["Ana Lopez", "Ana Lopez Cruz"], ["Ana Lopez", ["Anq Lopez", 50]]]) {
+  for (const pile of [["Ana Lopez", "Ana Lopez"], ["Ana", "Ana Lopez"], ["Maria", "Maria Garcia"], ["Ana Lopez", ["Ana Lopes", 60]], ["Ana Lopez", ["Xq", 30]], ["Ana Lopez", null], ["Ana Lopez", "Lopez Ana"], ["Ana Lopez", "A. Lopez"], ["Ben Carter", "Benjamin Carter"], ["Ana Lopez", "Ana Maria Lopez"], ["Ana Lopez Cruz", "Ana Lopez"], ["Ana Lopez", "Ana Lopez Cruz"], ["Ana Lopez", ["Anq Lopez", 50]]]) {
     const [row] = resolve([pile]);
     assert.notEqual(row.unassigned, "mixed", pile.join("|"));
   }
@@ -200,9 +200,9 @@ test("one given name, two family names: two children, on the roster or not", () 
 });
 
 test("one child with two family names, written in different ways, is asked nothing", () => {
-  for (const other of ["Jose G.", "J. Garcia", "Garcia Lopez, Jose", "Jose Garcia", "Jose Lopez", "Jose Garcia-Lopez", "Jose Garcla Lopez", "Jose GarciaLopez", "Jose"])
+  for (const other of ["Jose G.", "J. Garcia", "Garcia Lopez, Jose", "Jose Garcia", "Jose Lopez", "Jose Garcia-Lopez", "Jose GarciaLopez", "Jose"])
     assert.equal(resolve([["Jose Garcia Lopez", other]], [student("j", "Jose Garcia Lopez")])[0].unassigned, undefined, other);
-  assert.equal(resolve([[["Ana Gonzalez", 96], ["Ana Gonzales", 90]]], [student("a", "Ana Gonzalez")])[0].studentId, "a");
+  assert.equal(resolve([[["Ana Gonzalez", 96], ["Ana Gonzales", 60]]], [student("a", "Ana Gonzalez")])[0].studentId, "a", "read shakily, one letter is a misreading");
 });
 
 test("the same children together in several piles are not lines printed on the sheet", () => {
@@ -234,4 +234,42 @@ test("a first name alone is not the child of an initial and another family name"
   for (const [a, b, kids] of [["Jose", "J. Martin", ["Jose Garcia", "Juan Martin"]], ["Eli", "E. Martinez", ["Eli Garcia", "Ema Martinez"]], ["Ana", "A. Martin", ["Ana Lopez"]]])
     for (const pile of [[a, b], [b, a]])
       assert.equal(resolve([pile], kids.map((k) => student(k, k)))[0].unassigned, "mixed", pile.join(" / "));
+});
+
+test("a name spelled two ways is asked about, with the student it fits one tap away (SCAN-9)", () => {
+  for (const [on, other, conf = 95] of [
+    ["Ana Gonzalez", "Ana Gonzales"],
+    ["Ana Lopez", "Ana Lopes"],
+    ["Jose Garcia Lopez", "Jose Garcla Lopez"],
+    ["Luis Martin", "Luis Martinez"],
+    ["Luis Martin", "Luis Martinez", 50],
+    ["Luis Martinez", "Luis Martin", 50],
+    // The L is Lopez only if Garcia was left out.
+    ["Jose Garcia Lopez", "Jose L."],
+  ])
+    for (const pile of [[on, [other, conf]], [[other, conf], on]]) {
+      const [row] = resolve([pile], [student("s", on), student("z", "Zed Quill")]);
+      const what = JSON.stringify(pile);
+      assert.equal(row.unassigned, "mixed", what);
+      assert.equal(row.studentId, null, what);
+      assert.deepEqual([row.candidateIds, row.suggestedId], [["s"], "s"], what);
+      assert.equal(row.mixedAt, 1, what);
+    }
+  // Off the roster there is nobody to suggest.
+  const [row] = resolve([["Ana Gonzalez", "Ana Gonzales"]], [student("z", "Zed Quill")]);
+  assert.equal(row.unassigned, "mixed");
+  asked(row);
+});
+
+test("two children the roster tells apart get no suggestion, however alike they look", () => {
+  const [row] = resolve([["Ana Gonzalez", "Ana Gonzales"]], [student("z", "Ana Gonzalez"), student("s", "Ana Gonzales")]);
+  assert.equal(row.unassigned, "mixed");
+  asked(row);
+});
+
+test("a first name on its own, read shakily and off the roster, is somebody else's (SCAN-9)", () => {
+  assert.equal(resolve([["Ana Lopez", ["Zoe", 45]]])[0].unassigned, "mixed");
+  assert.equal(resolve([["Ana Lopez", ["Zoe", 30]]])[0].studentId, "ana", "under 40 it is noise");
+  for (const shaky of ["Anq", "An", "Lopz", "Ana"])
+    assert.equal(resolve([["Ana Lopez", [shaky, 50]]])[0].studentId, "ana", shaky + " is Ana's own name");
 });

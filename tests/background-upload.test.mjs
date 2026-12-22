@@ -42,8 +42,8 @@ test("the panel uploads each student in order, in the background, with the exist
   assert.match(queue, /uploadQueue\.current\s*\.then\(\(\) => landCameraStudent\(files, onLanded, shotIds\)\)/, "one student after another");
   const land = panel.slice(panel.indexOf("async function landCameraStudent("), panel.indexOf("/** Undo the last page"));
   assert.match(land, /prepared = await preparePage\(raw\);/);
-  assert.match(land, /pageFailed\(raw, pile, added, false, e, shotIds\?\.\[i\]\);/, "a page that still fails waits with Retry, in its pile");
-  assert.match(land, /next\[pile\]\.push\(/, "into the student's own pile, not whichever is last");
+  assert.match(land, /pageFailed\(raw, pile, added, false, e, shotIds\?\.\[i\], \{ near, student \}\);/, "a page that still fails waits with Retry, in its pile");
+  assert.match(land, /addToPile\(p, at, page\)/, "into the student's own pile, not whichever is last");
 });
 
 test("Finished waits for what is left: the panel is busy until the queue is empty", () => {
@@ -101,9 +101,9 @@ test("a failed page keeps its saved copy, flagged failed (#188 review)", async (
   const out = settleHandoff(["a", "b", "c"], ["landed", "failed", "refused"], new Set(["a"]));
   assert.deepEqual(out, { markFailed: ["b"], giveBack: ["c"] });
   // The panel flags the copy with where the page belongs, and holds it with Retry.
-  assert.match(panel, /pageFailed\(raw, pile, added, false, e, shotIds\?\.\[i\]\);\s*outcome\[i\] = "failed";/);
+  assert.match(panel, /pageFailed\(raw, pile, added, false, e, shotIds\?\.\[i\], \{ near, student \}\);\s*outcome\[i\] = "failed";/);
   const failed = fn(panel, "pageFailed");
-  assert.match(failed, /if \(shotId\) void markShotFailed\(shotId, \{ pile, index, label \}\)/);
+  assert.match(failed, /if \(shotId\) void markShotFailed\(shotId, \{ pile, index, label, \.\.\.place \}\)/);
   assert.match(failed, /key: shotId \?\? crypto\.randomUUID\(\),/);
 });
 

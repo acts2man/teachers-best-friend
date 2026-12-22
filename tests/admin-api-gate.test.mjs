@@ -74,10 +74,10 @@ const { apiError, HttpError } = bundle("lib/teacher-server.ts", {
 });
 
 /** lib/admin-gate.ts with its session lookup, database and redirect replaced. */
-function gateWith({ userId = null, isAdmin = false, rpcError = null } = {}) {
+function gateWith({ userId = null, isAdmin = false, rpcError = null, factors = [], claims = {}, lookupError = null, isManager = isAdmin } = {}) {
   const redirects = [];
   const gate = bundle("lib/admin-gate.ts", {
-    external: ["next/navigation", "./supabase-admin", "@/lib/teacher-server"],
+    external: ["next/navigation", "./supabase-admin", "@/lib/teacher-server", "@/lib/supabase/server"],
     stubs: {
       "next/navigation": {
         redirect: (to) => {
@@ -95,15 +95,18 @@ function gateWith({ userId = null, isAdmin = false, rpcError = null } = {}) {
           rpc: async (name, args) => {
             if (name === "is_admin")
               return { data: args.p_user === userId ? isAdmin : false, error: rpcError };
-            if (name === "can_impersonate") return { data: false, error: null };
+            if (name === "can_impersonate") return { data: isManager, error: null };
             return { data: null, error: null };
           },
           auth: {
             admin: {
-              getUserById: async () => ({ data: { user: { email: "admin@school.org" } } }),
+              getUserById: async () => (lookupError ? { data: { user: null }, error: lookupError } : { data: { user: { email: "admin@school.org", factors } }, error: null }),
             },
           },
         }),
+      },
+      "@/lib/supabase/server": {
+        createClient: async () => ({ auth: { getClaims: async () => ({ data: { claims: { sub: userId, ...claims } } }) } }),
       },
       "@/lib/teacher-server": {
         HttpError,
@@ -173,6 +176,65 @@ test("requireAdmin still redirects, because pages still want that", async () => 
   const nonAdmin = gateWith({ userId: "teacher-1", isAdmin: false });
   await assert.rejects(() => nonAdmin.gate.requireAdmin(), (e) => e.message === "NEXT_REDIRECT");
   assert.deepEqual(nonAdmin.redirects, ["/"]);
+});
+
+// ---------------------------------------------------------------
+// The second sign-in step
+// ---------------------------------------------------------------
+
+const PHONE = [{ factor_type: "totp", status: "verified" }];
+const enteredAgo = (hours) => ({ aal: "aal2", amr: [{ method: "totp", timestamp: Math.floor(Date.now() / 1000 - hours * 3600) }, { method: "password", timestamp: 1 }] });
+const ADMIN = { userId: "admin-1", isAdmin: true };
+
+test("an administrator with a phone set up is asked for the code, everywhere", async () => {
+  for (const [why, claims] of [
+    ["password only", { aal: "aal1", amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) }] }],
+    ["entered yesterday", enteredAgo(13)],
+    ["someone else's session", { ...enteredAgo(0), sub: "other" }],
+    ["no record of how they signed in", { aal: "aal2" }],
+  ]) {
+    const { gate, redirects } = gateWith({ ...ADMIN, factors: PHONE, claims });
+    await assert.rejects(() => gate.requireAdmin(), /NEXT_REDIRECT/, why);
+    await assert.rejects(() => gate.requireAppManager(), /NEXT_REDIRECT/, why);
+    assert.deepEqual(redirects, ["/two-step", "/two-step"], why);
+    for (const api of ["requireAdminApi", "requireAppManagerId"])
+      await assert.rejects(() => gate[api](), (e) => e instanceof HttpError && e.status === 403 && /code from your phone/.test(e.message), `${api}: ${why}`);
+    assert.equal((await gate.requireCodeHolder()).secondStep, "needed", "and can reach the page that asks for it");
+  }
+});
+
+test("a code entered in the last twelve hours is enough", async () => {
+  const { gate, redirects } = gateWith({ ...ADMIN, factors: PHONE, claims: enteredAgo(11) });
+  assert.equal((await gate.requireAdmin()).secondStep, "ok");
+  assert.equal((await gate.requireAdminApi()).secondStep, "ok");
+  assert.equal(await gate.requireAppManagerId(), "admin-1");
+  assert.deepEqual(redirects, []);
+});
+
+test("an administrator who has not turned it on, or not finished, is let in as before", async () => {
+  for (const factors of [[], undefined, [{ factor_type: "totp", status: "unverified" }]])
+    assert.equal((await gateWith({ ...ADMIN, factors }).gate.requireAdmin()).secondStep, "off");
+});
+
+test("when the phone cannot be looked up nobody is let in", async () => {
+  const { gate } = gateWith({ ...ADMIN, lookupError: { message: "down" } });
+  for (const g of ["requireAdmin", "requireAdminApi", "requireAppManagerId"]) await assert.rejects(() => gate[g](), g);
+});
+
+test("the code page opens for whoever can be asked for a code, and nobody else", async () => {
+  const teacher = gateWith({ userId: "teacher-1" });
+  await assert.rejects(() => teacher.gate.requireCodeHolder(), /NEXT_REDIRECT/);
+  await assert.rejects(() => gateWith({}).gate.requireCodeHolder(), /NEXT_REDIRECT/);
+  assert.deepEqual(teacher.redirects, ["/"]);
+  assert.equal((await gateWith({ userId: "manager-1", isManager: true }).gate.requireCodeHolder()).secondStep, "off");
+  // No longer an administrator, but the code is still on: they can turn it off.
+  assert.equal((await gateWith({ userId: "former-1", factors: PHONE }).gate.requireCodeHolder()).secondStep, "needed");
+});
+
+test("only the page that asks for the code skips asking for it", () => {
+  const files = (dir) => fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f)).map((f) => path.join(dir, f));
+  const users = [...files("app"), ...files("components"), ...files("lib")].filter((f) => /requireCodeHolder/.test(fs.readFileSync(f, "utf8")));
+  assert.deepEqual(users.sort(), [path.join("app", "two-step", "page.tsx"), path.join("lib", "admin-gate.ts")]);
 });
 
 // ---------------------------------------------------------------

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import Link from "next/link";
 import { getSpendPage } from "@/lib/supabase-admin";
 import { SET_STAGES, spendHref, type SpendItem, type SpendSearch as Search } from "@/lib/ai-spend";
@@ -11,6 +12,7 @@ import { fmtCents, fmtDate, fmtInt, fmtUsd, stageInfo } from "@/components/admin
  * so a 66-page set reads as one set, not 44 unexplained scans.
  */
 export default async function SpendPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireAdmin();
   const sp = await searchParams;
   const from = Number(sp.from) > 0 ? Math.floor(Number(sp.from)) : 0;
   const { items, next, titles, emails, totalCalls } = await getSpendPage({ teacherId: sp.teacher, stage: sp.stage, from });

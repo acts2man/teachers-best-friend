@@ -106,9 +106,18 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [844, 390], 
   await page.getByLabel("Points for question 1").press("Enter");
   await page.waitForFunction(() => /Q1 is worth 4 points/.test(document.body.innerText));
   check(/"2026-09-10",100/.test(history()), "changing a question's points leaves the evidence on the day the test was given", history());
-  await page.getByLabel("Date given").fill("2026-10-05");
+  // Two classes share this test, so each has its own day (UI-21).
+  const datesIn = (name) => {
+    const id = state.w.classes.find((c) => c.name === name).id;
+    const dates = state.w.students.filter((s) => s.classId === id).flatMap((s) => s.evidence.filter((e) => e.assessmentId === "shared").map((e) => e.date));
+    return [...new Set(dates)].join();
+  };
+  const [first, second] = await page.getByLabel(/^Date given to /).evaluateAll((all) => all.map((x) => x.getAttribute("aria-label").replace("Date given to ", "")));
+  check(datesIn(first) === "2026-09-10" && datesIn(second) === "2026-09-10", "both classes start on the test's day", [datesIn(first), datesIn(second)]);
+  await page.getByLabel("Date given to " + second).fill("2026-10-05");
   await page.waitForFunction(() => /October 5/.test(document.body.innerText));
-  check(/"2026-10-05",100/.test(history()), "changing the date given moves its evidence", history());
+  check(datesIn(second) === "2026-10-05", "changing one class's date given moves that class's evidence", datesIn(second));
+  check(datesIn(first) === "2026-09-10", "and leaves the other class's where it was", datesIn(first));
   await ctx.close();
 }
 {

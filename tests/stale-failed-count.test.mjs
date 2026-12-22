@@ -52,7 +52,7 @@ test("a leave-out survives a save conflict, and goes when that device has none",
 });
 
 test("Start over clears the other devices' counts and leave-outs; the dialog asks first", () => {
-  const reset = panel.slice(panel.indexOf("function reset() {"), panel.indexOf("function reset() {") + 400);
+  const reset = panel.slice(panel.indexOf("function reset("), panel.indexOf("function reset(") + 400);
   assert.match(reset, /setRemoteFailed\(\{\}\);\s*setDismissed\(\[\]\);/);
   assert.match(panel, /failed on another device — leave\{" "\}/);
   assert.match(panel, /<AlertDialogAction onClick=\{\(\) => setDismissed\(dismissFailed\(\{ failed: \{ \.\.\.remoteFailed, \[failedKey\]: ownFailed \}, dismissed \}, failedKey\)\)\}>/);

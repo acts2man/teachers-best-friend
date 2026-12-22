@@ -6,9 +6,10 @@ import "server-only";
  * out, a teacher, an admin who is not on the list -- gets a 404, the same as a
  * page that does not exist, so the route does not even confirm it is there.
  */
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { HttpError, owner } from "@/lib/teacher-server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { adminSignIn } from "@/lib/second-step-server";
 
 /** Pure decision, separated so it can be tested without a session or database. */
 export async function regressionAccess(
@@ -48,6 +49,7 @@ async function checkAllowList(id: string) {
 export async function requireRegressionAdmin(): Promise<string> {
   const id = await regressionAccess(sessionUser, checkAllowList);
   if (!id) notFound();
+  if ((await adminSignIn(id)).step === "needed") redirect("/two-step?next=/regression");
   return id;
 }
 
@@ -55,5 +57,7 @@ export async function requireRegressionAdmin(): Promise<string> {
 export async function requireRegressionAdminApi(): Promise<string> {
   const id = await regressionAccess(sessionUser, checkAllowList);
   if (!id) throw new HttpError(404, "Not found.");
+  if ((await adminSignIn(id)).step === "needed")
+    throw new HttpError(403, "Enter the code from your phone first: reload this page to do that.");
   return id;
 }

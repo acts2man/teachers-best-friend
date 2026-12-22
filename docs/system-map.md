@@ -21,7 +21,11 @@ the readiness audit (merged as `bc1c313`, live the same day). R4's part order an
 the pasted answer key and the gradebook's "Graded" column written the same day on
 `claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
 and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
-first, and rubbed-out answers, written the same day on the same branch, not yet merged.
+first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers the same day
+(merged as `75a3a99`). Its same-value note written the same day on the same branch, not yet merged.
+
+The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
+class with every `/api` call faked (see its README). A screen change makes its video out of date.
 
 Contents:
 
@@ -108,7 +112,8 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   carries its PDF's hash and page number in a JPEG comment (`keepPdfMark`), because uploads are
   one per identical content and two children's exports can share a page to the pixel; the same
   PDF added again in the same browser is still the same bytes. A PDF that cannot be opened is refused in a
-  whole-stack upload and goes up whole in one student's pile. Before, a class set in one PDF
+  whole-stack upload and goes up whole in one student's pile, unless it is locked with a password or
+  over the 4 MB upload limit: then it is refused there too, with what to do instead (SCAN-12). Before, a class set in one PDF
   was graded as one invented student.
 
 ### 1.3 Charging
@@ -324,10 +329,15 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   rostered student's own. Undoing a page re-reads the question only while it is open: once the
   teacher has answered, the answer stands. Before, the most confident name won and the other child's pages were filed
   under it with no notice (a forgotten "Next student"). A split of such a row matches each half
-  by its own name, and asks again if a half still holds two. Known limits: a second
+  by its own name, and asks again if a half still holds two. That first version had three limits: a second
   child who is off the roster and whose name was read shakily as one word only; whose clearly read
   family name is one letter from, or the start of, the first child's ("Martin" / "Martinez"); or
-  who wrote an initial that fits either of the first child's family names. `tests/invariants/two-names-one-pile.test.mjs`,
+  who wrote an initial that fits either of the first child's family names. All three now ask
+  (SCAN-9, 22 Dec 2026): a single word of three letters or more read at ≥ 40% counts as a name,
+  unless it is a letter from a word of the other name; and a name spelled two ways
+  (`spelledApart`) is "mixed" too, with the student it fits kept as the one-tap suggestion.
+  One wrong letter is still taken for a misreading when either name was read under 70%.
+  `tests/invariants/two-names-one-pile.test.mjs`,
   `scripts/browser-check/unsure-papers.mjs`.
 - **A paper longer than the rest of a stack** (22 Dec 2026) whose extra pages start with one
   that has no name is marked `unassigned: "long"` and splits after the usual length
@@ -384,10 +394,11 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
    date recorded keeps the date each record already has; a student's FIRST record on it takes the
    date their own class's records carry when they all agree, else the day the test was created. A test
-   shared by several classes has ONE date given for all of them.
+   shared by several classes can have a day for each (`classDates`, by class id; `dateGivenOf(a, classId)`);
+   a class without its own uses the test's.
    Evidence is always stored as a whole percentage. **A writing or Standards-Based test's record is
    READ BACK at its 0–4 score** (writing: Troy, 22 Dec 2026, "Match the rubric everywhere";
-   Standards-Based: #284, which merges only once Troy approves; `lib/rubric-evidence.ts`), so
+   Standards-Based: Troy, 22 Dec 2026, #284; `lib/rubric-evidence.ts`), so
    2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the
    class card. 0–4 scores average as 0–4. Averaged with percentages, each counts at the same
    place in its level (2 = 60%, 3 = 80%, 3.5 = 90%, 4 = 100%). Every reader must be passed the
@@ -442,7 +453,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    `20261020050037` (assessment `gradingMode`, only `'sbg'` stored),
    `20261027233153` (class `gradingMode`, `'percentage'` or
    `'sbg'`, existing classes backfilled) and
-   `20261027233158` (assessment `dateGiven`, a real `YYYY-MM-DD` day or nothing). All of these
+   `20261027233158` (assessment `dateGiven`, a real `YYYY-MM-DD` day or nothing). (`20261222150000` adds assessment `classDates`, a day per class.) All of these
    are applied on production (checked 2026-12-14, read-only: the columns exist and the live
    `sync_workspace` writes each of them). The school year (`settings.schoolYear`) rides in
    the settings blob below, which needs no patch.
@@ -537,13 +548,60 @@ computer can share one scan. They are separate from the workspace.
 - **What it holds** (`lib/scan-session.ts:36-54`): piles, progress (**transcribed answers**),
   groups (**names read**), discarded rows, upload ids, and the grading lock.
 - **API.** `app/api/scans/session/route.ts`:
-  - PUT is revision-checked (`:214-235`), **except the first write**, which is an
-    unconditional upsert (`:193-212`).
+  - PUT is revision-checked. A first write (base revision 0) is an insert, so of two at one
+    moment the second gets a 409; a write from a later revision when the scan is gone gets a
+    409 with no state, so a save on its way cannot bring a cleared scan back. A new scan's
+    revision starts from the clock (`firstRevision`), never from 1, so an old scan's number
+    cannot match it (22 Dec 2026, `tests/scan-session-route.test.mjs`).
+  - Each scan has a name (`state.scan`, given at its first save, kept by the route, returned
+    with every answer). DELETE `?scan=&pages=` takes only the scan it names and only the pages
+    that were on that screen (`shortId`, 12 characters each): the clear can arrive long after the
+    tap. Pages the device had not seen stay, as a new scan with a new name and no matching
+    (`withoutSeen`). Without `pages` (deleting a test, an older tab) it deletes whatever is there.
 - **Client.** `components/use-scan-session.ts`:
   - debounced 800 ms (`:12`) and polled (`:196-218`);
-  - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
+  - on 409 it merges and retries once, **even mid-grade** (gap G1); the merge
     keeps the progress with more students graded (`mergeSessions`);
-  - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`);
+  - merging is in `mergeSessions` (`lib/scan-session.ts`) and, for the matching, `mergeMatching`
+    (`lib/scan-merge.ts`). Both compare each side with `base`, the last version the two agreed
+    on (SCAN-10, 22 Dec 2026): what one device changed stands; a paper the two gave to different
+    students becomes a question on both (`unassigned: "clash"`, both offered); a page or row one
+    removed stays removed. There is no "later one wins". Rows are the same paper only when
+    their key matches AND every page was already that row's (`samePapers`): every grading numbers
+    its rows from `group-0`, and the same file scanned again keeps its id. One picture given to two
+    students stays with both (`settleOverlaps`). After a reload `base` is only the
+    page ids the account had (`tbf.scan-synced.<id>`), so two different answers then always ask.
+    `tests/invariants/two-devices-one-scan.test.mjs` (random edits), `tests/scan-two-devices-hook.test.mjs`,
+    `scripts/browser-check/two-devices.mjs`;
+  - a page still uploading is placed by the student's own pages (`near`, `pileAt`), never by pile
+    number: merging the other device's pages renumbers the piles, and the number was then
+    another child's;
+  - saves go one at a time, and a clear is owed until the account answers it (`settleClear`,
+    LEAD-14): nothing is saved or read before it, and it is sent twice when a save was in
+    flight. It stays owed across a reload (`tbf.scan-owed.<id>`). A save is given up after 60 s and
+    sent again, since the next ones wait for it; one that lands after "Start over" all the same is
+    known by its scan's name and cleared again (`settled`);
+  - what a save sends (`latest`) changes at the same moment as the screen (`show`): a save waiting
+    its turn used to send back a class the other device had just cleared;
+  - grading first takes this browser's lock (`lib/scan-lock.ts`, one tab at a time, let go when the panel closes) and then the
+    account (`claim`, one device at a time), so two that start together send the class once
+    (SCAN-11). An account that cannot be reached does not stop the grading;
+  - Confirm & save and Score take the same lock and ask the account the same way first
+    (`whenSavable`, `claim`): a correction made on the other device since the last check is shown,
+    also when it comes in with a save already on its way, and nothing is saved until the teacher
+    taps again. Before 22 Dec 2026 it saved what was on screen over the correction. The device that
+    is saving is noted like one that grades, so the other cannot score the same essays. Its rows
+    cannot be changed meanwhile, and a page that comes in during the save outlives the clear
+    (`sync.clear(taken)`). A match changed elsewhere in the seconds before that device is told is
+    looked for before each essay is filed and before the scan is cleared (`changedPapers`): that
+    paper is left on screen and the teacher is told, with whose scores to check if it was already
+    saved. A device that wakes to find the class finished on the other one files nothing more
+    (`sayFinished`). After every save, pages also saved to a student they are no longer matched to
+    are named, with both students (`sayFiledTwice`): a match corrected after a part-way save leaves
+    the work with both. A "new" row saved
+    twice adds the child twice and is named the same way: it may be another child of that name. Its
+    own late save does not put the class back (`closing`, also while a page is being added over a matching), and it leaves
+    the note of a device that took over;
   - a poll asked before one of this device's own saves or clears, and answered after it, is
     dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the
     screen until a later poll, and brought a cleared or already saved scan back
@@ -713,6 +771,27 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   could not read. CI rebuilds both ways (`DEFAULT_GRANTS=none`). A new table is now closed to the
   browser, reading included, until its migration grants something; a new function still needs its own
   `REVOKE`.
+- **Only the current app may use the server key** (`20261222130000`, `lib/app-release.ts`). Every deploy
+  stays reachable at its own Netlify address with the key in it. Both server clients, the photo cleanup
+  function and the scripts send `x-app-release`; `require_current_app_release` runs before every data API
+  request and refuses the server key without it (`OLD_APP_COPY`). Teachers' own requests are not asked. File
+  storage and account administration are not covered. Order when raising the number: app and function live
+  first, then the database. `tests/app-release.test.mjs`.
+- **A test copy of the site cannot reach the live database** (`next.config.ts`): from 22 Dec 2026 any Netlify
+  build that is not production gets a database address that leads nowhere, and says so in a bar at the top.
+  `tests/test-copy.test.mjs`.
+- **An administrator can add a code from their phone** (`/two-step`, `lib/second-step.ts`). Once on, every
+  admin page and action, the "view as" tools and the test replay ask for a code entered within 12 hours.
+  An administrator who has not turned it on sees a reminder on every admin page and gets in as before.
+  Entering a code signs out that person's other sessions that used only a password. It stops a stolen
+  password, not a stolen open browser. The replay's own results can still be read straight from the
+  database by an allow-listed administrator without a code (read-only rule in `20261012190000`).
+  Lost phone: `docs/incident-response.md`.
+- **Deactivated shuts the account out** (`20261222140000`): it cannot sign in and its sessions end; an open
+  page can last up to an hour. Suspended only stops AI scans.
+- **Every admin page starts with `await requireAdmin()`**, before it reads anything (22 Dec 2026).
+  `tests/admin-pages-gate.test.mjs` runs every page under `app/admin` with a gate that refuses, and
+  fails if one reads first. A new admin page needs the same first line.
 - **"Last seen" and "active this week"** on the admin pages are the latest of sign-in, session renewal
   and scan (`20261222030000_admin_last_active.sql`); sign-ins do not expire, so sign-in alone read
   months old for a teacher using the app that week.
@@ -917,14 +996,15 @@ unassigned is always allowed.
     `misreadForm`), is Unsure; so is
     a choice letter that is not the key's. Multi-part answers are not checked this way. An `other` that is a plain number
     equal to the key ("1.25" for 5/4) stays "other", uncredited, but
-    no mistake is suggested for it.
-  - The prompt (`VERDICT_RULES`) asks for Unsure on an answer that was rubbed out or crossed out
-    with no new one, even when it can be read and is right. Only the prompt does this: the app
-    cannot see the page, so it cannot enforce it. Light pencil and a new answer beside an old one
-    count as usual.
+    no mistake is suggested for it and Grade by question says it has the key's value (`sameValueAsKey`).
+  - An answer that was rubbed out or crossed out with no new one is the teacher's to decide, even
+    when it can be read and is right. The AI says how each answer looks (`mark`, not stored) and
+    `verdictAsSeen` turns a `match` on a rubbed-out or crossed-out one into Unsure. The app cannot
+    see the page, so this is only as good as what the AI reports. Light pencil and a new answer
+    beside an old one count as usual.
   - A question that is missing, reported twice, or short of parts becomes Unsure
-    (`teacher-workflow.ts:518-520`).
-  - The verdict rules are in `lib/analyze-shared.ts:187-188`.
+    (`normalizeRecognizedResponses` in `lib/teacher-workflow.ts`).
+  - The verdict rules are `VERDICT_RULES` and `gradingExtras` in `lib/analyze-shared.ts`.
   - The Unsure group is `groupAnswers` at `teacher-workflow.ts:1066`.
   - The green bar only confirms clean matches (`autoGradedToConfirm`, `:1224-1237`).
 - **Guarded by:**
@@ -1148,10 +1228,7 @@ unassigned is always allowed.
   - Known gaps (not fixed here): over a matching each separate file pick is its own student, so a
     two-page student added one photo at a time becomes two rows (on writing, the save then asks for
     one paper per student); and a retried page that lands is not added to the matching.
-  - **Not covered: two devices.** With the matching up on two devices at once, an added row can vanish
-    about 15 s later and the shorter matching be written back, because the scan-session merge still
-    takes the account's `groups` whole (`mergeSessions`, `server.groups ?? local.groups`). That is the
-    two-device merge problem PR #225 addresses; this change does not touch the merge.
+  - Two devices with the matching up at once: merged paper by paper since 22 Dec 2026 (§1.11).
   - The clears that remain are deliberate and correct: `reset()` (Start over), `startStackScan` (a new
     whole-stack upload replaces everything), and `keepForNextGrading` (runs *after* the matched
     students were saved). The pages `keepForNextGrading` keeps are the ones no **saved** row covers —
@@ -1613,6 +1690,22 @@ Where a small change has the widest effect, roughly in order.
 - The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
   the legal drafts in `content/legal/` still do.
 
+## Public pages (rebuilt 22 Dec 2026)
+
+- `app/(marketing)`: Home, For teachers, For districts, Pricing, Contact and the legal pages, styled only
+  by `marketing.css` (`m-` and `ls-` classes). The old site was one long page; `old-links.tsx` sends its
+  shared `/#pricing`, `/#districts`, `/#how` and `/#coverage` links on to the page that holds them now.
+- **The 3D story on Home** (`components/marketing/living-stack.tsx`, scene in `living-stack-scene.ts`,
+  loaded after the page) follows the scroll. The words are plain HTML. No WebGL or a blocked file leaves a
+  picture of the stack; reduced motion or no script lays the chapters out one after another.
+- **What the pages may claim** is limited by what the app does: no accuracy figure, no invented quotes or
+  customers, no saying why a student missed a question. The students, papers and scores shown are made up.
+- Prices and credits come from `lib/marketing-plans.ts` (the `plans` table, with a fallback copy).
+- **Videos:** Home shows `public/tutorials/overview.mp4` and For teachers the six step videos
+  (`components/marketing/tutorial-video.tsx`), filmed by `scripts/tutorials/` on the sample class. Remake
+  them when a screen changes.
+- `scripts/browser-check/public-pages.mjs` (in CI) walks the menu, the old links and the fallbacks.
+
 ## First-login onboarding and the walkthrough (written 2026-12-22 against `claude/project-thread-ybckku`, not yet live)
 
 - **Where a teacher is with it** is `settings.onboarding` (`new`, `started`, `skipped`, `done`, plus
@@ -1676,8 +1769,8 @@ reading the code, as marked. None has a test in the suite, because each test wou
     (`sync.clear()`), so the saved rows cannot be merged back; the kept pages are saved as a
     new scan. Guarded by
     `tests/invariants/scan-pages-not-dropped.test.mjs`.
-  - Still open (as on main): the other device writing a stale copy just after the save's
-    DELETE can bring the saved rows back on both devices. And the 409 retry in
+  - The other device writing a stale copy just after the save's DELETE no longer brings the
+    saved rows back: it is refused, and lets go of them too (22 Dec 2026, §1.11). The 409 retry in
     `components/use-scan-session.ts` applies the other device's state mid-run (unchanged; holding it back was tried and removed after review, because it
     could resurrect a just-saved class and drop the other device's pages from the server).
   - Reproduced 14 Oct: the wrong-student part of G1 was the name-split path (G3's

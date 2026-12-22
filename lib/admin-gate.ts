@@ -2,6 +2,10 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { supabaseAdmin } from "./supabase-admin";
 import { owner, HttpError } from "@/lib/teacher-server";
+import { adminSignIn } from "./second-step-server";
+import type { SecondStep } from "./second-step";
+
+const CODE_NEEDED = "Enter the code from your phone first, at gradelume.com/two-step.";
 
 /**
  * ONE INTEGRATION POINT.
@@ -22,24 +26,45 @@ async function getSessionUserId(): Promise<string | null> {
   }
 }
 
-export type AdminIdentity = { id: string; email: string };
+export type AdminIdentity = { id: string; email: string; secondStep: SecondStep };
 
 /**
- * Call at the top of every admin page and server action.
+ * ONLY for the page that turns sign-in codes on and asks for them
+ * (app/two-step). Everything else uses requireAdmin() or one of the others.
+ * Lets in whoever can be asked for a code: administrators, app managers, and
+ * anyone who has one turned on, so a former administrator can turn it off.
+ */
+export async function requireCodeHolder(): Promise<AdminIdentity> {
+  const userId = await getSessionUserId();
+  if (!userId) redirect("/login?next=/admin");
+  const [who, admin, manager] = await Promise.all([
+    adminSignIn(userId),
+    supabaseAdmin().rpc("is_admin", { p_user: userId }),
+    supabaseAdmin().rpc("can_impersonate", { p_user: userId }),
+  ]);
+  if (admin.data !== true && manager.data !== true && who.step === "off") redirect("/");
+  return { id: userId, email: who.email, secondStep: who.step };
+}
+
+/**
+ * Call FIRST in every admin page and server action, before anything is read.
+ * tests/admin-pages-gate.test.mjs fails if a page under app/admin does not.
  * Redirects non-admins away. The check is the database's is_admin()
  * function, so a user cannot become admin by editing their own profile —
  * the profiles trigger blocks self-writes to that column.
+ * An administrator who has turned on the second sign-in step and has not
+ * entered a code in the last twelve hours is sent to do that first.
  */
 export async function requireAdmin(): Promise<AdminIdentity> {
   const userId = await getSessionUserId();
   if (!userId) redirect("/login?next=/admin");
 
-  const db = supabaseAdmin();
-  const { data: ok, error } = await db.rpc("is_admin", { p_user: userId });
+  const { data: ok, error } = await supabaseAdmin().rpc("is_admin", { p_user: userId });
   if (error || !ok) redirect("/");
 
-  const { data: u } = await db.auth.admin.getUserById(userId);
-  return { id: userId, email: u?.user?.email ?? "" };
+  const { email, step } = await adminSignIn(userId);
+  if (step === "needed") redirect("/two-step");
+  return { id: userId, email, secondStep: step };
 }
 
 /**
@@ -69,8 +94,9 @@ export async function requireAdminApi(): Promise<AdminIdentity> {
   if (error || !ok)
     throw new HttpError(403, "That’s only available to administrators.");
 
-  const { data: u } = await db.auth.admin.getUserById(userId);
-  return { id: userId, email: u?.user?.email ?? "" };
+  const { email, step } = await adminSignIn(userId);
+  if (step === "needed") throw new HttpError(403, CODE_NEEDED);
+  return { id: userId, email, secondStep: step };
 }
 
 /**
@@ -103,6 +129,7 @@ export async function requireAppManagerId(): Promise<string> {
   });
   if (error || !ok)
     throw new HttpError(403, "Your account can’t view other accounts.");
+  if ((await adminSignIn(userId)).step === "needed") throw new HttpError(403, CODE_NEEDED);
   return userId;
 }
 

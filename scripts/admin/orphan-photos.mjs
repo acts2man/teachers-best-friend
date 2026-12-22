@@ -81,7 +81,10 @@ function client() {
     console.error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment.");
     process.exit(2);
   }
-  return createClient(url, key, { auth: { persistSession: false } });
+  return createClient(url, key, {
+    auth: { persistSession: false },
+    global: { headers: { "x-app-release": "1" } }, // lib/app-release.ts
+  });
 }
 
 /** Every file in the bucket, folder by folder, through the Storage API. Pages

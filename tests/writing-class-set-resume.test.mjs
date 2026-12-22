@@ -52,7 +52,7 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { writingRowSaved, writingScored, replaceWritingResponses, foldWritingStudent, withCreatedWritingStudents } = bundle("lib/teacher-workflow.ts");
+const { alsoFiledTo, writingRowSaved, writingScored, replaceWritingResponses, foldWritingStudent, withCreatedWritingStudents } = bundle("lib/teacher-workflow.ts");
 const { defaultRubric } = bundle("lib/writing-rubrics.ts");
 const { pagesWithoutRow } = bundle("lib/scan-session.ts");
 const { reconcileEvidence } = bundle("lib/teacher-data.ts");
@@ -72,6 +72,14 @@ function scored(studentId, howMany = RUBRIC.length) {
   }));
 }
 const page = (bodyId) => ({ key: bodyId, label: "Page", bodyId, stripId: null, pages: 1 });
+
+test("one paper saved to two students is found, with both", () => {
+  const a = { studentUploadIds: { chloe: ["s2"], ella: ["s1", "s2"], ben: ["s3", "blank"], cy: ["s4", "blank"] } };
+  assert.deepEqual(alsoFiledTo(a, "chloe", ["s2"]), ["ella"]);
+  assert.deepEqual(alsoFiledTo(a, "ben", ["s3", "blank"]), [], "a blank page both have is not one paper");
+  assert.deepEqual(alsoFiledTo(a, "amelia", ["s2"]), [], "not saved to them here");
+  assert.deepEqual(alsoFiledTo({}, "ben", ["s3"]), []);
+});
 
 // --- B2 / SF5: writingRowSaved ---
 

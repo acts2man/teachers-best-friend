@@ -161,6 +161,7 @@ async function main() {
   }
   const supabase = createClient(supabaseUrl!, serviceKey!, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { "x-app-release": "1" } }, // lib/app-release.ts
   });
 
   const failures: { code: string; step: string; error: string }[] = [];

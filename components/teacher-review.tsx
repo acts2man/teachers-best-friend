@@ -56,6 +56,7 @@ import {
   setGroupErrorType,
   assignmentNextStep,
   groupAnswers,
+  sameValueAsKey,
   parseAnswerKey,
   unplacedNumbers,
   preparationGaps,
@@ -853,6 +854,9 @@ function AnswerGroupCard({
     : pointsText(pointsOf(Math.round(g.match), worth)) + " of " + pointsText(worth) + " points";
   const fullCredit = g.verified && Math.round(g.match) >= 100;
   const together = g.unsure ? [] : responses;
+  const sameValue =
+    !g.unsure && !g.correct && !g.verified &&
+    responses.every((r) => sameValueAsKey(r.answer, r.finalAnswer || r.answer, q.answer));
 
   return (
     <div
@@ -889,6 +893,12 @@ function AnswerGroupCard({
         <p className="cell-meta">
           Read as matching your key, but the AI wasn&rsquo;t fully sure it read these
           right. Check the photos before giving credit.
+        </p>
+      )}
+      {sameValue && (
+        <p className="cell-meta" data-same-value>
+          This has the same value as your key, but it hasn&rsquo;t been counted as a match, so
+          there is no credit yet. You decide whether the way it is written is fine.
         </p>
       )}
       {blank && !g.verified && !g.alone && (
@@ -1789,7 +1799,7 @@ export function StudentResponseReview({
   if (!students.length)
     return (
       <div className="student-review-space">
-        <ClassScanPanel assessment={a} onCameraControl={onCameraControl} />
+        <ClassScanPanel key={a.id} assessment={a} onCameraControl={onCameraControl} />
         <EmptyState
           title="Or add students one at a time"
           description="A name or classroom alias is enough to connect each student’s work — or just scan a stack above and let AI build the roster as it goes."
@@ -1803,7 +1813,7 @@ export function StudentResponseReview({
     );
   return (
     <div className="student-review-space">
-      <ClassScanPanel assessment={a} onCameraControl={onCameraControl} />
+      <ClassScanPanel key={a.id} assessment={a} onCameraControl={onCameraControl} />
       <MixupPanel assessment={a} students={students} onSave={onSave} busy={busy} />
       <GradeByQuestion assessment={a} students={students} onSave={onSave} busy={busy} />
       <div className="panel">

@@ -57,6 +57,8 @@ const PERSISTED = {
     "gradingMode",
     // The day it was given (20261027233158).
     "dateGiven",
+    // The day each class sharing it took it (20261222150000).
+    "classDates",
   ],
   // Custom standards (20261014051729): the columns, plus everything else in
   // the row's `meta` jsonb. Unlisted until then because half of it was lost.

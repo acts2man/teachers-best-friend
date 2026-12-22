@@ -20,7 +20,8 @@ import { analyzeRequest, resumeScan, isRetryableAnalyzeError } from "@/lib/analy
 import { uploadFile, type UploadOptions } from "@/lib/upload-client";
 import { dropBody, readJson } from "@/lib/utils";
 import { splitForClassScan, uprightPage } from "@/lib/image-prep";
-import { isPdf, keepPdfMark, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
+import { isLockedPdf, isPdf, keepPdfMark, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limit";
 import { PAGES_KEPT, describeFailure, useOnline } from "@/lib/connection";
 import { announceScanComplete, isOutOfScans, SEE_PLANS } from "@/lib/quota-client";
 import { gradeButtonLabel, stackCost } from "@/lib/scan-cost";
@@ -41,7 +42,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  GRADING_STALE_MS,
+  changedPapers,
+  gradingElsewhere as heldElsewhere,
   groupLayout,
   pagesWithoutRow,
   keyStamp,
@@ -53,6 +55,7 @@ import {
   parseProgress,
   planResume,
   pileForNewStudent,
+  addToPile,
   placeRetriedPage,
   rowLinesUpWith,
   addOpensNewPile,
@@ -61,10 +64,12 @@ import {
   type ScanProgress,
   type ScanSession,
 } from "@/lib/scan-session";
+import { onScanLockFree, takeScanLock } from "@/lib/scan-lock";
+import { alignRows, alignRun } from "@/lib/scan-merge";
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
 import { Action, Pick, Pill, SectionTitle, Score } from "./teacher-shared";
-import { activeQuestions, confirmedGradesAtRisk, foldWritingStudent, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
+import { activeQuestions, confirmedGradesAtRisk, alsoFiledTo, foldWritingStudent, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { classroomColors, reconcileEvidence } from "@/lib/teacher-data";
 import { isWritingAssessment } from "@/lib/ela";
@@ -437,6 +442,9 @@ export function ClassScanPanel({
   // Other devices' pages the teacher left out from here, by page.
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [gradingAt, setGradingAt] = useState(0);
+  // When this panel last let go of a class it had claimed: a note of this
+  // device up to then is its own, a later one another tab's.
+  const [letGoAt, setLetGoAt] = useState(0);
   const [now, setNow] = useState(0);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -447,8 +455,11 @@ export function ClassScanPanel({
       clearInterval(t);
     };
   }, []);
+  // Scoring a class set of essays takes minutes: noted like grading, so the
+  // other device does not score them too.
+  const working = scanning || saving;
   useEffect(() => {
-    if (!scanning) return;
+    if (!working) return;
     const beat = () => setGradingAt(Date.now());
     const first = setTimeout(beat, 0);
     const t = setInterval(beat, 30_000);
@@ -456,7 +467,7 @@ export function ClassScanPanel({
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [scanning]);
+  }, [working]);
   // This tab's own pages are never another device's (review of #194).
   const ownFailed = useMemo(
     () => [...failedPages.map((f) => f.key), ...lostPages.map((f) => f.key)],
@@ -544,9 +555,18 @@ export function ClassScanPanel({
       const run = { names: [], ids: restoredIds, nameIds: restoredIds.map(() => null) };
       shownRunRef.current = run;
       setShownRun(run);
+    } else if (shownRunRef.current && restoredIds.length) {
+      const run = alignRun(shownRunRef.current, restoredIds);
+      if (run !== shownRunRef.current) {
+        shownRunRef.current = run;
+        setShownRun(run);
+      }
     }
     resumeRef.current = false;
   }
+  // Asleep long enough for the other device to take the class over: its note
+  // stays, and this device stops at its next check.
+  const takenOverNow = saving && now > 0 && heldElsewhere({ grading: remoteGrading }, device, now);
   const sync = useScanSession({
     assessmentId: a.id,
     device,
@@ -556,16 +576,27 @@ export function ClassScanPanel({
         session && {
           ...session,
           // This device's own note while it grades; otherwise keep the other
-          // device's, so saving here never erases it.
-          grading: scanning && gradingAt ? { device, at: gradingAt } : remoteGrading,
+          // device's, so saving here never erases it. A note of its own that
+          // came back with a merge is not kept once the work has ended.
+          // One this panel did not write is another tab's, or a save still
+          // running from before the teacher left this page and came back.
+          grading:
+            working && gradingAt && !takenOverNow
+              ? { device, at: gradingAt }
+              : remoteGrading?.device === device && remoteGrading.at <= letGoAt
+                ? null
+                : remoteGrading,
         },
-      [session, scanning, gradingAt, remoteGrading, device],
+      [session, working, gradingAt, letGoAt, takenOverNow, remoteGrading, device],
     ),
     apply: applyRemote,
     // Also while the camera is open or a student is still uploading: the piles
     // now change under the camera (background upload), and the other
     // device's copy must not replace them mid-way.
     paused: adding || scanning || saving || cameraOpen || pendingUploads > 0,
+    // Its matching was saved there: a page still being added here goes up by
+    // itself. Pages being graded here were not in it, and go up whole.
+    closing: saving || (!scanning && !!groups),
   });
   // ---- The page header's "+ Add student work" -----------------------------
   // No stored request, counter or ack. This panel hands the parent an opener
@@ -605,11 +636,14 @@ export function ClassScanPanel({
     onCameraControl?.({ state: cameraControlState, open: openCameraNow });
     return () => onCameraControl?.(null);
   }, [cameraControlState, openCameraNow, onCameraControl]);
+  // Another tab of this browser is grading this test (lib/scan-lock.ts).
+  const [otherTab, setOtherTab] = useState(false);
   const gradingElsewhere =
-    !!remoteGrading &&
-    remoteGrading.device !== device &&
-    now > 0 &&
-    now - remoteGrading.at < GRADING_STALE_MS;
+    otherTab ||
+    (now > 0 && heldElsewhere({ grading: remoteGrading }, device, now));
+  // A row changed here now would not be in what is being saved.
+  const rowsLocked = saving || gradingElsewhere;
+  const elsewhere = otherTab ? "in another tab" : "on your other device";
   // Leaving the screen mid-grade hands the grading note back, so the device the
   // teacher moves to resumes at once rather than waiting out the stale window
   // (Ricky: "leaving the grading screen stops grading"). Read through refs so
@@ -635,8 +669,15 @@ export function ClassScanPanel({
     groupsListRef.current = groups;
     savingRef.current = saving;
   });
+  // This tab's grading lock (lib/scan-lock.ts), let go when the panel closes:
+  // coming back to it in this tab is not "another tab".
+  const lockRef = useRef<(() => void) | null>(null);
   useEffect(() => () => {
-    if (scanningRef.current) releaseRef.current();
+    // A save runs to its end after the panel closes, and lets go itself: let go
+    // here, and a second tap after coming back scored every essay again.
+    if (!scanningRef.current) return;
+    releaseRef.current();
+    lockRef.current?.();
   }, []);
   // What the run in progress has managed so far, so a failure part-way can
   // still put it on screen rather than stranding work already paid for.
@@ -670,8 +711,24 @@ export function ClassScanPanel({
     // phone slept, the tab closed) this device picks the scan up.
     if (!progress || scanning || groups || resumeRef.current || gradingElsewhere) return;
     resumeRef.current = true;
-    void gradeCaptured();
+    void gradeCaptured(false, true);
   }, [progress, scanning, groups, gradingElsewhere]);
+  // The other tab finished, or was closed part-way: this one may go on, once
+  // what the other tab did has had time to reach the account and this screen.
+  useEffect(() => {
+    if (!otherTab) return;
+    let settle: ReturnType<typeof setTimeout>;
+    const stop = onScanLockFree(a.id, () => {
+      settle = setTimeout(() => {
+        resumeRef.current = false;
+        setOtherTab(false);
+      }, 5000);
+    });
+    return () => {
+      stop();
+      clearTimeout(settle);
+    };
+  }, [otherTab, a.id]);
 
 
   // Keep the draft in step with the piles, including emptying it once the
@@ -743,9 +800,18 @@ export function ClassScanPanel({
 
   /** A page that still failed after uploadFile's retries: it waits with a
    * Retry button, remembering its student's pile and its place in it. */
-  function pageFailed(file: File, pile: number, index: number, stack: boolean, error: unknown, shotId?: string) {
+  function pageFailed(
+    file: File,
+    pile: number,
+    index: number,
+    stack: boolean,
+    error: unknown,
+    shotId?: string,
+    /** FailedPage's `near` and `student`. */
+    place: { near?: string | null; student?: string } = {},
+  ) {
     const label = file.name || "Page";
-    if (shotId) void markShotFailed(shotId, { pile, index, label }).catch(() => {});
+    if (shotId) void markShotFailed(shotId, { pile, index, label, ...place }).catch(() => {});
     setFailedPages((f) => [
       ...f,
       {
@@ -754,11 +820,26 @@ export function ClassScanPanel({
         label,
         pile,
         index,
+        ...place,
         ...(stack ? { stack: true as const } : {}),
         reason: describeFailure(error, "It couldn't be uploaded.", PAGES_KEPT),
         ...(shotId ? { shotId } : {}),
       },
     ]);
+  }
+
+  /** A student whose first pages failed has a page up at last: the ones still
+   * waiting belong beside it, whatever number their pile has by then. */
+  function nowBeside(student: string | undefined, bodyId: string) {
+    if (!student) return;
+    setFailedPages((all) =>
+      all.map((f) => {
+        if (f.near !== null || f.student !== student) return f;
+        const { pile, index, label } = f;
+        if (f.shotId) void markShotFailed(f.shotId, { pile, index, label, near: bodyId, student }).catch(() => {});
+        return { ...f, near: bodyId };
+      }),
+    );
   }
 
   /** A failed page is done with -- its Retry landed, or the teacher left it
@@ -797,6 +878,7 @@ export function ClassScanPanel({
             label,
             pile: place?.pile ?? -1,
             index: place?.index ?? 0,
+            ...(place && place.near !== undefined ? { near: place.near, student: place.student } : {}),
             ...(place ? {} : { cameraGroup: shot.group }),
             reason: shot.failed
               ? "It didn't upload after three tries."
@@ -820,9 +902,9 @@ export function ClassScanPanel({
     };
   }, [a.id]);
 
-  // A camera student that had no pile when the tab reloaded, and the pile its
-  // first page was given: its other pages join that one student.
-  const newStudentPiles = useRef(new Map<number, number>());
+  // A camera student that had no pile when the tab reloaded, and its first page
+  // to land: its other pages join that one student.
+  const newStudents = useRef(new Map<number, string>());
 
   /** Try a failed page again; on success it goes back where it was. */
   async function retryPage(failed: FailedPage) {
@@ -843,28 +925,22 @@ export function ClassScanPanel({
         dropFailed(failed);
         return;
       }
-      let place: FailedPage = failed;
-      if (failed.pile < 0) {
-        const group = failed.cameraGroup ?? -1;
-        let pile = newStudentPiles.current.get(group);
-        let piles = pilesNow.current;
-        if (pile === undefined || pile >= piles.length) {
-          ({ piles, pile } = pileForNewStudent(piles));
-          newStudentPiles.current.set(group, pile);
-          pilesNow.current = piles;
-        }
-        place = { ...failed, pile, index: piles[pile]?.length ?? 0 };
-        // The student's other waiting pages now know their pile, after a
-        // reload too.
+      const group = failed.pile < 0 && failed.near === undefined ? (failed.cameraGroup ?? -1) : null;
+      const place: FailedPage =
+        group === null ? failed : { ...failed, near: newStudents.current.get(group) ?? null, index: MAX_PAGES };
+      if (group !== null && !place.near) {
+        newStudents.current.set(group, prepared.bodyId);
+        // The student's other waiting pages now have a place, after a reload too.
         for (const other of failedNow.current)
-          if (other.cameraGroup === group && other.pile < 0 && other.shotId)
-            void markShotPlace(other.shotId, { pile, index: 0, label: other.label }).catch(() => {});
+          if (other.cameraGroup === group && other.key !== failed.key && other.shotId)
+            void markShotPlace(other.shotId, { pile: -1, index: MAX_PAGES, label: other.label, near: prepared.bodyId }).catch(() => {});
       }
       const page = { key: failed.key, label: failed.label, ...prepared };
       setPiles((p) => {
-        const base = place.pile >= p.length ? pileForNewStudent(p).piles : p;
+        const base = place.near === undefined && place.pile >= p.length ? pileForNewStudent(p).piles : p;
         return placeRetriedPage(base, place, page);
       });
+      if (failed.near === null) nowBeside(failed.student, page.bodyId);
       dropFailed(failed);
     } catch (e) {
       toast.error(describeFailure(e, failed.label + " still couldn't be uploaded. Try again in a moment."));
@@ -915,7 +991,8 @@ export function ClassScanPanel({
    * The picked files with every PDF opened into its pages, so each page's name
    * is read as a photograph's is (lib/pdf-pages.ts). Null when the pick was
    * refused, with the reason said. A PDF that cannot be opened here: in one
-   * student's pile it is still that student's, and goes up whole; in a stack
+   * student's pile it is still that student's, and goes up whole if it is small
+   * enough to; in a stack
    * it may hold a whole class, and nothing could split it, so the stack is
    * refused rather than graded as one child.
    */
@@ -933,6 +1010,18 @@ export function ClassScanPanel({
       } catch (e) {
         if (e instanceof TooManyPdfPages) {
           toast.error("Scan up to " + MAX_PAGES + " pages at a time, then grade and start another batch.");
+          return null;
+        }
+        if (isLockedPdf(e)) {
+          toast.error(file.name + " is locked with a password. Nothing was added. Save a copy without the password and add that.");
+          return null;
+        }
+        // Too big to send whole, so a Retry could never land it (SCAN-12).
+        if (!isStack && file.size > MAX_UPLOAD_BYTES) {
+          toast.error(
+            file.name +
+              " couldn't be opened here, and it is too big to send whole. Nothing was added. Print it to a new PDF, or photograph the pages.",
+          );
           return null;
         }
         if (isStack) {
@@ -998,6 +1087,9 @@ export function ClassScanPanel({
       if (intoNewPile) setPiles((p) => pileForNewStudent(p).piles);
       const pile = intoNewPile ? piles.length : piles.length - 1;
       let added = openLen;
+      // The student is known by their pages, not by the pile's number (pileAt).
+      const student = crypto.randomUUID();
+      let near = intoNewPile ? null : (piles[pile].at(-1)?.bodyId ?? null);
       const arrived = noteOnTheWay(files);
       for (const [i, raw] of files.entries()) {
         setStatus("Adding page " + (captured.length + 1) + "…");
@@ -1006,7 +1098,7 @@ export function ClassScanPanel({
         try {
           prepared = await preparePage(raw);
         } catch (e) {
-          pageFailed(raw, pile, added, false, e);
+          pageFailed(raw, pile, added, false, e, undefined, { near, student });
           arrived[i]();
           continue;
         }
@@ -1014,11 +1106,10 @@ export function ClassScanPanel({
         added++;
         const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
         landed.push(page);
-        setPiles((p) => {
-          const next = p.map((pile) => [...pile]);
-          next[next.length - 1].push(page);
-          return next;
-        });
+        const at = { pile, near };
+        setPiles((p) => addToPile(p, at, page));
+        if (!near) nowBeside(student, page.bodyId);
+        near = page.bodyId;
       }
       // The file picker / this student's camera adds to one pile (a fresh one
       // over a matching), so the landed pages are one student: one new row.
@@ -1070,6 +1161,8 @@ export function ClassScanPanel({
       for (let g = 0; g < groups.length; g++) {
         if (g > 0 || intoNewPile) setPiles((p) => [...p, []]);
         let added = g === 0 && !intoNewPile ? piles[first].length : 0;
+        const student = crypto.randomUUID();
+        let near = g === 0 && !intoNewPile ? (piles[first].at(-1)?.bodyId ?? null) : null;
         const groupPages: number[] = [];
         for (const raw of groups[g]) {
           const here = arrived[nth++];
@@ -1082,7 +1175,7 @@ export function ClassScanPanel({
           try {
             prepared = await preparePage(raw);
           } catch (e) {
-            pageFailed(raw, first + g, added, false, e);
+            pageFailed(raw, first + g, added, false, e, undefined, { near, student });
             here();
             continue;
           }
@@ -1091,11 +1184,10 @@ export function ClassScanPanel({
           const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
           groupPages.push(landed.length);
           landed.push(page);
-          setPiles((p) => {
-            const next = p.map((pile) => [...pile]);
-            next[next.length - 1].push(page);
-            return next;
-          });
+          const at = { pile: first + g, near };
+          setPiles((p) => addToPile(p, at, page));
+          if (!near) nowBeside(student, page.bodyId);
+          near = page.bodyId;
         }
         if (groupPages.length) groupsOf.push(groupPages);
       }
@@ -1202,11 +1294,16 @@ export function ClassScanPanel({
         added = 0;
         setPiles((p) => [...p, []]);
       }
+      const openedNew = cameraPile.current !== null || ontoMatching;
       cameraPile.current = pile;
+      // The student is known by their pages, not by the pile's number: the
+      // computer's pages can be merged in while the camera is open (pileAt).
+      const student = crypto.randomUUID();
+      let near = openedNew ? null : (pilesNow.current[pile]?.at(-1)?.bodyId ?? null);
       // Where each page is going, saved with its copy as its upload starts:
       // a page still uploading when the tab reloads is retried into it.
       shotIds?.forEach(
-        (id, i) => id && void markShotPlace(id, { pile, index: added + i, label: files[i].name || "Page" }).catch(() => {}),
+        (id, i) => id && void markShotPlace(id, { pile, index: added + i, label: files[i].name || "Page", near, student }).catch(() => {}),
       );
       for (const [i, raw] of files.entries()) {
         setStatus("Uploading scanned pages…");
@@ -1214,18 +1311,22 @@ export function ClassScanPanel({
         try {
           prepared = await preparePage(raw);
         } catch (e) {
-          pageFailed(raw, pile, added, false, e, shotIds?.[i]);
+          pageFailed(raw, pile, added, false, e, shotIds?.[i], { near, student });
           outcome[i] = "failed";
           continue;
         }
         added++;
         const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
         landed.push(page);
-        setPiles((p) => {
-          const next = p.map((x) => [...x]);
-          next[pile].push(page);
-          return next;
-        });
+        const at = { pile, near };
+        setPiles((p) => addToPile(p, at, page));
+        if (!near) {
+          nowBeside(student, page.bodyId);
+          shotIds?.forEach(
+            (id, j) => id && j > i && void markShotPlace(id, { pile, index: added + j - i - 1, label: files[j].name || "Page", near: page.bodyId, student }).catch(() => {}),
+          );
+        }
+        near = page.bodyId;
         outcome[i] = "landed";
         onLanded?.(i);
       }
@@ -1337,6 +1438,9 @@ export function ClassScanPanel({
     // closing an empty pile opened by mistake (then no page leaves).
     const last = piles[piles.length - 1];
     const removed = last.length ? last[last.length - 1] : null;
+    // The only page: nothing is left to save, so the account is told instead,
+    // or the page would come back from it.
+    if (removed && captured.length === 1) void sync.clear();
     setPiles((p) => {
       const next = p.map((pile) => [...pile]);
       if (!next[next.length - 1].length && next.length > 1) next.pop();
@@ -1352,7 +1456,7 @@ export function ClassScanPanel({
 
   /** After a save: the class is saved, but these pages were never graded.
    * They stay on screen as the next scan to grade; nothing else carries over. */
-  function keepForNextGrading(left: Page[][], opts?: { silent?: boolean }) {
+  function keepForNextGrading(left: Page[][], taken: string[], opts?: { silent?: boolean }) {
     const count = left.flat().length;
     const keptIds = new Set(left.flat().map((p) => p.bodyId));
     // The saved scan is finished, exactly as reset() finishes it: give back
@@ -1361,7 +1465,7 @@ export function ClassScanPanel({
     // in (#144 review, round 2). The kept pages are then saved as a NEW scan
     // by the next session save.
     void releaseStack(pageUploadIds.filter((id) => !keptIds.has(id)));
-    void sync.clear();
+    void sync.clear(taken);
     setRemoteGrading(null);
     // Pages already paid for stay marked so: the cost shown for grading the
     // rest must not price them again.
@@ -1395,7 +1499,8 @@ export function ClassScanPanel({
     );
   }
 
-  function reset() {
+  /** `taken`: after a save, the pages it was made from (see `sync.clear`). */
+  function reset(taken?: string[]) {
     clearFailed();
     // Starting over clears the other devices' counts too (review of #194).
     setRemoteFailed({});
@@ -1404,7 +1509,7 @@ export function ClassScanPanel({
     // charged, so this cannot be used to undo work already delivered.
     void releaseStack(pageUploadIds);
     // And clear it from the account, so the other device clears too.
-    void sync.clear();
+    void sync.clear(taken);
     setRemoteGrading(null);
     setPaidIds(new Set());
     setProgress(null);
@@ -1983,13 +2088,14 @@ export function ClassScanPanel({
   }
 
   /** `fresh`: ignore saved progress and grade from the start (the teacher
-   * chose "Grade again" after askToRegrade). */
-  async function gradeCaptured(fresh = false) {
+   * chose "Grade again" after askToRegrade). `resuming`: nobody tapped
+   * anything, so there is nothing to answer when it does not start. */
+  async function gradeCaptured(fresh = false, resuming = false) {
     if (scanningRef.current) return;
     if (busyScanning || !captured.length) return;
     if (!ready()) return;
     if (gradingElsewhere) {
-      toast.error("This class is being graded on your other device. It will show here when it's done.");
+      toast.error("This class is being graded " + elsewhere + ". It will show here when it's done.");
       return;
     }
     if (failedPages.length) {
@@ -2044,6 +2150,18 @@ export function ClassScanPanel({
       return;
     }
     setScanning(true);
+    // Only one tab, and one device, sends the class (SCAN-11).
+    const letGo = await takeScanLock(a.id);
+    lockRef.current = letGo;
+    const mine = letGo ? await sync.claim() : "tab";
+    if (mine !== "ok") {
+      letGo?.();
+      setScanning(false);
+      if (mine === "tab") setOtherTab(true);
+      else if (mine === "changed" && !resuming)
+        toast.info("Your other device just changed this scan. Check it, then tap Grade again.");
+      return;
+    }
     try {
       let resumed = plan?.kind === "resume" ? progress : null;
       if (resumed?.key) {
@@ -2098,6 +2216,8 @@ export function ClassScanPanel({
         });
       else toast.error(message);
     } finally {
+      letGo?.();
+      setLetGoAt(Date.now());
       partial.current = null;
       setScanning(false);
       setStatus("");
@@ -2113,10 +2233,24 @@ export function ClassScanPanel({
       toast.error("Scan up to " + MAX_PAGES + " pages at a time.");
       return;
     }
+    if (gradingElsewhere) {
+      toast.error("This class is being graded " + elsewhere + ". It will show here when it's done.");
+      if (stack.current) stack.current.value = "";
+      return;
+    }
     setScanning(true);
+    const letGo = await takeScanLock(a.id);
+    if (!letGo) {
+      setScanning(false);
+      setOtherTab(true);
+      if (stack.current) stack.current.value = "";
+      return;
+    }
+    lockRef.current = letGo;
     noteOnTheWay(picked);
     const files = await openPdfs(picked, MAX_PAGES, true);
     if (!files) {
+      letGo();
       setOnTheWay([]);
       setScanning(false);
       setStatus("");
@@ -2165,6 +2299,8 @@ export function ClassScanPanel({
           " The pages are uploaded — you can try scanning again.",
       );
     } finally {
+      letGo();
+      setLetGoAt(Date.now());
       setOnTheWay([]);
       setScanning(false);
       setStatus("");
@@ -2216,19 +2352,6 @@ export function ClassScanPanel({
       }
       return { key: g.key, studentId, pageUploadIds: g.pageUploadIds };
     });
-    // Write the created ids back onto the matching-screen rows: a row the
-    // teacher marked "new" stays studentId: null in `groups` otherwise, so the
-    // scan session, the leftover-pages count and a resume all read it as
-    // unmatched -- which left the session un-cleared after scoring (B1b).
-    if (created.length)
-      setGroups((prev) =>
-        prev
-          ? prev.map((g) => {
-              const r = rows.find((x) => x.key === g.key);
-              return r && !g.studentId ? { ...g, studentId: r.studentId } : g;
-            })
-          : prev,
-      );
     // Fold one student onto the LATEST workspace. The real fold lives in
     // lib/teacher-workflow.ts (foldWritingStudent) so the component and its
     // test run the SAME code: it keeps every student already in `ws` (a rename,
@@ -2274,6 +2397,19 @@ export function ClassScanPanel({
     let alreadyScored = 0;
     let outOfScans = false;
     let saveFailed = false;
+    let takenOver = false;
+    // The other device saved the whole class while this one was asleep. A
+    // check made while an essay was being scored can have found it out first.
+    const finished = () => !sync.current()?.groups;
+    // An account that does not answer costs ten seconds each time, so it is
+    // asked again after a minute, not for every essay.
+    let askFrom = 0;
+    const ask = async () => {
+      const asked = Date.now();
+      const mine = await sync.claim();
+      takenOver = mine === "elsewhere";
+      if (mine === "ok" && Date.now() - asked > 8000) askFrom = Date.now() + 60_000;
+    };
 
     // New students exist only in the browser until a save writes them, and the
     // scoring call checks its studentId against the SAVED workspace, so a new
@@ -2287,9 +2423,33 @@ export function ClassScanPanel({
       setStatus("");
       return;
     }
+    // Write the created ids back onto the matching-screen rows: a row the
+    // teacher marked "new" stays studentId: null in `groups` otherwise, so the
+    // scan session, the leftover-pages count and a resume all read it as
+    // unmatched -- which left the session un-cleared after scoring (B1b). Only
+    // now that they are saved: a row holding an id nobody has could not be
+    // scored again.
+    if (created.length)
+      setGroups((prev) =>
+        prev
+          ? prev.map((g) => {
+              const r = rows.find((x) => x.key === g.key);
+              return r && !g.studentId && g.name.trim() === kept.find((k) => k.key === g.key)?.name.trim()
+                ? { ...g, studentId: r.studentId }
+                : g;
+            })
+          : prev,
+      );
+    const changed = () =>
+      changedPapers({ groups: groups ?? [], discarded }, sync.current(), (g) => rows.find((r) => r.key === g.key)?.studentId ?? null);
+    const isChanged = (row: { key: string }) => changed().some((c) => c.was.key === row.key);
 
     try {
       for (const row of rows) {
+        if (finished()) break;
+        // Matched to someone else on the other device since the tap: left for
+        // the teacher, below.
+        if (isChanged(row)) continue;
         // Resume-safe, judged from the workspace the loop itself just saved
         // (plus anything saved in between) -- NOT the render's `a`, which never
         // advances inside this loop (B1a). A student already scored with these
@@ -2342,6 +2502,12 @@ export function ClassScanPanel({
             detail: { mode: "writing", kind: "error" },
           });
         }
+        // Asked again before anything is filed: an essay takes long enough to
+        // score for the other device to have changed whose it is.
+        if (Date.now() >= askFrom) await ask();
+        // The other device has the class now, and scores all of it, or has.
+        if (takenOver || finished()) break;
+        if (isChanged(row)) continue;
         const willGrade = responses.length > 0;
         setStatus("Scored " + (done + 1) + " of " + rows.length + "…");
         const ok = await saveChained(
@@ -2355,6 +2521,8 @@ export function ClassScanPanel({
         if (willGrade) graded++;
         done++;
       }
+      // However slow the account: what comes next clears the scan.
+      if (!takenOver && !finished()) await ask();
     } catch (e) {
       toast.error(describeFailure(e, "The class set couldn’t be scored. The pages are saved.", PAGES_KEPT));
     } finally {
@@ -2364,6 +2532,7 @@ export function ClassScanPanel({
     // A save that genuinely failed leaves the scan as it is -- the workspace
     // was not persisted, so clearing or releasing now would strand it.
     if (saveFailed) return;
+    if (finished()) return sayFinished(rows);
 
     // Which pages are done, judged from the workspace the loop just saved and
     // the rows' real student ids (new students included) -- NOT the stale
@@ -2382,14 +2551,27 @@ export function ClassScanPanel({
       (g) => !!g.studentId && writingRowSaved(savedAssessment, g.studentId, g.pageUploadIds),
     );
 
+    const taken = piles.flat().map((p) => p.bodyId);
+    const moved = changed();
+    const old = moved.filter((m) => rows.some((r) => r.key === m.was.key && writingRowSaved(savedAssessment, r.studentId, r.pageUploadIds)));
+    if (takenOver) {
+      toast.info("Your other device is scoring this class now, so this one stopped. The students scored so far are saved.");
+      sayCheck(old);
+      return;
+    }
+    if (moved.length) {
+      sayChanged(moved, old, "Score");
+      return;
+    }
+    sayFiledTwice(savedAssessment, rows);
     const scored = graded + alreadyScored;
     const failed = rows.length - scored;
     if (outOfScans) {
       // One accurate message (SF5): no "Press Done" and "pages are saved" at
       // once. Already-scored students' pages are covered above, so they are
       // not kept as ungraded. keepForNextGrading stays silent here.
-      if (left.length) keepForNextGrading(left, { silent: true });
-      else reset();
+      if (left.length) keepForNextGrading(left, taken, { silent: true });
+      else reset(taken);
       toast.error(
         scored +
           " of " +
@@ -2400,8 +2582,8 @@ export function ClassScanPanel({
       );
       return;
     }
-    if (left.length) keepForNextGrading(left);
-    else reset();
+    if (left.length) keepForNextGrading(left, taken);
+    else reset(taken);
     toast.success(
       scored +
         " student" +
@@ -2416,6 +2598,36 @@ export function ClassScanPanel({
           (failed === 1 ? " student's writing" : " students' writing") +
           " couldn’t be scored. The pages are saved — score those on the one-student view.",
       );
+  }
+
+  /** Asks the account, just before a class is saved, whether the other device
+   * has changed the scan: a correction made there seconds ago was saved over,
+   * and pages added there were cleared unseen. If so, it is on screen now.
+   * One tab and one device at a time, as for grading. Then runs `go`. */
+  async function whenSavable(go: () => Promise<void>) {
+    setSaving(true);
+    const letGo = await takeScanLock(a.id);
+    lockRef.current = letGo;
+    try {
+      let mine = letGo ? await sync.claim() : "tab";
+      // Also what changed before the claim began: the save is made from the
+      // rows as they were at the tap.
+      if (mine === "ok" && (!sync.current()?.groups || changedPapers({ groups: groups ?? [], discarded }, sync.current()).length)) mine = "changed";
+      if (mine === "ok") {
+        toast.dismiss("scan-changed-" + a.id);
+        return await go();
+      }
+      setSaving(false);
+      toast.info(
+        mine === "changed"
+          ? "Your other device just changed this class. Nothing is saved yet: check it, then save again."
+          : "This class is being graded or saved " + (mine === "tab" ? "in another tab" : "on your other device") + ". Nothing was saved here.",
+      );
+    } finally {
+      letGo?.();
+      if (letGo) setLetGoAt(Date.now());
+      lockRef.current = null;
+    }
   }
 
   /** `replaceConfirmed`: the teacher's answer to the re-scan question (G5);
@@ -2498,7 +2710,7 @@ export function ClassScanPanel({
           return;
         }
       }
-      await gradeWritingAndSave(kept, replaceConfirmed === true);
+      await whenSavable(() => gradeWritingAndSave(kept, replaceConfirmed === true));
       return;
     }
     // Students this scan would re-grade who already have grades the teacher
@@ -2516,6 +2728,65 @@ export function ClassScanPanel({
         return;
       }
     }
+    await whenSavable(() => saveMatched(kept, replaceConfirmed === true));
+  }
+
+  /** Papers changed on the other device while the class was being saved. The
+   * scan stays up and the teacher checks it. `filed`: those of them that had
+   * been saved already, to the student they were matched to before. */
+  function sayChanged(moved: { was: ResolvedGroup }[], filed: { was: ResolvedGroup }[], button: string) {
+    toast.warning(
+      (moved.length === 1 ? "1 paper was" : moved.length + " papers were") +
+        " changed on your other device while this class was being saved. " +
+        "Check the matches here, then tap " +
+        button +
+        " again.",
+      { id: "scan-changed-" + a.id, duration: Infinity },
+    );
+    sayCheck(filed);
+  }
+
+  /** On its own: it still holds once the class is saved again. */
+  function sayCheck(filed: { was: ResolvedGroup }[]) {
+    if (!filed.length) return;
+    const names = filed.map((m) => m.was.name.trim()).join(", ");
+    toast.warning("Check the scores of " + names + ": they were saved before your other device changed the match.", {
+      duration: Infinity,
+    });
+  }
+
+  /** The other device saved the class and closed the scan while this one was
+   * still at it (a phone asleep part-way). Its matches are not on the account
+   * any more, so what was saved here is compared with what it saved. */
+  async function sayFinished(rows: { studentId: string | null; pageUploadIds: string[] }[]) {
+    await reload();
+    const { workspace } = latestSaved();
+    const saved = workspace.assessments.find((x) => x.id === a.id) ?? a;
+    toast.info("Your other device saved or cleared this class, so this one stopped. The students saved so far are kept.");
+    sayFiledTwice(saved, rows);
+  }
+
+  /** A match corrected after its first save (a reload part-way, or the other
+   * device) leaves the work with both students, and only the teacher knows
+   * whose scores are to go. So does a "new" row saved a second time: it may be
+   * the child added before, or another of the same name, so it is not guessed. */
+  function sayFiledTwice(saved: Assessment, rows: { studentId: string | null; pageUploadIds: string[] }[]) {
+    const names = new Map(latestSaved().workspace.students.map((s) => [s.id, s.name]));
+    const pairs = rows.flatMap((r) => {
+      if (!r.studentId) return [];
+      // One picture the teacher gave to two students here is no mistake.
+      const meant = new Set(rows.filter((x) => x.pageUploadIds.some((id) => r.pageUploadIds.includes(id))).map((x) => x.studentId));
+      const others = alsoFiledTo(saved, r.studentId, r.pageUploadIds).filter((id) => !meant.has(id) && names.has(id));
+      return others.length ? [[...others, r.studentId].map((id) => names.get(id) ?? "Unnamed student").join(" and ")] : [];
+    });
+    if (pairs.length)
+      toast.warning("The same pages are saved to two students: " + pairs.join("; ") + ". Check whose they are, and their scores.", {
+        duration: Infinity,
+      });
+  }
+
+  async function saveMatched(kept: ResolvedGroup[], replaceConfirmed: boolean) {
+    if (!groups) return;
     setSaving(true);
     const result = applyScannedGroups(
       a,
@@ -2529,7 +2800,7 @@ export function ClassScanPanel({
         detectedName: g.detectedName,
         seenFits: g.seenFits,
       })),
-      { replaceConfirmed: replaceConfirmed === true },
+      { replaceConfirmed },
     );
     const ok = await save(
       {
@@ -2549,14 +2820,39 @@ export function ClassScanPanel({
         " graded from the scanned stack" +
         (result.newStudents.length ? " (" + result.newStudents.length + " new)" : ""),
     );
+    // The other device can have changed a match in the seconds this took.
+    if (ok) await sync.claim();
     setSaving(false);
+    if (ok && !sync.current()?.groups)
+      return sayFinished(kept.map((g, i) => ({ studentId: result.createdFor.get(i)?.id ?? g.studentId, pageUploadIds: g.pageUploadIds })));
+    const moved = ok ? changedPapers({ groups, discarded }, sync.current()) : [];
+    if (moved.length) {
+      // The new students are on the roster now: left "new", the next save
+      // would add each of them a second time.
+      setGroups((prev) =>
+        prev
+          ? prev.map((g) => {
+              const at = kept.findIndex((k) => k.key === g.key && k.pageUploadIds.join() === g.pageUploadIds.join());
+              const made = result.createdFor.get(at);
+              return made && g.studentId === kept[at].studentId && g.name === kept[at].name ? { ...g, studentId: made.id, name: made.name } : g;
+            })
+          : prev,
+      );
+      sayChanged(moved, moved.filter((m) => kept.includes(m.was)), "Confirm & save");
+      return;
+    }
     if (ok) {
+      sayFiledTwice(
+        result.assessment,
+        kept.map((g, i) => ({ studentId: result.createdFor.get(i)?.id ?? g.studentId, pageUploadIds: g.pageUploadIds })),
+      );
       // Pages no row covers -- the rest of a run that stopped part-way, or
       // pages the other device added mid-grade -- are kept for the next
       // grading instead of cleared with the rest (G1).
       const left = pagesWithoutRow(piles, groups, discarded, rowSaved);
-      if (left.length) keepForNextGrading(left);
-      else reset();
+      const taken = piles.flat().map((p) => p.bodyId);
+      if (left.length) keepForNextGrading(left, taken);
+      else reset(taken);
       // Straight into grading by question, not the one-student-at-a-time list
       // further down: after confirming names Michael ended up working student
       // by student, which is the slow way through a class set.
@@ -2613,7 +2909,10 @@ export function ClassScanPanel({
         },
       ];
       const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();
-      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? rows : [x])) : prev));
+      // Positions as they are now: the other device's pages may have come in
+      // while this was graded.
+      const placed = alignRows(rows, shownRunRef.current?.ids ?? run.ids);
+      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? placed : [x])) : prev));
       setDiscarded((d) => {
         if (!d.has(g.key)) return d;
         const next = new Set(d);
@@ -2671,7 +2970,10 @@ export function ClassScanPanel({
       // Only onto the same row: if the screen moved on while this graded (a new
       // scan, another device), nothing is replaced.
       const same = (x: ResolvedGroup) => x.key === g.key && x.pageUploadIds.join() === g.pageUploadIds.join();
-      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? rows : [x])) : prev));
+      // Positions as they are now: the other device's pages may have come in
+      // while this was graded.
+      const placed = alignRows(rows, shownRunRef.current?.ids ?? run.ids);
+      setGroups((prev) => (prev ? prev.flatMap((x) => (same(x) ? placed : [x])) : prev));
       setDiscarded((d) => {
         if (!d.has(g.key)) return d;
         const next = new Set(d);
@@ -3051,7 +3353,7 @@ export function ClassScanPanel({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep my pages</AlertDialogCancel>
-                <AlertDialogAction onClick={reset}>Start over</AlertDialogAction>
+                <AlertDialogAction onClick={() => reset()}>Start over</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -3174,8 +3476,9 @@ export function ClassScanPanel({
         <div className="read-document-status" role="status">
           <LoaderCircle className="spin" size={18} />
           <p>
-            This class is being graded on your other device. The students will appear here
-            when it&rsquo;s done.
+            {groups
+              ? `This class is being graded or saved ${elsewhere}.`
+              : `This class is being graded ${elsewhere}. The students will appear here when it’s done.`}
           </p>
         </div>
       )}
@@ -3261,6 +3564,7 @@ export function ClassScanPanel({
                   {g.detectedName ? " · read as “" + g.detectedName + "”" : " · no name read"}
                 </span>
                 <Pick
+                  disabled={rowsLocked}
                   label={
                     g.candidateIds.length
                       ? "Which " + (firstNameRead(g) || "student") + "?"
@@ -3312,6 +3616,7 @@ export function ClassScanPanel({
                   <input
                     className="class-scan-name-input"
                     aria-label="New student name"
+                    disabled={rowsLocked}
                     value={g.name}
                     onChange={(e) => updateGroup(g.key, { name: e.target.value })}
                     placeholder="Student name"
@@ -3326,13 +3631,14 @@ export function ClassScanPanel({
                     <span className="cell-meta">Best guess: {suggested.name}</span>
                     <Action
                       variant="secondary small"
+                      disabled={rowsLocked}
                       onClick={() => chooseStudent(g, "existing:" + suggested.id)}
                     >
                       <Check size={14} /> Use {suggested.name}
                     </Action>
                   </div>
                 )}
-                {g.candidateIds.length > 0 && (
+                {g.candidateIds.length > 0 && !g.unassigned && (
                   <p className="key-notice" role="status">
                     “{g.detectedName}” fits {g.candidateIds.length} students in this
                     class. Choose whose paper this is before saving.
@@ -3348,6 +3654,10 @@ export function ClassScanPanel({
                         ". If this is two students’ work, split it so each is graded alone. "
                       : g.unassigned === "long"
                       ? "This paper has " + g.pageUploadIds.length + " pages, more than the others, and the extra ones have no name. They may be another student’s: if so, split them off. "
+                      : g.unassigned === "clash"
+                      ? "This paper was matched differently on your two devices" +
+                        (g.clashNames?.length ? ": " + g.clashNames.map((n) => "“" + n + "”").join(" and ") : "") +
+                        ". "
                       : g.unassigned === "unread"
                       ? "The name on this paper couldn’t be read clearly. "
                       : "“" + g.detectedName + "” was read on several papers, each after a different student. It may be printed on the sheet, or a student who isn’t on your roster. "}
@@ -3358,7 +3668,7 @@ export function ClassScanPanel({
                   <Action
                     variant="secondary small"
                     className="name-match-split"
-                    disabled={busy || busyScanning || saving || !!splitting}
+                    disabled={busy || busyScanning || rowsLocked || !!splitting}
                     onClick={() => splitGroup(g, splitAt(g))}
                   >
                     {splitting === g.key ? <LoaderCircle className="spin" size={14} /> : <Users size={14} />}{" "}
@@ -3376,7 +3686,7 @@ export function ClassScanPanel({
                 type="button"
                 className="icon-button"
                 aria-label={discarded.has(g.key) ? "Keep this group" : "Discard this group"}
-                disabled={!!splitting}
+                disabled={rowsLocked || !!splitting}
                 onClick={() => toggleDiscard(g.key)}
               >
                 {discarded.has(g.key) ? <Check size={16} /> : <X size={16} />}
@@ -3420,7 +3730,7 @@ export function ClassScanPanel({
           )}
           <div className="review-heading-actions">
             <Action
-              disabled={saving || busy || busyScanning || !!splitting || undecided.length > 0 || writingDuplicate}
+              disabled={saving || busy || busyScanning || gradingElsewhere || !!splitting || undecided.length > 0 || writingDuplicate}
               onClick={() => void saveAll()}
             >
               {saving ? <LoaderCircle className="spin" size={16} /> : <Users size={16} />}

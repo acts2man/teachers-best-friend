@@ -86,3 +86,18 @@ test("a student report leaves out the app's own notes and keeps a real observati
   assert.doesNotMatch(F.studentReport(...w(READ_NOTES.misread)), /Observation/);
   assert.match(F.studentReport(...w("Forgot to regroup.")), /Observation: Forgot to regroup\./);
 });
+
+test("a match on an answer the student took back goes to the teacher, and nothing gains credit", () => {
+  const { verdictAsSeen } = load("lib/analyze-shared.ts");
+  for (const mark of ["rubbed out", "crossed out"]) assert.equal(verdictAsSeen({ verdict: "match", mark }), "unsure", mark);
+  // A reply from before the field existed has no mark.
+  for (const mark of ["normal", "light", "none", undefined, "smudge"]) assert.equal(verdictAsSeen({ verdict: "match", mark }), "match", String(mark));
+  for (const verdict of ["other", "blank", "unsure"])
+    for (const mark of ["rubbed out", "crossed out", "normal", undefined]) assert.equal(verdictAsSeen({ verdict, mark }), verdict);
+});
+
+test("the grading screen's same-value note is only for a plain number worth what the key is", () => {
+  for (const [w, f, k] of [["1.25", "1.25", "5/4"], ["1 1/4", "1 1/4", "5/4"], ["2/6", "2/6", "1/3"], ["4,700", "4700", "4700"]]) assert.equal(F.sameValueAsKey(w, f, k), true, w);
+  for (const [w, f, k] of [["0.8", "0.8", "5/4"], ["-1.25", "1.25", "5/4"], ["12 m³", "12", "12 cm³"], ["2x+7", "2x+7", "2x + 7"], ["", "", "5/4"], ["B", "B", "B"], ["0.33", "0.33", "1/3"]])
+    assert.equal(F.sameValueAsKey(w, f, k), false, w);
+});

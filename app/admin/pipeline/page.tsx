@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import { getPipeline, getCostBreakdown } from "@/lib/supabase-admin";
 import { setPipelineStage } from "@/app/admin/actions";
 import { fmtUsd, fmtRel, fmtCents, fmtInt, modelLabel } from "@/components/admin/format";
@@ -25,6 +26,7 @@ const EFFORTS: { v: string; label: string }[] = [
 ];
 
 export default async function PipelinePage() {
+  await requireAdmin();
   const [{ stages, models }, breakdown] = await Promise.all([getPipeline(), getCostBreakdown()]);
   const byStage = new Map<string, { calls: number; completed: number; failed: number; cost: number }>();
   for (const r of breakdown) {

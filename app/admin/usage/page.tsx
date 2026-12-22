@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import Link from "next/link";
 import { Coins, ScanLine, Target, Gauge, CalendarRange } from "lucide-react";
 import { getDailyUsage, getModelCosts, getPlatformStats, getCostBreakdown, supabaseAdmin, type UnitEconomicsRow } from "@/lib/supabase-admin";
@@ -15,6 +16,7 @@ function CentsPill({ value }: { value: number }) {
 }
 
 export default async function UsagePage() {
+  await requireAdmin();
   const [daily, models, stats, breakdown] = await Promise.all([getDailyUsage(), getModelCosts(), getPlatformStats(), getCostBreakdown()]);
   const { data: econ } = await supabaseAdmin().from("teacher_unit_economics").select("*").order("period", { ascending: false }).limit(200);
   const { data: emails } = await supabaseAdmin().from("admin_accounts").select("teacher_id,email");

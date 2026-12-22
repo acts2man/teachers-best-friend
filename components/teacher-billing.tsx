@@ -361,7 +361,7 @@ export function BillingView() {
         covers all three versions (Visual, Hands-on and Auditory); adding a
         question to it is free. If a lesson doesn’t fully come back, the credit
         is given back.{" "}
-        <a href="/#pricing" target="_blank" rel="noreferrer">
+        <a href="/pricing" target="_blank" rel="noreferrer">
           See the full comparison <ExternalLink size={13} aria-hidden="true" />
         </a>
       </p>

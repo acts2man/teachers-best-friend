@@ -4,13 +4,14 @@ import { Eye } from "lucide-react";
 import { getAccount, getTeacherScans, getTeacherAudit, getPipeline, getCostBreakdown, supabaseAdmin } from "@/lib/supabase-admin";
 import { setPlan, setStatus, setAdminRole, setAppManagerRole, resetTeacher, addInternalNote, clearFailedScans, deleteAccount } from "@/app/admin/actions";
 import { startImpersonation } from "@/lib/impersonation-actions";
-import { currentIsAppManager, currentCanGrantAppManager } from "@/lib/admin-gate";
+import { currentIsAppManager, currentCanGrantAppManager, requireAdmin } from "@/lib/admin-gate";
 import { groupSpend, spendHref } from "@/lib/ai-spend";
 import { fmtUsd, fmtBytes, fmtRel, fmtDate, fmtCents, fmtPerScan, fmtInt, stageInfo, modelLabel, describeAudit } from "@/components/admin/format";
 
 const TARGET_COST_PER_SCAN = 0.01;
 
 export default async function AccountDetail({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const [a, scans, audit, { models }, breakdown, appManager, canGrantAppManager] = await Promise.all([getAccount(id), getTeacherScans(id), getTeacherAudit(id), getPipeline(), getCostBreakdown({ teacherId: id }), currentIsAppManager(), currentCanGrantAppManager()]);
   if (!a) notFound();
@@ -137,12 +138,12 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
               <select name="status" defaultValue={a.status}>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended — cannot scan</option>
-                <option value="deactivated">Deactivated — cannot scan</option>
+                <option value="deactivated">Deactivated — cannot sign in</option>
               </select>
               <input name="reason" placeholder="Reason (audited, not shown to the teacher)" defaultValue={a.status_reason ?? ""} style={{ flex: 1, minWidth: "10rem" }} />
               <button className="btn btn-quiet btn-sm">Update status</button>
             </div>
-            <p className="muted" style={{ fontSize: ".8rem", margin: 0 }}>Suspended and deactivated both stop AI scans. Neither signs the teacher out: they can still open, change and download their own classroom.</p>
+            <p className="muted" style={{ fontSize: ".8rem", margin: 0 }}>Both stop AI scans at once. Suspended: they can still sign in, and open, change and download their own classroom. Deactivated: they are signed out and cannot sign in (a page already open can last up to an hour). Nothing is deleted, and setting it back to Active lets them in again. A paid plan keeps charging: cancel it in Stripe first.</p>
           </form>
 
           <form action={setAdminRole} style={{ display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" }}>

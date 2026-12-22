@@ -183,7 +183,7 @@ export function clusterAnswererCounts(
   const catalog = allStandards(w);
   const byCluster = new Map<string, Set<string>>();
   for (const a of w.assessments) {
-    if (!assessmentInClass(a, classroom.id) || !givenInSchoolYear(a, schoolYear) || a.elaArea === "writing") continue;
+    if (!assessmentInClass(a, classroom.id) || !givenInSchoolYear(a, schoolYear, classroom.id) || a.elaArea === "writing") continue;
     for (const q of a.questions) {
       if (q.excluded || !q.standard || (isSecondChoice(q) && !q.verified)) continue;
       const dok = q.dok === 1 || q.dok === 2 || q.dok === 3 || q.dok === 4 ? q.dok : null;
@@ -227,7 +227,7 @@ function superGrid(
   const tests = w.assessments.filter(
     (a) =>
       assessmentInClass(a, classroom.id) &&
-      givenInSchoolYear(a, schoolYear) &&
+      givenInSchoolYear(a, schoolYear, classroom.id) &&
       a.elaArea !== "writing" &&
       (!answeredOnly || a.responses.some((r) => r.verified && roster.has(r.studentId))),
   );
@@ -286,7 +286,7 @@ function superGrid(
         for (const ans of answers)
           if (ans.errorType && onList(ans.listed, ans.errorType))
             errors.set(ans.errorType, (errors.get(ans.errorType) ?? 0) + 1);
-        const recent = here.filter((i) => daysSinceGiven(i.a, now) <= RECENT_DAYS).length;
+        const recent = here.filter((i) => daysSinceGiven(i.a, now, classroom.id) <= RECENT_DAYS).length;
         return {
           dok,
           ...score(answers.map((x) => x.match), mode),

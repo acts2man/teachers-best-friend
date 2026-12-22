@@ -1,9 +1,11 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import Link from "next/link";
 import { getReteaching, getPlatformStats, supabaseAdmin } from "@/lib/supabase-admin";
 import { reviewReteaching } from "@/app/admin/actions";
 import { fmtUsd, fmtRel } from "@/components/admin/format";
 
 export default async function LibraryPage({ searchParams }: { searchParams: Promise<{ status?: string; id?: string }> }) {
+  await requireAdmin();
   const { status, id } = await searchParams;
   const [rows, stats] = await Promise.all([getReteaching(status || undefined), getPlatformStats()]);
   const detail = id ? (await supabaseAdmin().from("reteaching_library").select("*").eq("id", id).single()).data : null;

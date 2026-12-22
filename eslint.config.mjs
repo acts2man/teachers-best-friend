@@ -30,6 +30,11 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // Tutorial-video tools: plain Node CommonJS, run by hand, never shipped.
+    files: ["scripts/tutorials/**/*.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
     // These screens seed state from useSearchParams() inside an effect. The
     // rule is right that it causes an extra render and a stale first frame,
     // but converting them is eight individually-reasoned changes across the

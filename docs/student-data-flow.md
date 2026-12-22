@@ -86,8 +86,10 @@ as long as the deploy exists. A stale permalink was used against production for 
 
 What contains it: the host guard (`lib/canonical-host.ts`) refuses any production request
 whose host is not `CANONICAL_HOST`, so a permalink of any build **from the guard onward**
-is inert. It cannot reach into permalinks of older builds, so deleting old deploys and
-limiting Netlify's deploy retention remain necessary for those.
+is inert. For older builds, the database refuses their server key (`lib/app-release.ts`), so
+they cannot read or write its tables. That does not cover file storage or account
+administration, so deleting old deploys and limiting Netlify's deploy retention remain
+necessary for those.
 
 ### A class scan in progress (`class_scan_sessions`, 8 Oct 2026)
 
@@ -397,6 +399,10 @@ suggested error type from the subject's list (for the teacher to approve). The
 request carries nothing new: the same pages, questions and key as before, plus
 the subject's list of error-type names. No identity is added. Credit is still
 not asked for.
+
+Since 22 Dec 2026 they also return how each answer looks on the page (`mark`: normal, light,
+rubbed out, crossed out or none), so an answer the student took back goes to the teacher. The
+request carries nothing new, and `mark` is used once and not stored in the workspace.
 
 The verdicts are now match / blank / other / **unsure**, under stricter rules
 written into both prompts (`VERDICT_RULES` in `lib/analyze-shared.ts`): "blank"
@@ -742,8 +748,8 @@ data is involved in this path.
 - **A deploy permalink carries the production service key and never expires on its own.**
   Keep Netlify's deploy retention limited, delete deploys that no longer need to exist,
   and keep `CANONICAL_HOST` set so the host guard makes new permalinks inert. The guard
-  protects builds from itself onward only; old permalinks are contained solely by
-  deleting them.
+  protects builds from itself onward only; the database refuses older ones its tables, but
+  only deleting them also shuts them out of file storage and accounts.
 - **Adding a column that holds what a teacher or a student produced means deciding
   when it is cleared, in the same change.** `scans.result` was added so a background
   job could be collected and then kept a child's answers indefinitely, because nothing

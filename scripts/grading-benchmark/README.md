@@ -29,14 +29,26 @@ over a rubbed-out answer, and light pencil. It is scored apart from the 96, and 
 send it: it was graded through the live site. An answer the student took back counts as not correct
 here, even when its trace is the right value, so the teacher decides.
 
-| Of 84 answers, live build `77c3dba`, 22 Dec 2026 | Run 1 | Run 2 | Run 3 |
-|---|---|---|---|
-| Settled rightly | 70 | 71 | 73 |
-| Marked correct when it is not | 13 | 12 | 11 |
+Live site, 22 Dec 2026, three runs of each. **Neither set passes its bar of 0 wrongly marked correct.**
 
-35 of those 36 were rubbed out or crossed out with nothing new. In the other, the AI read the
-rubbed-out "-5" under a new "5". The prompt now asks for Unsure on an answer the student took back.
-Results after that change are not in yet.
+| | Before: `77c3dba` (the 96: `34b5da2`) | Told to answer Unsure: `a0af33e` | Asked how the answer looks: `75a3a99` |
+|---|---|---|---|
+| The 84: settled rightly | 70, 71, 73 | 74, 74, 74 | 78, 77, 82 |
+| The 84: marked correct when it is not | 13, 12, 11 | 10, 10, 9 | 6, 6, 1 |
+| The 84: right, not read as a match | 1, 1, 0 | 0, 0, 1 | 0, 1, 1 |
+| The 96: settled rightly | 93, 92, 92 | 94, 95, 95 | 94, 93, 94 |
+| The 96: marked correct when it is not | 1, 1, 2 | 1, 1, 1 | 1, 1, 1 |
+
+- Crossed out with nothing new (3 answers): credited 8 of 9 times before, never since.
+- Rubbed out with a trace left (9 answers): credited 27 of 27 times, then 27 of 27, now 13 of 27. The
+  rubbed-out "0.5" in the 96 is still credited every time. All of these are the right value, taken back.
+- A "5" written over a rubbed-out "-5" was read as "-5" and credited once, then twice, then never.
+- One symbol off the key: none wrongly credited. Light pencil: no right answer held back; a
+  light wrong "6" went to the teacher once.
+- Right but not matched: "2/6" for 1/3 and "1 1/4" for 5/4. The grading screen says these have the
+  key's value (`sameValueAsKey`); the teacher gives the credit.
+
+The AI does not reliably see that an answer was rubbed out, and the app cannot see the page.
 
 ## Run it
 
