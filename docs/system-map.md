@@ -155,7 +155,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - it is **by position within the request** (`slice[r.page]`, `:191`);
   - a failed or skipped read stays `failed` (unknown), which is different from "no name".
 - The provider is the OpenAI Responses API (`lib/analyze-server.ts:29`). The roster is
-  **never** sent: the name is matched to a student on our side (rule R12).
+  **never** sent with a scan: the name is matched to a student on our side (rule R12).
 
 ### 1.5 Grouping pages into students
 
@@ -1446,8 +1446,9 @@ unassigned is always allowed.
   `app/api/analyze/route.ts:223-227`.
 - **Guarded by:** `tests/retry-charges-once.test.mjs` and `tests/page-metering.test.mjs`.
 
-**R12. No AI request carries the roster or a typed student name.** The name is read from the
-page, and matched to a student on our side.
+**R12. No grading or lesson request carries the roster or a typed student name.** The name is read
+from the page, and matched to a student on our side. The one request that does carry a roster is
+importing it from a photo or PDF (`mode: "roster"`), which the two privacy pages describe.
 - **Why:** CLAUDE.md: a mode once put a class roster in a prompt and contradicted four
   published pages for a day.
 - **Enforced by:** `buildPrompt` (`lib/prompt-payload.ts`); matching happens only in

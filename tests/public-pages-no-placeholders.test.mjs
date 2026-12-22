@@ -41,3 +41,15 @@ test("the marketing pages do not say the AI explains a student's misconception",
   }
   assert.ok(seen, "no page names an error type any more: this check has nothing to look at");
 });
+
+// Two published pages said a class list never reaches the AI, while a roster
+// imported from a photo or PDF is sent there to be read (December 2026).
+test("the privacy pages say a roster imported from a photo or PDF is read by the AI", () => {
+  assert.match(readFileSync("components/teacher-classes.tsx", "utf8"), /mode: "roster"/, "roster import changed: re-check what these pages say");
+  for (const page of ["privacy", "student-data-privacy"]) {
+    const text = readFileSync(`content/legal/${page}.md`, "utf8").replace(/\s+/g, " ");
+    assert.match(text, /Importing a roster from a photo or PDF\.\*\* If .{0,120}that file is sent to the AI provider/, page);
+    assert.doesNotMatch(text, /never (send|transmit)[^.;]*(roster|student list)[^.;]*to (the|our) AI provider[.;]/, page);
+    assert.doesNotMatch(text, /(rosters|student lists) are never sent\./i, page);
+  }
+});
