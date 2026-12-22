@@ -254,3 +254,13 @@ export function generateMessage(
     " come back." + credit + " Generate again to try once more."
   );
 }
+
+/** Who a saved plan is for, counting only students still on a roster. A plan
+ * keeps the ids of students who have since been removed (dropping its last one
+ * would turn it into a whole-class plan), so the ids are never the count. */
+export function lessonAudience(lesson: { studentIds: string[] }, students: { id: string }[]): string {
+  if (!lesson.studentIds.length) return "Whole class";
+  const n = lesson.studentIds.filter((id) => students.some((s) => s.id === id)).length;
+  if (!n) return "Student no longer on your roster";
+  return n + (n === 1 ? " student" : " students");
+}

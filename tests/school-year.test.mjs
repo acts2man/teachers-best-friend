@@ -64,7 +64,7 @@ test("grading a class set sets the date given to that day, never over one alread
 test("the test page edits the date given; Settings and sign-up choose the school year; the save keeps both", () => {
   const page = readFileSync("components/teacher-assessments.tsx", "utf8");
   assert.match(page, /type="date"\s+aria-label="Date given"\s+value=\{dateGivenOf\(a\)\}/);
-  assert.match(page, /\{ \.\.\.x, dateGiven: day \}/);
+  assert.match(page, /void saveAssessment\(\s*\{ \.\.\.a, dateGiven: day \}/);
   const settings = readFileSync("components/teacher-planning.tsx", "utf8");
   assert.match(settings, /label="School year"\s+value=\{String\(teacherSchoolYear\(w\)\)\}/);
   assert.match(settings, /settings: \{ \.\.\.w\.settings, schoolYear: Number\(v\) \}/);

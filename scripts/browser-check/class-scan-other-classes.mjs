@@ -149,6 +149,10 @@ for (const [width, height] of VIEWPORTS) {
     await confirm.waitFor({ timeout: 30000 });
     await page.screenshot({ path: join(OUT, `class-scan-match-${tag}.png`), fullPage: false });
     await confirm.click();
+    // The matched student already has six confirmed grades on this test, so the
+    // app asks before it replaces any of them (G5). Keep them: this check is
+    // about the OTHER class.
+    await page.getByRole("button", { name: "Keep my confirmed grades" }).click({ timeout: 10000 });
     await page.waitForTimeout(1500);
   } catch (e) {
     fail.push(`${tag}: could not drive the flow: ${String(e).split("\n")[0]}`);

@@ -80,7 +80,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ClassSuperGrid } from "./class-super-grid";
 import { classSuperGrid, classCommonErrors, preteachFocus, superGridCellErrors, weakestStandard } from "@/lib/super-grid";
 import { score4Text } from "@/lib/grading-mode";
-import { schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
+import { localDateString, schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { catalogFor } from "@/lib/teacher-catalog";
 import {
   exitCheckStudents,
@@ -98,18 +98,19 @@ import {
   approachLabel,
   TEACHING_APPROACHES,
   writingTraitReteachNote,
+  lessonAudience,
   type LessonContent,
 } from "@/lib/teacher-lessons";
 import { priorities } from "@/lib/teacher-data";
 import { MASTERY_LEVELS, lessonIntent as intentFrom } from "@/lib/mastery-levels";
-import { lessonFocus } from "@/lib/teacher-class-analysis";
+import { forStudents, lessonFocus } from "@/lib/teacher-class-analysis";
 import { themes, themeById } from "@/lib/themes";
 import type { Lesson, LessonFlow, Resource, Student, Standard, TeachingApproach } from "@/lib/teacher-types";
 
 function tomorrow() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return localDateString(d);
 }
 export function AreaModel() {
   const [n, setN] = useState(23),
@@ -423,7 +424,8 @@ export function ReteachView() {
   const classErrors = classCommonErrors(grid);
   const focus =
     dokLevels.length && sourceAssessment && standard
-      ? lessonFocus(sourceAssessment, standard, dokLevels, errorsFrom)
+      ? // This class's answers only: a shared test also holds other classes'.
+        lessonFocus(forStudents(sourceAssessment, students), standard, dokLevels, errorsFrom)
       : null;
   // The misconception(s) the student(s) actually showed on this standard, read
   // from the source test -- the error signal the one-student "Plan a reteach
@@ -860,7 +862,7 @@ export function ReteachView() {
             id,
             standard: checkLesson.standard,
             score: Number(value) * 50,
-            date: new Date().toISOString().slice(0, 10),
+            date: localDateString(),
             source: "Exit ticket · " + checkLesson.title,
           },
         ],
@@ -1219,10 +1221,7 @@ export function ReteachView() {
                           ? [
                               {
                                 value: "saved",
-                                label:
-                                  "Saved group · " +
-                                  savedPlan.studentIds.length +
-                                  " students",
+                                label: "Saved group · " + lessonAudience(savedPlan, w.students),
                               },
                             ]
                           : []),
@@ -1827,9 +1826,7 @@ export function ReteachView() {
                     <h2>{l.title}</h2>
                     <p>
                       {l.standard} · {l.duration} minutes · {l.modality} ·{" "}
-                      {l.studentIds.length
-                        ? l.studentIds.length + (l.studentIds.length === 1 ? " student" : " students")
-                        : "Whole class"}
+                      {lessonAudience(l, w.students)}
                     </p>
                     {l.notes && <p className="saved-note">{l.notes}</p>}
                   </div>

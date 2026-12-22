@@ -61,6 +61,7 @@ import {
   gradebookCsv,
   reteachGroup,
   studentReport,
+  reviewScoreLabel,
   studentReview,
   standardAverage4,
   pointsText,
@@ -1801,7 +1802,7 @@ export function StudentResponseReview({
       <div className="panel">
         <SectionTitle
           title="Grades for your gradebook"
-          description="One row per student, one column per question, ready to paste into whatever your district uses. Only answers you've confirmed are counted."
+          description="One row per student, one column per question, ready to paste into whatever your district uses. Answers you've confirmed count, and so do clean matches with your key."
         >
           <Action
             variant="secondary small"
@@ -2022,9 +2023,7 @@ export function StudentResponseReview({
               </>
             )}
             <span>
-              {summary.complete
-                ? "Confirmed assessment score"
-                : "Provisional · reviewed answers only"}
+              {reviewScoreLabel(summary)}
             </span>
           </div>
           <div className="review-attention">

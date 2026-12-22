@@ -1,5 +1,6 @@
 import { masteryLevel, masteryPercent, needsReteach, STANDARD_SCORE_PERCENT, type MasteryLevel } from "./mastery-levels";
 import { isSecondChoice } from "./standard-match";
+import { dateGivenOf } from "./school-year";
 import type {
   Workspace,
   Standard,
@@ -686,6 +687,12 @@ export function reconcileEvidence(
   a: Assessment,
 ): Student[] {
   const classIds = [a.classId, ...(a.classIds || [])];
+  // Evidence is dated by the day the test was GIVEN, not the day of this save.
+  // This runs on almost every save of a test, and mastery is the average of a
+  // student's latest three records by date -- so stamping today moved an old
+  // test to the front (and an 85% to a 63%) when a teacher only changed a
+  // question's points or corrected one answer.
+  const given = dateGivenOf(a);
   return students.map((s) => {
     if (!classIds.includes(s.classId)) return s;
     if (a.answerKeyVerified === false)
@@ -719,7 +726,7 @@ export function reconcileEvidence(
                   0,
                 ) / selected.length,
               ),
-              date: new Date().toISOString().slice(0, 10),
+              date: given,
               source: a.title,
             },
           ]
@@ -745,7 +752,7 @@ export function reconcileEvidence(
           assessmentId: a.id,
           standard: code,
           score: Math.round(pcts.reduce((x, y) => x + y, 0) / pcts.length),
-          date: new Date().toISOString().slice(0, 10),
+          date: given,
           source: a.title,
         });
     }

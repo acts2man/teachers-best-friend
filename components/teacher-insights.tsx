@@ -88,6 +88,7 @@ import {
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
 import { MAX_PER_ADD } from "@/lib/roster-import";
+import { localDateString } from "@/lib/school-year";
 import {
   performanceBands,
   sharedGapGroups,
@@ -1229,7 +1230,7 @@ export function StudentsView() {
     [evidenceOpen, setEvidenceOpen] = useState(false),
     [score, setScore] = useState(""),
     [source, setSource] = useState("Exit ticket"),
-    [date, setDate] = useState(new Date().toISOString().slice(0, 10)),
+    [date, setDate] = useState(() => localDateString()),
     [note, setNote] = useState(""),
     [removing, setRemoving] = useState(false),
     // The rename box: whose name it is and what is typed; null while closed.

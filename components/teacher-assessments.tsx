@@ -84,6 +84,7 @@ import {
   dokGrid,
   classAnalysisReport,
   assessmentErrorTypes,
+  forStudents,
   type ErrorTypeTally,
 } from "@/lib/teacher-class-analysis";
 import { catalogFor } from "@/lib/teacher-catalog";
@@ -145,7 +146,7 @@ import {
   type WritingDimensionSummary,
 } from "@/lib/teacher-class-analysis";
 import { classGradingMode, gradingModeLabel, gradingModeOf, SBG_QUESTION_POINTS, score4Text } from "@/lib/grading-mode";
-import { dateGivenOf, dayOf, isDateString, localDateString } from "@/lib/school-year";
+import { dateGivenOf, dayOf, isDateString, localDateString, withDateGiven } from "@/lib/school-year";
 import type { Classroom, RubricDimension } from "@/lib/teacher-types";
 import {
   alignment,
@@ -346,7 +347,11 @@ export function AssessmentView() {
         // Never the AI's unchecked second choice (it also has no score).
         !isSecondChoice(q),
     ) || [];
-  async function saveAssessment(next: Assessment, message: string) {
+  async function saveAssessment(changed: Assessment, message: string) {
+    // The first work on a test sets its date given, whichever way it came in
+    // (typed answers and writing scores too): its evidence is dated by it.
+    const before = w.assessments.find((x) => x.id === changed.id);
+    const next = changed.responses.length && !before?.responses.length ? withDateGiven(changed) : changed;
     return save(
       {
         ...w,
@@ -1159,8 +1164,9 @@ export function AssessmentView() {
               onChange={(e) => {
                 const day = e.target.value;
                 if (!isDateString(day) || day === dateGivenOf(a)) return;
-                void save(
-                  { ...w, assessments: w.assessments.map((x) => (x.id === a.id ? { ...x, dateGiven: day } : x)) },
+                // Its evidence is dated by this day, so it moves with it.
+                void saveAssessment(
+                  { ...a, dateGiven: day },
                   "Date given set to " + dayOf(day).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }),
                 );
               }}
@@ -2978,7 +2984,7 @@ function WritingClassPanel({
   students: import("@/lib/teacher-types").Student[];
   go: (url: string) => void;
 }) {
-  const scoredAny = a.responses.some(
+  const scoredAny = forStudents(a, students).responses.some(
     (r) => r.verified && r.rubricScore !== undefined,
   );
   if (!scoredAny)
@@ -3042,7 +3048,7 @@ function PassagePanel({
   const input = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const words = (a.passage || "").trim()
-    ? (a.passage || "").trim().split(/\\s+/).length
+    ? (a.passage || "").trim().split(/\s+/).length
     : 0;
 
   async function read(list: FileList | File[] | null) {
@@ -3158,10 +3164,11 @@ function PassagePanel({
       {a.passage && (
         <>
           <p className="cell-meta">
-            {words.toLocaleString()} words — sent with every student&rsquo;s grading.
+            {words.toLocaleString()}{" "}
+            {words === 1 ? "word" : "words"} — sent with every student&rsquo;s grading.
           </p>
-          <details className="review-advanced" open={open}>
-            <summary onClick={() => setOpen((v) => !v)}>Read or edit the passage</summary>
+          <details className="review-advanced" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+            <summary>Read or edit the passage</summary>
             <textarea
               aria-label="The reading passage"
               value={draft}
@@ -3282,7 +3289,7 @@ function CognitiveBreakdown({
 }
 
 function ClassAnalysisPanel({
-  assessment: a,
+  assessment: whole,
   students,
   catalog,
   go,
@@ -3296,9 +3303,10 @@ function ClassAnalysisPanel({
   // (shared, or picked from the Assessment library) holds every class's work;
   // the other class's graded answers used to make this one's analysis look
   // started, and its ungraded ones to say "still being graded" here (review
-  // of #202).
-  const mine = new Set(students.map((s) => s.id));
-  const own = a.responses.filter((r) => mine.has(r.studentId));
+  // of #202). Everything below reads this scoped copy: the error types, DOK
+  // rows and printed report used to count the other class's answers as well.
+  const a = forStudents(whole, students);
+  const own = a.responses;
   const graded = own.some((r) => r.verified);
   if (!graded)
     return (

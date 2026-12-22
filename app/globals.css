@@ -1080,7 +1080,7 @@ html[data-theme="slate"]{--th:65deg;--ts:.18}
 .writing-trait-grid .dok-cell.level-disabled{background:#f1f3f1;color:#aab0ab;cursor:default;box-shadow:none}
 .trait-cell-students{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .trait-cell-students li{display:flex;align-items:center;gap:9px;font-size:14px}
-@media(max-width:699px){.dok-grid-head{display:none}.dok-grid{gap:10px}.dok-grid-row{grid-template-columns:repeat(4,minmax(0,1fr));padding:10px;border:1px solid #e2e5e2;border-radius:12px}.dok-grid-standard{grid-column:1/-1}.dok-cell{min-height:0;padding:6px 5px}.dok-cell-dok{display:block}.dok-cell strong{font-size:16px}.dok-cell-advice{font-size:10.5px}.dok-cell-advice .advice-full{display:none}.dok-cell-advice .advice-short{display:inline}
+@media(max-width:699px),(min-width:768px) and (max-width:1023px){.dok-grid-head{display:none}.dok-grid{gap:10px}.dok-grid-row{grid-template-columns:repeat(4,minmax(0,1fr));padding:10px;border:1px solid #e2e5e2;border-radius:12px}.dok-grid-standard{grid-column:1/-1}.dok-cell{min-height:0;padding:6px 5px}.dok-cell-dok{display:block}.dok-cell strong{font-size:16px}.dok-cell-advice{font-size:10.5px}.dok-cell-advice .advice-full{display:none}.dok-cell-advice .advice-short{display:inline}
 /* The writing grid's own column rule is more specific than .dok-grid-row above, so
    it must restore equal level columns on phone too: trait label on its own row
    (grid-column:1/-1), every level column equal, no 130px first column clipping (#217). */
@@ -1190,3 +1190,22 @@ math.math-inline{font-size:1.1em;math-style:normal}
    wrapping inside the header column so it never runs off a 390px screen
    (review of #219, Blocker 8). */
 .switch-note{display:block;flex-basis:100%;width:100%;max-width:100%;margin-top:4px;font-size:12px;line-height:1.3;color:var(--text-secondary,#738078);white-space:normal;overflow-wrap:anywhere}
+/* A row of page buttons drops under the title when both do not fit, and wraps
+   inside itself, so no button is ever off the right edge (a phone on its side,
+   a tablet, or a test with six buttons on a laptop). */
+@media(min-width:801px){.page-heading{flex-wrap:wrap}.page-heading>div:first-child{flex:1 1 340px;min-width:0}.page-heading .heading-actions{flex:0 1 auto;flex-wrap:wrap;max-width:100%}}
+/* The class picker gives way before it pushes the page sideways. */
+.topbar-right,.class-switch,.breadcrumb{min-width:0}
+@media(max-width:800px){.class-switch .pick{max-width:200px!important}}
+@media(max-width:360px){.class-switch .pick{max-width:150px!important}.workspace-content .action{white-space:normal}}
+.student-profile-heading{flex-wrap:wrap}.student-profile-heading>div{flex:1 1 220px;min-width:0}
+/* The label's own column layout stretched this row over the whole page. */
+label.date-given-row{flex-direction:row}label.date-given-row input[type=date]{width:auto}
+/* "Classroom" sits beside its picker; only the "still being written" note
+   needs the second line. */
+@media(min-width:1100px){.class-switch:not(:has(.switch-note)){flex-wrap:nowrap}}
+/* A panel that opens with a heading and sets no padding of its own had its
+   text against the border. :where keeps this weaker than any panel that does. */
+:where(.panel:has(>.section-heading)){padding:22px 24px}
+:where(.error-type-summary,.cognitive-breakdown){padding:16px 18px}
+@media(max-width:599px){:where(.panel:has(>.section-heading)){padding:18px 16px}}

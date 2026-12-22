@@ -73,7 +73,7 @@ test("the test page offers it, and Delete warns when other classes use the test"
 
 test("Class analysis counts this class's students only", () => {
   const panel = view.slice(view.indexOf("function ClassAnalysisPanel("), view.indexOf("function ClassAnalysisPanel(") + 6000);
-  assert.match(panel, /const own = a\.responses\.filter\(\(r\) => mine\.has\(r\.studentId\)\);\s*const graded = own\.some\(\(r\) => r\.verified\);/, "the empty state");
+  assert.match(panel, /assessment: whole,[\s\S]*const a = forStudents\(whole, students\);\s*const own = a\.responses;\s*const graded = own\.some\(\(r\) => r\.verified\);/, "the empty state");
   assert.match(panel, /const stillGrading = own\.filter\(/, "still being graded");
   assert.match(view, /<CognitiveBreakdown\s+questions=\{a\.questions\}\s+responses=\{own\}\s+heading="Costa's levels across this assessment"/, "Costa's levels");
 });

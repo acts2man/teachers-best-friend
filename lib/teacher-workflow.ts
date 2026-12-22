@@ -1,4 +1,5 @@
 import { average4, gradingModeOf, isSbg, SBG_QUESTION_POINTS, score4OfMatch, score4Text } from "./grading-mode";
+import { withDateGiven } from "./school-year";
 import { isSecondChoice, withoutStandardNote } from "./standard-match";
 import { shownErrorType } from "./error-types";
 import { masteryLevel4, masteryPercent, type MasteryLevel as MasteryLevelName } from "./mastery-levels";
@@ -243,6 +244,12 @@ export function confirmAllQuestions(a: Assessment): { assessment: Assessment; co
  * exactly as it did.
  */
 export function questionPoints(a: Assessment, q: Question): number {
+  return roundPoints(exactPoints(a, q));
+}
+
+/** A question's worth before rounding to 0.01. Sums use this: ten points over
+ * three questions shows as 3.33 each but still totals 10, not 9.99. */
+function exactPoints(a: Assessment, q: Question): number {
   // Standards-Based: every question is out of 4, locked. Any points it carried
   // are left as they are, just not read.
   if (gradingModeOf(a) === "sbg") return SBG_QUESTION_POINTS;
@@ -255,13 +262,14 @@ export function questionPoints(a: Assessment, q: Question): number {
   const rest = active.length - own.length;
   const left = (a.pointsPossible ?? 0) - own.reduce((sum, x) => sum + (x.points as number), 0);
   if (a.pointsPossible && a.pointsPossible > 0 && rest > 0 && left > 0)
-    return Math.round((left / rest) * 100) / 100;
+    return left / rest;
   return 1;
 }
 
-/** What the whole assessment is worth: the sum of its questions. */
+/** What the whole assessment is worth: the sum of its questions, before each
+ * is rounded, so it is exactly the total the teacher set. */
 export function totalPoints(a: Assessment): number {
-  return roundPoints(activeQuestions(a).reduce((sum, q) => sum + questionPoints(a, q), 0));
+  return roundPoints(activeQuestions(a).reduce((sum, q) => sum + exactPoints(a, q), 0));
 }
 
 /** Points to two decimals, so 1/3 + 1/3 + 1/3 shows as 1, not 0.9999. */
@@ -414,12 +422,15 @@ export function studentReview(a: Assessment, studentId: string) {
     score4: isSbg(a) ? average4(counted.map(creditOf)) : null,
   };
   function earnedOf(rs: StudentResponse[]) {
-    return rs.reduce((sum, r) => sum + pointsEarned(a, r), 0);
+    return rs.reduce((sum, r) => {
+      const q = questions.find((x) => x.id === r.questionId);
+      return sum + (q ? (responseMatch(r) / 100) * exactPoints(a, q) : 0);
+    }, 0);
   }
   function possibleOf(rs: StudentResponse[]) {
     const total = rs.reduce((sum, r) => {
       const q = questions.find((x) => x.id === r.questionId);
-      return sum + (q ? questionPoints(a, q) : 0);
+      return sum + (q ? exactPoints(a, q) : 0);
     }, 0);
     return total > 0 ? total : 1;
   }
@@ -764,6 +775,8 @@ export function foldWritingStudent(
     },
   };
   if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses, replaceConfirmed);
+  // The first scored student sets the day it was given, like a test's class set.
+  if (folded.responses.length && !current.responses.length) folded = withDateGiven(folded);
   // The roster is taken from `ws.students` ONLY. This run's created students
   // were already saved by withCreatedWritingStudents before any scoring call
   // (the loop stops if that save fails), so they are in `ws.students` unless
@@ -983,6 +996,24 @@ function studentErrorSection(a: Assessment, reviewed: StudentResponse[]): string
   );
 }
 
+/**
+ * What a student's score may be called. A clean match with the key counts
+ * without a tap (Michael), so a score can be complete before the teacher has
+ * confirmed anything: it is only "Confirmed" once every answer is.
+ */
+export function reviewScoreLabel(
+  summary: Pick<ReturnType<typeof studentReview>, "complete" | "allConfirmed" | "reviewed" | "questions">,
+): string {
+  if (summary.allConfirmed) return "Confirmed assessment score";
+  if (summary.complete)
+    return (
+      "Every answer graded · " +
+      (summary.questions.length - summary.reviewed.length) +
+      " matched your key and not confirmed by you"
+    );
+  return "Provisional · graded answers only";
+}
+
 export function studentReport(a: Assessment, student: Student) {
   const summary = studentReview(a, student.id);
   const codes = [
@@ -1004,11 +1035,14 @@ export function studentReport(a: Assessment, student: Student) {
     summary.questions.length +
     " answers confirmed" +
     "\n" +
-    (summary.complete
-      ? "Confirmed assignment score: "
-      : "Provisional score from reviewed answers: ") +
+    reviewScoreLabel(summary) +
+    ": " +
     (summary.score === null
       ? "Not yet available"
+      : summary.score4 !== null
+      ? score4Text(summary.score4) +
+        " out of 4" +
+        (summary.complete ? " · " + masteryLevel4(summary.score4).level : "")
       : summary.score +
         "% · " +
         pointsText(summary.pointsEarned) +
@@ -1028,7 +1062,9 @@ export function studentReport(a: Assessment, student: Student) {
                 rs.length,
             )
           : null;
-        return `${code}: ${match === null ? "no reviewed match" : match + "% average answer match"}; ${rs.filter((r) => r.correct).length} fully correct of ${rs.length} reviewed; ${qs.length} questions assigned.`;
+        // Standards-Based: the mean of the 0–4 scores, as on screen.
+        const mean4 = isSbg(a) ? average4(rs.map(responseMatch)) : null;
+        return `${code}: ${match === null ? "no reviewed match" : mean4 !== null ? score4Text(mean4) + " out of 4 average" : match + "% average answer match"}; ${rs.filter((r) => r.correct).length} fully correct of ${rs.length} reviewed; ${qs.length} questions assigned.`;
       })
       .join("\n") +
     studentCognitiveSection(a, summary.reviewed) +
