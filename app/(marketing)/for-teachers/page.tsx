@@ -5,14 +5,20 @@ import { DeskClose } from "@/components/marketing/desk-close";
 import { Questions } from "@/components/marketing/questions";
 import { TutorialVideo } from "@/components/marketing/tutorial-video";
 
-const STEP_VIDEOS = [
-  ["classes", "Set up your classes"],
-  ["assessment", "Create an assessment"],
-  ["answer-key", "Confirm the answer key"],
-  ["student-work", "Add student work"],
-  ["whole-class", "See the whole class"],
-  ["reteach", "Plan the reteach lesson"],
-];
+/* One step video, with the words beside it. They sit between the page's other sections, never in a block. */
+function Step({ name, title, children, flipped, tone }: { name: string; title: string; children: React.ReactNode; flipped?: boolean; tone?: string }) {
+  return (
+    <section className={tone ? "m-sec " + tone : "m-sec"}>
+      <div className={flipped ? "m-w m-split is-video is-flipped" : "m-w m-split is-video"}>
+        <div>
+          <h2>{title}</h2>
+          <p className="m-lead">{children}</p>
+        </div>
+        <TutorialVideo name={name} label={"Video: " + title} />
+      </div>
+    </section>
+  );
+}
 
 export const metadata: Metadata = {
   title: "For teachers — GradeLume",
@@ -43,6 +49,10 @@ export default function ForTeachersPage() {
         </div>
       </section>
 
+      <Step name="classes" title="Set up your classes." tone="m-sage">
+        One class for each period or group. Bring in your list, or type it, and every class keeps its own results.
+      </Step>
+
       <section className="m-sec">
         <div className="m-w">
           <h2>From stack to lesson</h2>
@@ -67,77 +77,9 @@ export default function ForTeachersPage() {
         </div>
       </section>
 
-      <section className="m-sec m-why">
-        <div className="m-w">
-          <h2>Watch each step.</h2>
-          <ul className="m-videos">
-            {STEP_VIDEOS.map(([name, title]) => (
-              <li key={name}>
-                <TutorialVideo name={name} label={"Video: " + title} />
-                <h3>{title}</h3>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="m-sec m-sage">
-        <div className="m-w m-split is-screen">
-          <div>
-            <h2>Grade the answer, not the paper.</h2>
-            <p className="m-lead">
-              Students who gave the same answer sit together, however they wrote it. Twelve wrote 182, so you
-              decide once for all twelve.
-            </p>
-            <ul className="m-list">
-              <li><b>Partial credit is yours</b>Give the group full, some or no points, and change it later.</li>
-              <li><b>Name the mistake</b>A wrong answer usually comes with a suggested error type. You confirm it or change it.</li>
-              <li><b>Take anyone out of the group</b>Grade one student on their own whenever the work shows more than the answer does.</li>
-            </ul>
-          </div>
-          <div className="m-frame">
-            <Image src="/images/screens/q4.webp" width={1300} height={1420} sizes="(max-width: 900px) 100vw, 620px"
-              alt="Question 4, with twelve students grouped under the answer 182, the correct answer, 106, and an error type: Setup/Method Error" />
-          </div>
-        </div>
-      </section>
-
-      <section className="m-sec">
-        <div className="m-w m-split is-screen is-flipped">
-          <div>
-            <h2>A lesson you’d be willing to teach.</h2>
-            <p className="m-lead">
-              Objective, timed phases, practice and an exit ticket, on the standard that needs it. Every line
-              can be edited.
-            </p>
-            <ul className="m-list">
-              <li><b>Three ways in</b>Visual, hands-on and auditory versions of the same lesson.</li>
-              <li><b>The right group</b>Group students by how they did on the test, and start the lesson with them already picked.</li>
-              <li><b>Not only for the red</b>Students who are ready for more get their own next step.</li>
-            </ul>
-          </div>
-          <div className="m-frame">
-            <Image src="/images/screens/lesson.webp" width={1200} height={1631} sizes="(max-width: 900px) 100vw, 620px"
-              alt="A lesson on multi-step word problems, with visual, hands-on and auditory approaches" />
-          </div>
-        </div>
-      </section>
-
-      <section className="m-sec m-why">
-        <div className="m-w m-split">
-          <div>
-            <h2>Writing, scored with your rubric.</h2>
-            <p className="m-lead">
-              Add a writing assignment and your rubric. GradeLume suggests a score for each trait, and you change
-              any you disagree with.
-            </p>
-          </div>
-          <div className="m-photo">
-            <Image src="/images/one-on-one.png" fill sizes="(max-width: 900px) 100vw, 560px"
-              alt="A teacher sitting beside a student and going over their work" />
-          </div>
-        </div>
-      </section>
+      <Step name="assessment" title="Start from your own test." flipped tone="m-why">
+        Choose what you’re teaching, then upload or photograph the test you already wrote. Each question is matched to a standard for you to check.
+      </Step>
 
       <section className="m-sec" id="coverage">
         <div className="m-w m-split">
@@ -162,6 +104,80 @@ export default function ForTeachersPage() {
           </div>
         </div>
       </section>
+
+      <Step name="answer-key" title="Your key decides what’s right.">
+        Upload your key, photograph it or type it. Grading starts only after you confirm it.
+      </Step>
+
+      <section className="m-sec m-why">
+        <div className="m-w m-split">
+          <div>
+            <h2>Writing, scored with your rubric.</h2>
+            <p className="m-lead">
+              Add a writing assignment and your rubric. GradeLume suggests a score for each trait, and you change
+              any you disagree with.
+            </p>
+          </div>
+          <div className="m-photo">
+            <Image src="/images/one-on-one.png" fill sizes="(max-width: 900px) 100vw, 560px"
+              alt="A teacher sitting beside a student and going over their work" />
+          </div>
+        </div>
+      </section>
+
+      <Step name="student-work" title="Scan the whole stack." flipped>
+        Photograph each page with your phone. Pages are matched to students by name, and matching answers are grouped so you decide once.
+      </Step>
+
+      <section className="m-sec m-sage">
+        <div className="m-w m-split is-screen">
+          <div>
+            <h2>Grade the answer, not the paper.</h2>
+            <p className="m-lead">
+              Students who gave the same answer sit together, however they wrote it. Twelve wrote 182, so you
+              decide once for all twelve.
+            </p>
+            <ul className="m-list">
+              <li><b>Partial credit is yours</b>Give the group full, some or no points, and change it later.</li>
+              <li><b>Name the mistake</b>A wrong answer usually comes with a suggested error type. You confirm it or change it.</li>
+              <li><b>Take anyone out of the group</b>Grade one student on their own whenever the work shows more than the answer does.</li>
+            </ul>
+          </div>
+          <div className="m-frame">
+            <Image src="/images/screens/q4.webp" width={1300} height={1420} sizes="(max-width: 900px) 100vw, 620px"
+              alt="Question 4, with twelve students grouped under the answer 182, the correct answer, 106, and an error type: Setup/Method Error" />
+          </div>
+        </div>
+      </section>
+
+      <Step name="whole-class" title="See the whole class." tone="m-why">
+        Every confirmed answer in one picture: who needs help, on which standard, and who is ready for more.
+      </Step>
+
+      <section className="m-sec">
+        <div className="m-w m-split is-screen is-flipped">
+          <div>
+            <h2>A lesson you’d be willing to teach.</h2>
+            <p className="m-lead">
+              Objective, timed phases, practice and an exit ticket, on the standard that needs it. Every line
+              can be edited.
+            </p>
+            <ul className="m-list">
+              <li><b>Three ways in</b>Visual, hands-on and auditory versions of the same lesson.</li>
+              <li><b>The right group</b>Group students by how they did on the test, and start the lesson with them already picked.</li>
+              <li><b>Not only for the red</b>Students who are ready for more get their own next step.</li>
+            </ul>
+          </div>
+          <div className="m-frame">
+            <Image src="/images/screens/lesson.webp" width={1200} height={1631} sizes="(max-width: 900px) 100vw, 620px"
+              alt="A lesson on multi-step word problems, with visual, hands-on and auditory approaches" />
+          </div>
+        </div>
+      </section>
+
+      <Step name="reteach" title="Teach it on Monday." flipped tone="m-sage">
+        Turn a gap into a lesson with practice and an exit ticket, then record how it went.
+      </Step>
 
       <section className="m-sec m-sage">
         <div className="m-w m-ask">

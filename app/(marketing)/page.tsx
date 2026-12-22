@@ -19,10 +19,10 @@ export default function HomePage() {
       <section className="m-sec m-sage">
         <div className="m-w">
           <div className="m-top">
-            <h2>See it in under a minute.</h2>
-            <p>From a stack of papers to the next lesson, shown on the sample class.</p>
+            <h2>What GradeLume does for your week.</h2>
+            <p>Who it’s for, how it works and what you get back, in about three and a half minutes.</p>
           </div>
-          <TutorialVideo name="overview" label="Video: see how GradeLume works" />
+          <TutorialVideo name="story" label="Video: what GradeLume is, who it’s for and how it works" />
         </div>
       </section>
 

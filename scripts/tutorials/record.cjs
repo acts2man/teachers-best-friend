@@ -65,12 +65,15 @@ const CURSOR = `(() => {
     frames.push({ file, t: now() }); fs.writeFileSync(file, Buffer.from(f.data, 'base64'));
     try { await cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); } catch {}
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 93, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
+  const cast = { format: 'jpeg', quality: 93, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 };
+  await cdp.send('Page.startScreencast', cast);
 
   const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
   const glide = async (x, y) => { const sx = mouse.x, sy = mouse.y; const dist = Math.hypot(x - sx, y - sy); const n = Math.max(12, Math.min(45, Math.round(dist / 18))); for (let i = 1; i <= n; i++) { const k = ease(i / n); await p.mouse.move(sx + (x - sx) * k, sy + (y - sy) * k); await p.waitForTimeout(14); } mouse = { x, y }; };
   const loc = (sel) => p.locator(sel).first();
   const T = {
+    // Keeps the last picture on screen while `fn` runs, so a page's loading never shows.
+    cut: async (fn) => { await cdp.send('Page.stopScreencast'); await fn(); await cdp.send('Page.startScreencast', cast); },
     page: p,  // for a tutorial that must read the screen (Pulpit Mode reads its own words)
     wait: (ms) => p.waitForTimeout(ms),
     // Smooth scrollIntoView overshoots inside scrolling panels under the page zoom, so: jump there
