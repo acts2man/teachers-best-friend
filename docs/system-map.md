@@ -252,15 +252,16 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   can be split at `mixedAt`. Names count when read at ≥ 70%; at any confidence
   when they could be a rostered student; or, for a whole name (two words), at ≥ 40%. Every name
   is held against every other. Two clearly read names are one person only when the given name
-  is the same, a known short form or an initial (Alexander / Alejandra are two), so a misread
+  is the same, a known short form or an initial (Alexander / Alejandra are two) and the family
+  names agree, bar one letter (`familyNamesAgree`: Juan Li / Juan Reiz are two), so a misread
   letter in a child's own given name also asks. A line printed beside different names in three
   or more piles (`printed`, counted across the whole scan) is nobody's name, unless it is a
   rostered student's own. Undoing a page re-reads the question only while it is open: once the
   teacher has answered, the answer stands. Before, the most confident name won and the other child's pages were filed
   under it with no notice (a forgotten "Next student"). A split of such a row matches each half
-  by its own name, and asks again if a half still holds two. Known limit: two children who
-  share a given name and a surname that reads alike, only one of them on the roster; and a
-  second child who is off the roster and whose name was read shakily as one word only. `tests/invariants/two-names-one-pile.test.mjs`,
+  by its own name, and asks again if a half still holds two. Known limit: a second
+  child who is off the roster and whose name was read shakily as one word only, or whose clearly
+  read name is one letter from the first child's family name. `tests/invariants/two-names-one-pile.test.mjs`,
   `scripts/browser-check/unsure-papers.mjs`.
 - **A paper longer than the rest of a stack** (22 Dec 2026) whose extra pages start with one
   that has no name is marked `unassigned: "long"` and splits after the usual length

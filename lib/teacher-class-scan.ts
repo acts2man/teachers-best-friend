@@ -945,19 +945,68 @@ export function matchRosterStudent(
  * other's work was filed under him.
  */
 function maySamePerson(a: string, b: string, students: Student[], clear: boolean): boolean {
-  if (clear && !givenNamesAgree(a, b)) return false;
+  if (clear && !sameWords(a, b) && !(givenNamesAgree(a, b) && familyNamesAgree(a, b))) return false;
   const ma = matchRosterStudent(a, students);
   const mb = matchRosterStudent(b, students);
   const strong = (m: RosterMatch) => (m.score ?? 0) >= PREFILL_SCORE;
   const ids = (m: RosterMatch) => (m.student ? [m.student.id] : (m.candidates ?? []).map((c) => c.id));
   if (ids(ma).some((id) => ids(mb).includes(id))) return true;
   if (ids(ma).length && ids(mb).length && strong(ma) && strong(mb)) return false;
+  if (clear) return true;
   // "Maria Garcia" and "Maria Garcia Lopez": one family name left off.
-  const words = (n: string) => normalizeName(n).split(" ").filter(Boolean);
-  const [short, long] = [words(a), words(b)].sort((x, y) => x.length - y.length);
+  const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
   if (short.length > 1 && short[0] === long[0] && short.every((w) => long.includes(w))) return true;
   return Math.max(rosterFit(a, b), rosterFit(b, a)) >= FUZZY_FLOOR;
 }
+
+/** The words of a name, a hyphen dividing two of them. */
+const nameWords = (name: string) => normalizeName(name.replace(/-/g, " ")).split(" ").filter(Boolean);
+
+/** The same words in any order ("Garcia Lopez, Jose", "Jose Garcia Lopez"), or
+ * the same letters spaced differently ("GarciaLopez"). */
+function sameWords(a: string, b: string): boolean {
+  const [x, y] = [nameWords(a), nameWords(b)];
+  if (x.join("") === y.join("")) return true;
+  return x.length > 1 && [...x].sort().join(" ") === [...y].sort().join(" ");
+}
+
+/** Whether every word of the shorter name is in the longer one, allowing an
+ * initial, a cut-off word, or one misread letter in a word of four or more
+ * ("Gonzales", "Gonzalez"). The given names are held to more than this
+ * (givenNamesAgree). "Juan Li" and "Juan Reiz" are two children. */
+function familyNamesAgree(a: string, b: string): boolean {
+  const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
+  if (short.length < 2) return true; // a given name alone fits any family name
+  const fits = (x: string, y: string) => {
+    const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+    return s === l || (s.length === 1 && l.startsWith(s)) || shortFormPair(x, y) ||
+      (s.length >= 4 && (l.startsWith(s) || oneLetterApart(s, l)));
+  };
+  // Exact words first, so a loose fit never takes another word's partner.
+  const left = [...long];
+  const rest = short.filter((w) => {
+    const at = left.indexOf(w);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+  return rest.every((w) => {
+    const at = left.findIndex((l) => fits(w, l));
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  });
+}
+
+/** One letter changed, added or left out. `s` is no longer than `l`. */
+function oneLetterApart(s: string, l: string): boolean {
+  if (l.length - s.length > 1) return false;
+  let i = 0;
+  while (i < s.length && s[i] === l[i]) i++;
+  return s.slice(s.length === l.length ? i + 1 : i) === l.slice(i + 1);
+}
+
+/** Shortenings in NICKNAMES that are names of their own, so not a sign of the
+ * longer one (as are the keys of SHORT_FORMS). */
+const OWN_NAMES = new Set(["alexa", "robert", "eliza", "jack"]);
 
 /** Whether one given name is a short form of the other. NICKNAMES alone is too
  * wide (it pairs Alexander with Alejandra): from it only a plain shortening
@@ -966,7 +1015,7 @@ function maySamePerson(a: string, b: string, students: Student[], clear: boolean
 function shortFormPair(x: string, y: string): boolean {
   const formOf = (short: string, full: string) =>
     !!SHORT_FORM_OF.get(short)?.has(full) ||
-    (full.startsWith(short) && !(short in SHORT_FORMS) && sameGivenName(short, full));
+    (full.startsWith(short) && !(short in SHORT_FORMS) && !OWN_NAMES.has(short) && sameGivenName(short, full));
   if (formOf(x, y) || formOf(y, x)) return true;
   return [...(SHORT_FORM_OF.get(x) ?? [])].some((full) => SHORT_FORM_OF.get(y)?.has(full));
 }
@@ -1129,11 +1178,13 @@ export function resolveScannedGroups(
       (s) => !!s && (m.score ?? 0) >= PREFILL_SCORE && givenNamesAgree(nm, s.name),
     );
   };
+  // Each of the three has a name of its own: the same three children together
+  // in three piles (a stack sorted by page number) are not three mottoes.
   const besideOthers = (nm: string) =>
     [...(groupsWithName.get(norm(nm)) ?? [])].filter((g) =>
       allPiles[g].some((p) => {
         const other = nameOf.get(p)?.name.trim();
-        return !!other && norm(other) !== norm(nm);
+        return !!other && norm(other) !== norm(nm) && groupsWithName.get(norm(other))?.size === 1;
       }),
     ).length;
   const printed = (nm: string) => besideOthers(nm) > 2 && !onRoster(nm);
