@@ -60,7 +60,7 @@ export function describeFailure(error: unknown, fallback: string, kept = "") {
   if (/failed to fetch|networkerror|load failed|network request failed/i.test(message))
     return kept
       ? "The connection dropped. " + kept + "try again in a moment."
-      : "The connection dropped, so that didn't go through. Try again in a moment.";
+      : "The connection dropped, so that may not have gone through. Try again in a moment.";
   return message || fallback;
 }
 

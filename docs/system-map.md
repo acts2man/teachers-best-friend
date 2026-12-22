@@ -264,7 +264,9 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    `reconcileEvidence` runs on almost every save of a test, and mastery averages a student's
    latest three records by date, so stamping today moved an old test to the front when a
    teacher only changed a question's points or one answer (found 22 Dec 2026). The first work on a test sets its date given
-   (`withDateGiven`), and changing it moves its evidence.
+   (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
+   date recorded keeps the date each record already has. A test shared by several classes has ONE
+   date given for all of them.
 4. `save()` (`components/teacher-app.tsx:313-362`) PUTs `{workspace, revision}`:
    - a save already in flight makes the next one **return `false` with no message**
      (`lock`, `:330`), gap G7;

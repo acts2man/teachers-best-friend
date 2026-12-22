@@ -72,7 +72,7 @@ import {
 } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { compareByLastName } from "@/lib/teacher-classes";
-import { withDateGiven } from "@/lib/school-year";
+import { withFirstWorkDated } from "@/lib/school-year";
 import {
   OTHER_ERROR_TYPE,
   OTHER_LABEL_MAX,
@@ -1709,7 +1709,7 @@ export function StudentResponseReview({
         await onSave(
           // Given the day its work is graded, like a class set, unless the
           // teacher set a day (review of #192).
-          withDateGiven({
+          withFirstWorkDated(a, {
             ...withFiles,
             // Layered over what the student already had, like the scan
             // screens: confirmed grades stay unless the teacher chose to
@@ -1729,10 +1729,10 @@ export function StudentResponseReview({
         setFilter("flagged");
         setLimit(12);
       } catch (e) {
-        await onSave(withFiles, "Pages saved");
+        const kept = (await onSave(withFiles, "Pages saved")) !== false;
         setNotice(
-          (describeFailure(e, "The pages couldn’t be read.")) +
-            " The pages are saved. Enter the answers below.",
+          describeFailure(e, "The pages couldn’t be read.") +
+            (kept ? " The pages are saved. Enter the answers below." : ""),
         );
       }
     } else {
@@ -1755,7 +1755,7 @@ export function StudentResponseReview({
       }));
       await onSave(
         captured.length
-          ? withDateGiven({
+          ? withFirstWorkDated(a, {
               ...withFiles,
               responses: [
                 ...a.responses.filter(

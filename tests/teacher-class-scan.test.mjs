@@ -603,7 +603,7 @@ test("a dropped connection is named as one, not as a bad file",()=>{
 });
 test("a save that is not a scan never says anything was saved",()=>{
   const msg=describeFailure(new TypeError("Failed to fetch"),"Changes couldn't be saved.");
-  assert.match(msg,/connection dropped, so that didn't go through/i);
+  assert.match(msg,/connection dropped, so that may not have gone through/i);
   assert.doesNotMatch(msg,/saved/i);
 });
 test("other network wordings browsers use are recognised too",()=>{

@@ -3,6 +3,7 @@
 // Made-up data only (rule R8).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildSync } from "esbuild";
 
 function bundle(path) {
@@ -118,4 +119,38 @@ test("a saved plan counts only students still on the roster, and never turns who
   assert.equal(lessonAudience({ studentIds: ["s1", "s2"] }, roster), "2 students");
   assert.equal(lessonAudience({ studentIds: ["s1", "gone"] }, roster), "1 student");
   assert.equal(lessonAudience({ studentIds: ["gone"] }, roster), "Student no longer on your roster");
+});
+
+test("partial credit adds up to the points the teacher gave, and to the gradebook's columns", () => {
+  // [total, questions]: 1 point given on every question, stored as a whole percent.
+  for (const [total, n] of [[15, 8], [15, 13], [30, 17]]) {
+    const questions = Array.from({ length: n }, (_, i) => question(i + 1));
+    const base = assessment(questions, [], { pointsPossible: total });
+    const match = Math.round((1 / W.questionPoints(base, questions[0])) * 100);
+    const a = { ...base, responses: questions.map((q) => answer("s1", q.id, match)) };
+    const columns = W.roundPoints(a.responses.reduce((sum, r) => sum + W.pointsEarned(a, r), 0));
+    assert.deepEqual([W.studentReview(a, "s1").pointsEarned, columns], [n, n], n + " questions of " + total + " points");
+  }
+  // 2 of 3 is stored as 67% and reads back as 2, not 2.01.
+  const q = question(1, { points: 3 });
+  assert.equal(W.pointsEarned(assessment([q], []), answer("s1", "q1", 67)), 2);
+});
+
+test("a test with no date given keeps each record's own date, and a later paper does not move the class", () => {
+  const old = assessment([question(1)], [answer("s1", "q1", 85), answer("s2", "q1", 60)], { createdAt: "2026-09-08T15:00:00.000Z" });
+  delete old.dateGiven;
+  const has = { ...learner("s1"), evidence: [{ id: "e", assessmentId: old.id, standard: CODE, score: 85, date: "2026-10-01", source: "T" }] };
+  const [first, second] = reconcileEvidence([has, learner("s2")], old);
+  assert.equal(first.evidence[0].date, "2026-10-01");
+  assert.equal(second.evidence[0].date, "2026-09-08", "no earlier record: the day the test was created");
+  const [moved] = reconcileEvidence([has], { ...old, dateGiven: "2026-11-02" });
+  assert.equal(moved.evidence[0].date, "2026-11-02", "a date the teacher sets still moves it");
+});
+
+test("the first typed answer dates the test, through the one save every other path uses", () => {
+  const src = readFileSync("components/teacher-assessments.tsx", "utf8");
+  assert.match(src, /await saveAssessment\(next, "Response confirmed"\)/);
+  assert.equal((src.match(/reconcileEvidence\(/g) ?? []).length, 1, "a new direct save must date the test too");
+  const scan = readFileSync("components/teacher-scan.tsx", "utf8");
+  assert.equal((scan.match(/withFirstWorkDated\(chosen!?, \{/g) ?? []).length, 2);
 });

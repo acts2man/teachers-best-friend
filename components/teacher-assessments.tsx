@@ -146,7 +146,7 @@ import {
   type WritingDimensionSummary,
 } from "@/lib/teacher-class-analysis";
 import { classGradingMode, gradingModeLabel, gradingModeOf, SBG_QUESTION_POINTS, score4Text } from "@/lib/grading-mode";
-import { dateGivenOf, dayOf, isDateString, localDateString, withDateGiven } from "@/lib/school-year";
+import { dateGivenOf, dayOf, isDateString, localDateString, withFirstWorkDated } from "@/lib/school-year";
 import type { Classroom, RubricDimension } from "@/lib/teacher-types";
 import {
   alignment,
@@ -351,7 +351,7 @@ export function AssessmentView() {
     // The first work on a test sets its date given, whichever way it came in
     // (typed answers and writing scores too): its evidence is dated by it.
     const before = w.assessments.find((x) => x.id === changed.id);
-    const next = changed.responses.length && !before?.responses.length ? withDateGiven(changed) : changed;
+    const next = withFirstWorkDated(before, changed);
     return save(
       {
         ...w,
@@ -567,17 +567,7 @@ export function AssessmentView() {
       r,
     ];
     const next = { ...a, responses };
-    if (
-      await save(
-        {
-          ...w,
-          assessments: w.assessments.map((x) => (x.id === a.id ? next : x)),
-          students: reconcileEvidence(w.students, next),
-        },
-        "Response confirmed",
-      )
-    )
-      setResponseEdit(null);
+    if (await saveAssessment(next, "Response confirmed")) setResponseEdit(null);
   }
   // Rename the assessment and set what it is worth. Points possible is optional:
   // a blank clears it (back to percentage-only). A non-empty title is required.
@@ -1171,6 +1161,7 @@ export function AssessmentView() {
                 );
               }}
             />
+            {classesFor(w, a).length > 1 && <small>One date for every class using this test.</small>}
             {!isDateString(a.dateGiven) && <small>Not recorded yet: this is the day the test was created.</small>}
           </label>
           {w.classes.length > 1 && (
@@ -2802,10 +2793,10 @@ function WritingReview({
           : "Suggested scores ready — confirm or change each one",
       );
     } catch (e) {
-      await onSave(withFiles, "Writing saved");
+      const kept = (await onSave(withFiles, "Writing saved")) !== false;
       toast.error(
         describeFailure(e, "The writing couldn’t be scored.") +
-          " The pages are saved; you can score by hand below.",
+          (kept ? " The pages are saved; you can score by hand below." : ""),
       );
     } finally {
       setUploading(false);

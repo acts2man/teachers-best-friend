@@ -1197,7 +1197,7 @@ math.math-inline{font-size:1.1em;math-style:normal}
 /* The class picker gives way before it pushes the page sideways. */
 .topbar-right,.class-switch,.breadcrumb{min-width:0}
 @media(max-width:800px){.class-switch .pick{max-width:200px!important}}
-@media(max-width:360px){.class-switch .pick{max-width:150px!important}.workspace-content .action{white-space:normal}}
+@media(max-width:360px){.topbar .class-switch .pick{max-width:150px!important}.workspace-content .action{white-space:normal}}
 .student-profile-heading{flex-wrap:wrap}.student-profile-heading>div{flex:1 1 220px;min-width:0}
 /* The label's own column layout stretched this row over the whole page. */
 label.date-given-row{flex-direction:row}label.date-given-row input[type=date]{width:auto}

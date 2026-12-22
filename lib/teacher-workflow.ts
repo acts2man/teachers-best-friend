@@ -1,5 +1,5 @@
 import { average4, gradingModeOf, isSbg, SBG_QUESTION_POINTS, score4OfMatch, score4Text } from "./grading-mode";
-import { withDateGiven } from "./school-year";
+import { withFirstWorkDated } from "./school-year";
 import { isSecondChoice, withoutStandardNote } from "./standard-match";
 import { shownErrorType } from "./error-types";
 import { masteryLevel4, masteryPercent, type MasteryLevel as MasteryLevelName } from "./mastery-levels";
@@ -318,13 +318,28 @@ export function pointsText(n: number): string {
   return String(roundPoints(n));
 }
 
+/**
+ * Stored credit (a whole percent) as points out of `worth`. 2 of 3 is kept as
+ * 67% and used to read back as 2.01 (six of them as 12.06 of 18). When the
+ * nearest half point is stored as exactly this percent, that is what the
+ * teacher gave. Used wherever credit is shown or added up as points.
+ */
+export function pointsOf(match: number, worth: number): number {
+  const earned = (match / 100) * worth;
+  if (match > 0 && match < 100 && Number.isInteger(worth * 2)) {
+    const given = Math.round(earned * 2) / 2;
+    if (Math.round((given / worth) * 100) === match) return given;
+  }
+  return roundPoints(earned);
+}
+
 /** Points earned on one answer: its credit (a percentage of the question)
  * times what the question is worth. 3 of 4 is stored as 75%, so changing a
  * question's worth later keeps the same share of credit. */
 export function pointsEarned(a: Assessment, r: StudentResponse): number {
   const q = a.questions.find((x) => x.id === r.questionId);
   if (!q) return 0;
-  return roundPoints((responseMatch(r) / 100) * questionPoints(a, q));
+  return pointsOf(responseMatch(r), questionPoints(a, q));
 }
 
 /**
@@ -421,10 +436,14 @@ export function studentReview(a: Assessment, studentId: string) {
     // unrounded (shown to one decimal with score4Text). Null in Percentage.
     score4: isSbg(a) ? average4(counted.map(creditOf)) : null,
   };
+  // Full credit adds the question's unrounded worth, so every answer right is
+  // the whole total. Partial credit is stored as a whole percent, so it adds
+  // the points shown for that answer: unrounded, those crumbs piled up (1 point
+  // on each of 8 questions came to 7.95).
   function earnedOf(rs: StudentResponse[]) {
     return rs.reduce((sum, r) => {
       const q = questions.find((x) => x.id === r.questionId);
-      return sum + (q ? (responseMatch(r) / 100) * exactPoints(a, q) : 0);
+      return sum + (!q ? 0 : responseMatch(r) === 100 ? exactPoints(a, q) : pointsEarned(a, r));
     }, 0);
   }
   function possibleOf(rs: StudentResponse[]) {
@@ -776,7 +795,7 @@ export function foldWritingStudent(
   };
   if (responses.length) folded = replaceWritingResponses(folded, row.studentId, responses, replaceConfirmed);
   // The first scored student sets the day it was given, like a test's class set.
-  if (folded.responses.length && !current.responses.length) folded = withDateGiven(folded);
+  folded = withFirstWorkDated(current, folded);
   // The roster is taken from `ws.students` ONLY. This run's created students
   // were already saved by withCreatedWritingStudents before any scoring call
   // (the loop stops if that save fails), so they are in `ws.students` unless

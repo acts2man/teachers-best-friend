@@ -1,6 +1,6 @@
 import { masteryLevel, masteryPercent, needsReteach, STANDARD_SCORE_PERCENT, type MasteryLevel } from "./mastery-levels";
 import { isSecondChoice } from "./standard-match";
-import { dateGivenOf } from "./school-year";
+import { dateGivenOf, isDateString } from "./school-year";
 import type {
   Workspace,
   Standard,
@@ -692,7 +692,9 @@ export function reconcileEvidence(
   // student's latest three records by date -- so stamping today moved an old
   // test to the front (and an 85% to a 63%) when a teacher only changed a
   // question's points or corrected one answer.
-  const given = dateGivenOf(a);
+  // A test from before dates were recorded has no date given: each record then
+  // keeps the date it already has.
+  const recorded = isDateString(a.dateGiven);
   return students.map((s) => {
     if (!classIds.includes(s.classId)) return s;
     if (a.answerKeyVerified === false)
@@ -700,6 +702,8 @@ export function reconcileEvidence(
         ...s,
         evidence: s.evidence.filter((e) => e.assessmentId !== a.id),
       };
+    const given =
+      (!recorded && s.evidence.find((e) => e.assessmentId === a.id)?.date) || dateGivenOf(a);
     const rs = a.responses.filter((r) => r.studentId === s.id && r.verified);
     const codes = [
       ...new Set(
