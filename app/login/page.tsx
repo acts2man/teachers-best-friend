@@ -357,9 +357,10 @@ export default function LoginPage() {
                     ? "Remembered it? Sign in"
                     : "Already have an account? Sign in"}
               </button>
-              <a
+              <Link
                 className="auth-switch auth-switch-admin"
                 href={`/login?next=${ADMIN_HOME}`}
+                prefetch={false}
                 onClick={(event) => {
                   event.preventDefault();
                   switchToAdmin();
@@ -367,7 +368,7 @@ export default function LoginPage() {
               >
                 <ShieldCheck size={13} />
                 Administrator? Sign in to the admin dashboard
-              </a>
+              </Link>
             </>
           )}
         </div>
