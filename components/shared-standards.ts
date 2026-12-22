@@ -1,0 +1,78 @@
+"use client";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { readJson } from "@/lib/utils";
+import { scopeKey, withFetchedStandards } from "@/lib/shared-standards";
+import type { Standard, Workspace } from "@/lib/teacher-types";
+
+/**
+ * The shared standards this tab has fetched beyond the ones that came with the
+ * classroom. Kept beside the workspace, not in it, so a reload or a save that
+ * replaces the workspace cannot lose them.
+ */
+type Store = {
+  /** Scopes the workspace already carries in full. Null: it carries everything. */
+  covered: ReadonlySet<string> | null;
+  fetched: ReadonlyMap<string, Standard[]>;
+  failed: ReadonlySet<string>;
+};
+const EMPTY: Store = { covered: null, fetched: new Map(), failed: new Set() };
+let store = EMPTY;
+const running = new Set<string>();
+const listeners = new Set<() => void>();
+const update = (next: Partial<Store>) => {
+  store = { ...store, ...next };
+  listeners.forEach((tell) => tell());
+};
+const subscribe = (tell: () => void) => {
+  listeners.add(tell);
+  return () => void listeners.delete(tell);
+};
+const useStore = () => useSyncExternalStore(subscribe, () => store, () => EMPTY);
+
+/** Called with what GET /api/workspace said it sent. */
+export function setCoveredScopes(scopes: string[] | undefined) {
+  const covered = scopes ? new Set(scopes) : null;
+  // The workspace is newer than anything fetched before it for the same scope.
+  update({
+    covered,
+    fetched: new Map([...store.fetched].filter(([key]) => covered && !covered.has(key))),
+    failed: new Set(),
+  });
+}
+
+async function fetchScope(framework: string, grade: number) {
+  const key = scopeKey(framework, grade);
+  if (running.has(key)) return;
+  running.add(key);
+  try {
+    const r = await fetch(`/api/standards?${new URLSearchParams({ framework, grade: String(grade) })}`, {
+      cache: "no-store",
+    });
+    const d = await readJson(r);
+    if (!r.ok || !Array.isArray(d.standards)) throw new Error(d.error);
+    update({ fetched: new Map(store.fetched).set(key, d.standards) });
+  } catch {
+    // Not fatal: the screen falls back to offering the lookup, which is
+    // answered from the same library.
+    update({ failed: new Set(store.failed).add(key) });
+  } finally {
+    running.delete(key);
+  }
+}
+
+/** Asks for one framework and grade if this tab does not have it. True while it is on its way. */
+export function useSharedStandards(framework: string, grade: number): boolean {
+  const { covered, fetched, failed } = useStore();
+  const key = scopeKey(framework, grade);
+  const missing = Boolean(covered && !covered.has(key) && !fetched.has(key) && !failed.has(key));
+  useEffect(() => {
+    if (missing) void fetchScope(framework, grade);
+  }, [missing, framework, grade]);
+  return missing;
+}
+
+/** The classroom with everything fetched so far. */
+export function useWithFetchedStandards(w: Workspace | null): Workspace | null {
+  const { fetched } = useStore();
+  return useMemo(() => w && withFetchedStandards(w, fetched), [w, fetched]);
+}

@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Toaster, toast } from "sonner";
 import { catalogFor } from "@/lib/teacher-catalog";
+import { setCoveredScopes, useSharedStandards, useWithFetchedStandards } from "./shared-standards";
 import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
 import { assessmentInClass } from "@/lib/teacher-classes";
 import { withLastWorkedOn } from "@/lib/last-worked-on";
@@ -152,9 +153,13 @@ export default function TeacherApp({ view }: { view: string }) {
   // behaviour the old `useRef(workspaceSnapshot).current` was reaching for --
   // without reading a ref during render, which React 19 does not guarantee is
   // stable and which the compiler flags.
-  const [w, setW] = useState<Workspace | null>(
+  const [stored, setW] = useState<Workspace | null>(
     () => workspaceSnapshot?.workspace ?? null,
   );
+  const w = useWithFetchedStandards(stored);
+  // A class in a grade the classroom had not used when it was loaded.
+  const open = w?.classes.find((c) => c.id === w.activeClassId) ?? w?.classes[0];
+  useSharedStandards(open?.framework ?? "California", open?.grade ?? 4);
   const [revision, setRevision] = useState(() => workspaceSnapshot?.revision ?? 0);
   const [loaded, setLoaded] = useState(() => Boolean(workspaceSnapshot));
   const [busy, setBusy] = useState(false);
@@ -234,6 +239,7 @@ export default function TeacherApp({ view }: { view: string }) {
         impersonating: d.impersonating ?? null,
       };
       workspaceSnapshot = nextSnapshot;
+      setCoveredScopes(d.standardScopes);
       setW(nextSnapshot.workspace);
       setRevision(nextSnapshot.revision);
       setAiReady(nextSnapshot.aiReady);

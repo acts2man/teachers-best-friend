@@ -68,7 +68,7 @@ import {
 } from "./teacher-shared";
 import { defaultFocusFor, evidenceShown, progressOverTime, standardHeadline } from "@/lib/teacher-workflow";
 import { masteryLevel4 } from "@/lib/mastery-levels";
-import { allStandards, isBuiltInCatalog } from "@/lib/teacher-catalog";
+import { allStandards, catalogFor, isBuiltInCatalog } from "@/lib/teacher-catalog";
 import { gradeForSubject, gradeLabel, gradeOptions } from "@/lib/grade-labels";
 import { frameworkLabel, frameworkOptions, stateFor } from "@/lib/states";
 import {
@@ -90,6 +90,7 @@ import {
   STUDENT_NAME_MAX,
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
+import { useSharedStandards } from "./shared-standards";
 import { MAX_PER_ADD } from "@/lib/roster-import";
 import { localDateString } from "@/lib/school-year";
 import {
@@ -155,11 +156,11 @@ export function StandardsView() {
       setPick({ for: classKey, framework: value, grade }),
     setGrade = (value: string) =>
       setPick({ for: classKey, framework, grade: value });
+  const fetching = useSharedStandards(framework, Number(grade));
   const all = allStandards(w),
-    filtered = all.filter(
+    // Each code once: a grade can be both built in and in the shared library.
+    filtered = catalogFor(w, Number(grade), framework).filter(
       (s) =>
-        s.framework === framework &&
-        s.grade === Number(grade) &&
         (subject === "All subjects" || s.subject === subject) &&
         (s.code + " " + s.title + " " + s.summary + " " + (s.skills ?? []).join(" "))
           .toLowerCase()
@@ -334,7 +335,7 @@ export function StandardsView() {
           subject={subject === "All subjects" ? undefined : subject}
         />
       )}
-      {!filtered.length && (
+      {!filtered.length && !fetching && (
         <EmptyState
           title={
             query
