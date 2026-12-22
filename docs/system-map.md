@@ -923,8 +923,8 @@ unassigned is always allowed.
     see the page, so this is only as good as what the AI reports. Light pencil and a new answer
     beside an old one count as usual.
   - A question that is missing, reported twice, or short of parts becomes Unsure
-    (`teacher-workflow.ts:518-520`).
-  - The verdict rules are in `lib/analyze-shared.ts:187-188`.
+    (`normalizeRecognizedResponses` in `lib/teacher-workflow.ts`).
+  - The verdict rules are `VERDICT_RULES` and `gradingExtras` in `lib/analyze-shared.ts`.
   - The Unsure group is `groupAnswers` at `teacher-workflow.ts:1066`.
   - The green bar only confirms clean matches (`autoGradedToConfirm`, `:1224-1237`).
 - **Guarded by:**
