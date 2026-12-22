@@ -24,8 +24,7 @@ export default function PricingPage() {
         <div className="m-w">
           <PlanCards detail />
           <p className="m-note">
-            Running out mid-month? Add 100 credits for $5, or move up a plan. We’ll tell you before you hit the
-            limit, not after.
+            Running out mid-month? Move up a plan. We’ll tell you before you hit the limit, not after.
           </p>
         </div>
       </section>
@@ -51,7 +50,7 @@ export default function PricingPage() {
         <div className="m-w m-split">
           <div>
             <h2>Buying for a school or district?</h2>
-            <p className="m-lead">Site licensing comes with pooled credits and shared reteaching groups.</p>
+            <p className="m-lead">Site licensing is arranged with you directly, to fit how many teachers you have.</p>
           </div>
           <div className="m-acts is-end">
             <Link className="m-btn" href="/contact?topic=district">Talk to us</Link>
@@ -66,7 +65,7 @@ export default function PricingPage() {
           <Questions
             items={[
               ["Do I need a card to start?", "No. The free plan gives you 36 credits every month, which is enough for one class set."],
-              ["What happens if I run out?", "We tell you before you reach the limit. You can add 100 credits for $5 or move up a plan."],
+              ["What happens if I run out?", "We tell you before you reach the limit. You can move up a plan, or wait for your credits to refill the next month."],
               ["Does grading something again use credits?", "No. Once a page has been scanned, grading it again is free."],
             ]}
           />

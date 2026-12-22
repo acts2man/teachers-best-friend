@@ -33,7 +33,7 @@ export default function HomePage() {
             <figure className="m-shot is-tall">
               <figcaption>
                 <h3>What’s behind the red</h3>
-                <p>The weakest standard, and the mistakes that caused it.</p>
+                <p>The weakest standard, and the most common errors on it.</p>
               </figcaption>
               <div className="m-crop">
                 <Image src="/images/screens/panel.webp" width={768} height={1630} sizes="(max-width: 900px) 100vw, 380px"
@@ -95,7 +95,7 @@ export default function HomePage() {
           </div>
           <dl className="m-facts">
             <div><dt>14 days</dt><dd>Then worksheet photos are deleted automatically.</dd></div>
-            <div><dt>No lists</dt><dd>Your class list is never sent to the AI. Initials or seat numbers work everywhere.</dd></div>
+            <div><dt>No lists</dt><dd>Grading never sends your class list to the AI. Initials or seat numbers work everywhere.</dd></div>
             <div><dt>No training</dt><dd>Student work is not used to train AI, by us or by our AI provider.</dd></div>
             <div><dt>No ads</dt><dd>None in the product, and student data is never sold.</dd></div>
           </dl>

@@ -30,8 +30,7 @@ export async function PlanCards({ detail = false }: { detail?: boolean }) {
               <dl>
                 <div><dt>Standards alignment</dt><dd>Included</dd></div>
                 <div><dt>Reteaching lessons</dt><dd>Included</dd></div>
-                <div><dt>Progress over time</dt><dd>{free ? "30 days" : "Included"}</dd></div>
-                <div><dt>Shared reteaching groups</dt><dd>{team ? "Across the team" : free ? "Not included" : "Your classes"}</dd></div>
+                <div><dt>Class grid and reports</dt><dd>Included</dd></div>
               </dl>
             )}
             <Link href={team ? "/contact" : `/signup?plan=${p.id}`} className={best ? "m-btn m-lime" : "m-btn"}>

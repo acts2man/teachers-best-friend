@@ -50,6 +50,10 @@ const LESSON: [string, string, string][] = [
   ["12–15", "Check", "Two-question exit ticket."],
 ];
 
+const HALF_VIEW = 0.2793;
+/** On a phone: the top, bottom and width of what each chapter shows, in scene units. */
+const NARROW = [[1.95, -2.35, 7.1], [3.3, -3.9, 4], [3.4, -3.7, 6.6], [3.5, -2.95, 6.7], [3.45, -3.6, 5.5]];
+
 export type StackScene = { dispose: () => void };
 
 export async function startScene(opts: {
@@ -60,8 +64,10 @@ export async function startScene(opts: {
   /** Shows the caption for a story position. */
   chapter: (s: number) => void;
   onReady: () => void;
+  /** The browser took the 3D away (it does this to save memory). */
+  onLost: () => void;
 }): Promise<StackScene> {
-  const { canvas, home, where, chapter, onReady } = opts;
+  const { canvas, home, where, chapter, onReady, onLost } = opts;
   const css = getComputedStyle(canvas);
   const sans = css.getPropertyValue("--font-figtree").trim() || "system-ui, sans-serif";
   const serif = css.getPropertyValue("--font-newsreader").trim() || "Georgia, serif";
@@ -92,7 +98,7 @@ export async function startScene(opts: {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+  const camera = new THREE.PerspectiveCamera((HALF_VIEW * 360) / Math.PI, 1, 0.1, 60);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a90, 1.45));
   const lamp = new THREE.SpotLight(0xfff5e6, 205, 40, 0.62, 0.8, 2);
   lamp.position.set(4.6, 8.2, 7.4);
@@ -353,6 +359,8 @@ export async function startScene(opts: {
   let poses: Pose[][] = [];
   let current = -1;
   let near0 = 1;
+  /** Phone only: how far back the camera is, and how far up the picture moves, in each chapter. */
+  let views: [number, number][] = [];
   let deskY = 0;
 
   const layout = () => {
@@ -437,8 +445,14 @@ export async function startScene(opts: {
       camera.position.z = 14.2 * Math.max(1, h / (w - words), h / (h - bar));
       camera.setViewOffset(w, h, -words / 2, -Math.max(h * 0.02, bar / 2), w, h);
     } else {
-      camera.position.z = Math.max(17.5, 7.1 / (w / h) / (2 * Math.tan(0.279)));
-      camera.setViewOffset(w, h, 0, h * 0.155, w, h);
+      // Each chapter fits between the menu bar and its own words, however tall those are.
+      const bar = 98;
+      views = [...home.querySelectorAll<HTMLElement>(".ls-cap")].map((cap, i) => {
+        const [top, bottom, across] = NARROW[i];
+        const room = Math.max(80, cap.offsetTop - 16 - bar);
+        const tall = Math.max(((top - bottom) * h) / room, (across * h) / (w * 0.97));
+        return [tall / (2 * Math.tan(HALF_VIEW)), h / 2 - (bar + room / 2) - (((top + bottom) / 2) * h) / tall];
+      });
     }
     camera.updateProjectionMatrix();
     layout();
@@ -449,6 +463,10 @@ export async function startScene(opts: {
   const pose = (s: number) => {
     const k = Math.min(3, Math.floor(s));
     const f = s - k;
+    if (!wide) {
+      camera.position.z = mix(views[k][0], views[k + 1][0], f);
+      camera.setViewOffset(canvas.clientWidth, canvas.clientHeight, 0, mix(views[k][1], views[k + 1][1], f), canvas.clientWidth, canvas.clientHeight);
+    }
     papers.forEach((m, i) => {
       // The top sheet leaves the pile first.
       const lag = ((k === 0 ? N - 1 - i : i) / N) * 0.35;
@@ -509,6 +527,10 @@ export async function startScene(opts: {
 
   let raf = 0;
   let last = "";
+  const lost = () => onLost();
+  const back = () => { last = ""; };
+  canvas.addEventListener("webglcontextlost", lost);
+  canvas.addEventListener("webglcontextrestored", back);
   const frame = () => {
     raf = requestAnimationFrame(frame);
     if (!seen || !poses.length) return;
@@ -534,6 +556,8 @@ export async function startScene(opts: {
       resize.disconnect();
       watch.disconnect();
       removeEventListener("pointermove", onPointer);
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", back);
       trash.reverse().forEach((x) => x.dispose());
     },
   };

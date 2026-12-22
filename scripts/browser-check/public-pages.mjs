@@ -49,7 +49,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(20000);
-  for (const [old, now] of [["#pricing", "/pricing"], ["#districts", "/for-districts"], ["#how", "/for-teachers"], ["#coverage", "/for-teachers#coverage"]]) {
+  for (const [old, now] of [["#pricing", "/pricing"], ["#districts", "/for-districts"], ["#privacy", "/for-districts"], ["#how", "/for-teachers"], ["#coverage", "/for-teachers#coverage"]]) {
     await page.goto("about:blank");
     await page.goto(BASE + "/" + old);
     await page.waitForURL(BASE + now);
@@ -76,6 +76,47 @@ try {
     check(shown, `home: chapter ${i + 1} shows on its own`);
   }
   await ctx.close();
+
+  // Phones and tablets: the 3D scene keeps clear of the menu bar and the words.
+  // Papers are the only near-white thing drawn on the canvas.
+  for (const [width, height] of [[390, 664], [360, 640], [390, 844], [820, 1180]]) {
+    const small = await browser.newContext({ viewport: { width, height } });
+    const p = await small.newPage();
+    await p.goto(BASE + "/", { waitUntil: "load" });
+    const live = await p.waitForSelector(".ls.is-live", { timeout: 30000 }).then(() => true, () => false);
+    // Without 3D in this browser there is no scene to measure; the picture is checked below.
+    if (!live) { console.log(`  skip  ${width}x${height}: no 3D here`); await small.close(); continue; }
+    for (let i = 0; i < 5; i++) {
+      await p.evaluate((k) => {
+        const e = document.querySelector(".ls");
+        scrollTo({ top: e.offsetTop + (e.offsetHeight - innerHeight) * Math.min(1, (k + 0.2) / 4.6), behavior: "instant" });
+      }, i);
+      await p.waitForFunction((k) => Number(getComputedStyle(document.querySelectorAll(".ls-cap")[k]).opacity) > 0.99, i, { timeout: 20000 });
+      await p.waitForTimeout(700);
+      const [barEnd, wordsStart] = await p.evaluate((k) => {
+        const c = document.querySelectorAll(".ls-cap")[k];
+        return [document.querySelector("header").getBoundingClientRect().bottom, c.getBoundingClientRect().top];
+      }, i);
+      const style = await p.addStyleTag({ content: "header,.ls-cap,.ls-rail,.ls-still{visibility:hidden!important}.ls-cap *{visibility:hidden!important}.ls-stage{background:#000!important}" });
+      const png = (await p.screenshot()).toString("base64");
+      await style.evaluate((s) => s.remove());
+      const [top, bottom] = await p.evaluate(async (src) => {
+        const img = await createImageBitmap(await (await fetch("data:image/png;base64," + src)).blob());
+        const c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        c.drawImage(img, 0, 0);
+        const d = c.getImageData(0, 0, img.width, img.height).data;
+        let a = -1, b = -1;
+        for (let y = 0; y < img.height; y++) {
+          let n = 0;
+          for (let x = 0; x < img.width; x++) { const o = (y * img.width + x) * 4; if (Math.min(d[o], d[o + 1], d[o + 2]) > 150) n++; }
+          if (n > 6) { if (a < 0) a = y; b = y; }
+        }
+        return [a, b];
+      }, png);
+      check(top > barEnd && bottom < wordsStart && bottom - top > 60, `${width}x${height} chapter ${i + 1}: the scene is clear of the bar and the words`, { barEnd, top, bottom, wordsStart });
+    }
+    await small.close();
+  }
 
   // The 3D files blocked: the words and the picture of the stack stay.
   const blocked = await browser.newContext({ viewport: { width: 1366, height: 768 } });

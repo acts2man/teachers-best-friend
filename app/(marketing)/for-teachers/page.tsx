@@ -47,7 +47,7 @@ export default function ForTeachersPage() {
             </li>
             <li>
               <h3>Score</h3>
-              <p>Answers are read and checked against your key. Every result is shown to you before it’s recorded.</p>
+              <p>Answers are read and checked against your key. You see every result and can change any of them.</p>
             </li>
             <li>
               <h3>Reteach</h3>
@@ -73,7 +73,7 @@ export default function ForTeachersPage() {
           </div>
           <div className="m-frame">
             <Image src="/images/screens/q4.webp" width={1300} height={1420} sizes="(max-width: 900px) 100vw, 620px"
-              alt="Question 4, with twelve students grouped under the answer 182 and the correct answer, 106, beside it" />
+              alt="Question 4, with twelve students grouped under the answer 182, the correct answer, 106, and an error type: Setup/Method Error" />
           </div>
         </div>
       </section>
@@ -88,7 +88,7 @@ export default function ForTeachersPage() {
             </p>
             <ul className="m-list">
               <li><b>Three ways in</b>Visual, hands-on and auditory versions of the same lesson.</li>
-              <li><b>The right group</b>Start it from an answer group, with the students who need it already picked.</li>
+              <li><b>The right group</b>Group students by how they did on the test, and start the lesson with them already picked.</li>
               <li><b>Not only for the red</b>Students who are ready for more get their own next step.</li>
             </ul>
           </div>
@@ -144,7 +144,7 @@ export default function ForTeachersPage() {
           <h2>Questions teachers ask</h2>
           <Questions
             items={[
-              ["How well does it read handwriting?", "Well enough to be useful, not well enough to trust blindly. Faint pencil, crossed-out work and answers in the margins cause misreads. That’s why every score is shown to you before it’s recorded. Think of it as a very fast first pass, with you doing the judgment calls."],
+              ["How well does it read handwriting?", "Well enough to be useful, not well enough to trust blindly. Faint pencil, crossed-out work and answers in the margins cause misreads. That’s why you can see and change every score. Think of it as a very fast first pass, with you doing the judgment calls."],
               ["Do I have to enter my students’ names?", "No. You need some way to tell students apart, such as initials, a number or a nickname. A real name is never required, and we’d gently suggest not using one."],
               ["What happens to the photos?", "They’re processed, the results are saved, and the photo is deleted automatically 14 days after you upload it. You can also delete anything yourself at any time."],
               ["What if the standard it picks is wrong?", "Change it. The app suggests one and you confirm it. Your correction is what gets recorded."],

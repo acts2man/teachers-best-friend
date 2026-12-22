@@ -61,6 +61,7 @@ export function LivingStack() {
             removeEventListener("scroll", onScroll);
             el.classList.add("is-live");
           },
+          onLost: () => el.classList.remove("is-live"),
         }),
       )
       .then((s) => { if (gone) s?.dispose(); else scene = s; })
@@ -79,6 +80,8 @@ export function LivingStack() {
   const play = () => {
     const el = home.current;
     if (!el) return;
+    // The button is about to hide, and must not take the keyboard's place with it.
+    el.focus({ preventScroll: true });
     const from = scrollY;
     const to = el.offsetTop + (el.offsetHeight - innerHeight) * 0.93;
     const start = performance.now();
@@ -100,7 +103,7 @@ export function LivingStack() {
   };
 
   return (
-    <section ref={home} className="ls" aria-label="How a stack of papers becomes a lesson">
+    <section ref={home} tabIndex={-1} className="ls" aria-label="How a stack of papers becomes a lesson">
       <div className="ls-stage">
         <picture className="ls-still">
           <source media="(max-width: 900px) and (max-aspect-ratio: 13/10)" srcSet="/images/stack/still-phone.webp" />
