@@ -18,3 +18,9 @@
   [headers.values]
     Content-Type = "application/manifest+json"
 
+
+# The addresses the live app answers at (lib/canonical-host.ts). The FIRST is the
+# real one: anywhere else is refused or sent there. Read at build time. This file
+# wins over a CANONICAL_HOST set in Netlify's dashboard, so change it here.
+[context.production.environment]
+  CANONICAL_HOST = "gradelume.com,www.gradelume.com,teachersbestfriend.netlify.app"

@@ -24,10 +24,10 @@
  * CANONICAL_HOST is a comma-separated list (usually one entry). The FIRST entry
  * is canonical -- the redirect target and the address error messages name --
  * and every entry is allowed. One entry behaves exactly as a single host did.
- * Two exist only during a domain switchover (the .com is coming): both the new
- * domain and the netlify.app are live while sessions, bookmarks and the
- * Supabase redirect list move over at their own pace, so both must be accepted
- * and the new domain (listed first) is where a stale bookmark is sent.
+ * The value lives in netlify.toml (production context), so it changes with the
+ * code. gradelume.com is first since 22 Dec 2026; the netlify.app is still
+ * allowed because a teacher's browser may hold an unfinished scan there, and
+ * its pages move people on by themselves (movedAddressTarget).
  *
  * Isomorphic on purpose: proxy.ts (server), guardOrigin() (server) and the
  * on-load client redirect all decide with the same rule, from the same two
@@ -149,5 +149,32 @@ export function canonicalRedirectTarget(
   const hosts = canonicalHosts(raw);
   if (hosts.length === 0) return null; // nothing to redirect to; the server fails loud
   if (hosts.includes(normalizeHost(location.host))) return null;
+  return `https://${hosts[0]}${location.pathname}${location.search}${location.hash}`;
+}
+
+/**
+ * Where a page opened at the site's own old netlify.app address should go, or
+ * null to stay put. That address is still allowed (canonicalRedirectTarget
+ * leaves it alone), so this is a courtesy move, and the caller must first check
+ * that the browser holds no unfinished work there (lib/unfinished-here.ts):
+ * browser storage does not follow a person to another domain.
+ *
+ * Only a netlify.app host is moved. Never www to the bare domain or back:
+ * Netlify already sends one of those to the other, and a second opinion here
+ * could bounce a page between them for ever.
+ *
+ * /reset-password stays: an emailed link that lands on the old address signs
+ * the person in there, and the new domain would not know them.
+ */
+export function movedAddressTarget(
+  location: { host: string; pathname: string; search: string; hash: string },
+  opts: { context?: string; canonical?: string | null } = {},
+): string | null {
+  const context = opts.context ?? deployContext();
+  if (!hostGuardEnforced(context)) return null;
+  const hosts = canonicalHosts(opts.canonical ?? process.env.CANONICAL_HOST);
+  const here = normalizeHost(location.host);
+  if (!hosts.includes(here) || hosts[0] === here || !here.endsWith(".netlify.app")) return null;
+  if (/^\/reset-password(\/|$)/.test(location.pathname)) return null;
   return `https://${hosts[0]}${location.pathname}${location.search}${location.hash}`;
 }

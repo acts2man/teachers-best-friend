@@ -658,6 +658,12 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
 - **Old deploy addresses serve no admin page.** `proxy.ts` covers `/admin` and `/regression` as well
   as `/api`: on a host that is not `CANONICAL_HOST` in production, a page load goes to the real
   address and a form is refused (421).
+- **The address is `gradelume.com`** (22 Dec 2026, `CANONICAL_HOST` in `netlify.toml`, which wins over
+  Netlify's dashboard). `www` and the old `teachersbestfriend.netlify.app` are allowed too. A page
+  opened at the old address moves to the new one on load (`movedAddressTarget`,
+  `components/canonical-redirect.tsx`), except `/reset-password` and except while that browser holds
+  an unfinished scan (`lib/unfinished-here.ts`): storage and sign-in belong to one address and do not
+  follow. Changing it again: the runbook in `README.md`.
 - **Every admin action that changes or reads out something writes its audit line first** and does
   not run if it cannot (`lib/admin-audit.ts`), unless the database function writes its own.
 - **On Netlify every page carries** a frame rule (`frame-ancestors 'self'`), `nosniff`, a referrer

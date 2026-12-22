@@ -1,6 +1,6 @@
 # Production monitor
 
-GitHub is asked to run this every 30 minutes and in practice runs it every 3 to 11 hours (see Limits). It checks the live site (https://teachersbestfriend.netlify.app) and the
+GitHub is asked to run this every 30 minutes and in practice runs it every 3 to 11 hours (see Limits). It checks the live site (https://gradelume.com) and the
 database behind it. If something is wrong, and still wrong a minute later, it opens **one** GitHub
 issue called **"Production alert: the live site needs attention"**, assigned to the repository
 owner. GitHub emails the assignee. When everything passes on two runs in a row the issue closes
@@ -29,8 +29,8 @@ grading.
 alarm for an outage. A free uptime service, checking every 5 minutes, closes that gap. Add two
 checks in its dashboard, alerting your email or phone:
 
-- `https://teachersbestfriend.netlify.app/api/version`: is the site up.
-- `https://teachersbestfriend.netlify.app/api/monitor?strict=1`: answers 503 when any database
+- `https://gradelume.com/api/version`: is the site up.
+- `https://gradelume.com/api/monitor?strict=1`: answers 503 when any database
   check fails. The answer is up to a minute old. A classroom-size warning alone does not turn it red.
 
 **Optional: `MONITOR_TOKEN`,** only to read the counts behind a failing check yourself. A random
@@ -67,7 +67,7 @@ alert names the check and nothing else: no counts, ids, names or error text. To 
 call the endpoint yourself:
 
 ```
-curl -H "Authorization: Bearer $MONITOR_TOKEN" https://teachersbestfriend.netlify.app/api/monitor
+curl -H "Authorization: Bearer $MONITOR_TOKEN" https://gradelume.com/api/monitor
 ```
 
 The thresholds live at the top of `lib/production-health.ts`.

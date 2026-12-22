@@ -231,7 +231,7 @@ async function findOpenIssue(repo) {
 }
 
 async function main() {
-  const base = (process.env.SITE_URL || "https://teachersbestfriend.netlify.app").replace(/\/+$/, "");
+  const base = (process.env.SITE_URL || "https://gradelume.com").replace(/\/+$/, "");
   const repo = process.env.GITHUB_REPOSITORY;
   const dryRun = /^(1|true)$/i.test(process.env.DRY_RUN ?? "");
   const delay = Number(process.env.RECHECK_DELAY_S ?? 75);

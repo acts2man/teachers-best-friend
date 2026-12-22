@@ -45,7 +45,7 @@ jobs:
 
       - name: Check the live site and the database
         env:
-          SITE_URL: https://teachersbestfriend.netlify.app
+          SITE_URL: https://gradelume.com
           MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALERT_ASSIGNEE: ${{ github.repository_owner }}

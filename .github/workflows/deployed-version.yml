@@ -47,13 +47,12 @@ jobs:
         run: |
           set -uo pipefail
 
-          # Production, confirmed by Troy on 17 Sep. The apex and www domains
-          # were in here as guesses and only earned a pile of 429s, so they are
-          # gone; pass one explicitly via the url input if that ever changes.
+          # gradelume.com since 22 Dec 2026. Netlify sends one of these two to
+          # the other, so one line reads 301 and the other is the match.
           if [ -n "${INPUT_URL}" ]; then
             CANDIDATES="${INPUT_URL}"
           else
-            CANDIDATES="https://teachersbestfriend.netlify.app"
+            CANDIDATES="https://www.gradelume.com https://gradelume.com"
           fi
 
           echo "main is at: ${EXPECTED}"

@@ -143,7 +143,7 @@ Webhooks → Add destination**).
 - **Endpoint URL:**
 
   ```
-  https://teachersbestfriend.netlify.app/api/billing/webhook
+  https://gradelume.com/api/billing/webhook
   ```
 
   If the site is on a custom domain by the time you do this, use the custom

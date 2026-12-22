@@ -35,7 +35,7 @@ See [current product alignment](docs/current-version-alignment.md) for the sourc
 
 ## Runtime configuration
 
-The Netlify deployment uses Supabase Auth, Postgres, and the private `teacher-documents` Storage bucket. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in both the build and runtime environments. Also set `SUPABASE_SERVICE_ROLE_KEY` (server-only; the workspace, metering, and pipeline-routing RPCs are granted to the service role only) and `ALLOWED_ORIGINS` (comma-separated site origins allowed to POST; behind Netlify's proxy the origin check uses the forwarded host and this list rather than the internal request URL) in the Functions and Runtime scopes. Set `CANONICAL_HOST` at **build** scope (it is inlined at build time, like `CONTEXT`) to the one host the app is allowed to serve from in production, e.g. `teachersbestfriend.netlify.app`. Every public table and Storage object has owner-scoped row-level security based on `auth.uid()`.
+The Netlify deployment uses Supabase Auth, Postgres, and the private `teacher-documents` Storage bucket. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in both the build and runtime environments. Also set `SUPABASE_SERVICE_ROLE_KEY` (server-only; the workspace, metering, and pipeline-routing RPCs are granted to the service role only) and `ALLOWED_ORIGINS` (comma-separated site origins allowed to POST; behind Netlify's proxy the origin check uses the forwarded host and this list rather than the internal request URL) in the Functions and Runtime scopes. `CANONICAL_HOST`, the host the app is allowed to serve from in production (`gradelume.com`), is set in `netlify.toml`, which wins over a value in Netlify's dashboard; it is inlined at build time, like `CONTEXT`. Every public table and Storage object has owner-scoped row-level security based on `auth.uid()`.
 
 ### Every deploy permalink is a full copy of the app, carrying production credentials
 
@@ -51,15 +51,16 @@ Deploy previews (`deploy-preview`), branch deploys (`branch-deploy`) and local d
 
 `CANONICAL_HOST` is a **comma-separated list**; the first entry is canonical (the redirect target and the address the error message names), and every entry is allowed. Usually one entry. Each entry is normalized forgivingly (a stray `https://`, trailing slash, port, or wrong case still matches), so a mis-entered value can't take production down blaming the visitor.
 
-#### Runbook: changing the domain (e.g. when the `.com` lands)
+#### Runbook: changing the domain
 
-Because both addresses are live during the cutover and sessions, bookmarks and the Supabase redirect list move at different times, do this in order — and **redeploy at the end, because `CANONICAL_HOST` is baked in at build time** (a Netlify env change alone does nothing until a rebuild):
+Last done 22 Dec 2026, from `teachersbestfriend.netlify.app` to `gradelume.com`. Until step 1 is live, the new domain opens and then jumps to the old address: that is the host guard doing its job.
 
-1. **`CANONICAL_HOST` (Netlify, build scope)** → set to both hosts, **new domain first**: `ateachersbestfriend.com,teachersbestfriend.netlify.app`. Both stay allowed through the switchover; stale bookmarks are redirected to the new domain.
-2. **Supabase → Authentication → URL Configuration** → set **Site URL** to the new domain and add the new domain's callback (`https://ateachersbestfriend.com/auth/callback`) to the **Redirect URLs** list (keep the netlify.app entry until the cutover is done).
-3. **Smoke check's expected host** → update the candidate URL in `.github/workflows/deployed-version.yml` (`CANDIDATES`) to the new domain so the deploy check and smoke step run against it.
-4. **Redeploy** (push to `main` or trigger a build) so the new `CANONICAL_HOST` is inlined.
-5. Once traffic has fully moved and the netlify.app is no longer needed, drop it from `CANONICAL_HOST` (leaving just the `.com`) and redeploy, and remove the netlify.app redirect URL from Supabase.
+1. **`CANONICAL_HOST` in `netlify.toml`** → new domain first, its `www`, then the old address. The old address stays allowed, because a teacher's browser may hold an unfinished scan there and browser storage does not follow them. Its pages move people to the new domain by themselves once nothing unfinished is stored (`movedAddressTarget`, `lib/unfinished-here.ts`). In the same PR: `CANDIDATES` in `.github/workflows/deployed-version.yml`, and `SITE_URL` in `.github/workflows/production-monitor.yml` and `scripts/production-monitor.mjs`.
+2. **Supabase → Authentication → URL Configuration** → add `https://<new domain>/**` (and `www`) to the **Redirect URLs**, keeping the old one, before the merge. Set **Site URL** to the new domain once it is live.
+3. **Merge**, and wait for the Deployed version workflow to pass on the new domain. It prints which of the bare domain and `www` answers 200 and which redirects.
+4. **The `collect-finished-grading` cron job** → reschedule with the address that answers 200 (a POST does not survive a redirect), in a migration.
+5. Teachers sign in once more on the new domain: a session belongs to one address.
+6. Much later, drop the old address from `CANONICAL_HOST` and from Supabase's list.
 
 ChatGPT Sites retains its managed private audience, D1 `DB`, and R2 `BUCKET` bindings when the Supabase variables are absent. API routes select the available backend, validate authenticated ownership, and reject cross-origin writes.
 
