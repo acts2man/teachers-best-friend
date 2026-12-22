@@ -161,7 +161,10 @@ export function useScanSession({
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ assessmentId, state, baseRevision: revision.current }),
           });
-          if (r.status === 503) return setAvailable(false);
+          if (r.status === 503) {
+            void r.text().catch(() => {});
+            return setAvailable(false);
+          }
           if (r.status === 409) {
             // The other device saved first. Keep both sides' work and try again.
             const remote = (await r.json()) as Remote;
@@ -236,6 +239,9 @@ export function useScanSession({
       setErrorState(true);
       return;
     }
+    // An answer nobody reads, sent with no-store, keeps its connection open for
+    // as long as the page is (Chromium, 22 Dec 2026).
+    if (!r.ok) void r.text().catch(() => {});
     if (r.status === 503) return setAvailable(false);
     if (!r.ok) {
       setLoadedState(true);
@@ -376,7 +382,7 @@ export function useScanSession({
     markSynced(assessmentId, false);
     if (!available) return;
     try {
-      await fetch(url, { method: "DELETE" });
+      await (await fetch(url, { method: "DELETE" })).text();
     } catch {
       // The row expires on its own after 7 days.
     }
