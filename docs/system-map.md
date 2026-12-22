@@ -1611,6 +1611,19 @@ Where a small change has the widest effect, roughly in order.
 - The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
   the legal drafts in `content/legal/` still do.
 
+## Public pages (rebuilt 22 Dec 2026)
+
+- `app/(marketing)`: Home, For teachers, For districts, Pricing, Contact and the legal pages, styled only
+  by `marketing.css` (`m-` and `ls-` classes). The old site was one long page; `old-links.tsx` sends its
+  shared `/#pricing`, `/#districts`, `/#how` and `/#coverage` links on to the page that holds them now.
+- **The 3D story on Home** (`components/marketing/living-stack.tsx`, scene in `living-stack-scene.ts`,
+  loaded after the page) follows the scroll. The words are plain HTML. No WebGL or a blocked file leaves a
+  picture of the stack; reduced motion or no script lays the chapters out one after another.
+- **What the pages may claim** is limited by what the app does: no accuracy figure, no invented quotes or
+  customers, no saying why a student missed a question. The students, papers and scores shown are made up.
+- Prices and credits come from `lib/marketing-plans.ts` (the `plans` table, with a fallback copy).
+- `scripts/browser-check/public-pages.mjs` (in CI) walks the menu, the old links and the fallbacks.
+
 ## First-login onboarding and the walkthrough (written 2026-12-22 against `claude/project-thread-ybckku`, not yet live)
 
 - **Where a teacher is with it** is `settings.onboarding` (`new`, `started`, `skipped`, `done`, plus

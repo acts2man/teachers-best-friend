@@ -5,6 +5,9 @@ const BASE = process.env.BASE_URL || "http://127.0.0.1:3100";
 const CHROMIUM = chromiumPath();
 const ROUTES = [
   ["/",                      "marketing home"],
+  ["/for-teachers",          "for teachers"],
+  ["/for-districts",         "for districts"],
+  ["/pricing",               "pricing"],
   ["/contact",               "contact (new)"],
   ["/contact?topic=district","contact, district topic"],
   ["/login",                 "teacher sign-in"],

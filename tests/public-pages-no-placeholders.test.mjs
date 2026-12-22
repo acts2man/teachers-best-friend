@@ -29,8 +29,12 @@ test("the marketing pages do not say the AI explains a student's misconception",
     const text = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
     assert.doesNotMatch(text, /misconception|diagnos|why\s+(they|(a|the|each)\s+students?)\s+missed/i, f);
   }
-  const hero = readFileSync("components/marketing/live-scan-hero.tsx", "utf8");
-  const shown = hero.match(/Suggested error type: ([^.]+)\./)?.[1];
+  // An error type a page shows has to be one the app can suggest.
   const types = readFileSync("lib/error-types.ts", "utf8").match(/MATH_ERROR_TYPES[^=]*=\s*\[([\s\S]*?)\]/)?.[1] ?? "";
-  assert.ok(shown && types.includes(`"${shown}"`), "the hero shows an error type the math list does not have");
+  assert.match(types, /"/, "lib/error-types.ts changed: this check no longer finds the list");
+  for (const f of [...pages, ...parts]) {
+    for (const [, shown] of readFileSync(f, "utf8").matchAll(/(?:Suggested )?error type: ([^.<"]+)/gi)) {
+      assert.ok(types.includes(`"${shown.trim()}"`), `${f} shows an error type the math list does not have: ${shown}`);
+    }
+  }
 });
