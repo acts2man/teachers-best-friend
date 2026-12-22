@@ -43,6 +43,14 @@ function fixture() {
     Object.assign(r, { match: 50, correct: false, verified: true });
   const s1 = w.students.find((s) => s.id === "s1");
   s1.evidence.push({ id: "e-sbg", standard: code, score: 50, date: "2026-10-20", source: a.title, assessmentId: a.id });
+  // Student s2 has a 2 on it too, three times, and nothing else on it.
+  for (const r of a.responses.filter((r) => r.studentId === "s2" && a.questions.find((q) => q.id === r.questionId)?.standard === code))
+    Object.assign(r, { match: 50, correct: false, verified: true });
+  const s2 = w.students.find((s) => s.id === "s2");
+  s2.evidence = [
+    ...s2.evidence.filter((e) => e.standard !== code),
+    ...["2026-10-18", "2026-10-19", "2026-10-20"].map((date) => ({ id: "e2-" + date, standard: code, score: 50, date, source: a.title, assessmentId: a.id })),
+  ];
   return { w, a, q1, code };
 }
 
@@ -128,8 +136,20 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(/\d+%/.test(items), `${tag}: and a percentage record as a percentage`);
     // The headline averages both kinds, so it stays a percentage and says so.
     const note = await page.locator(".tracker-mixed-note").innerText().catch(() => "");
-    check(/mix percentage and Standards-Based \(0–4\) tests/.test(note), `${tag}: the headline says why it is a percentage`);
+    check(/mix percentages with 0–4 scores \(writing or Standards-Based\)/.test(note), `${tag}: the headline says why it is a percentage`);
     await page.locator(".trajectory-panel").screenshot({ path: join(SHOTS, `tracker-${tag}.png`) });
+    // ---- the history reads a 2 of 4 as the class card does: Approaching ----
+    await page.goto(`${BASE}/students?id=s2&standard=${encodeURIComponent(code)}`, { waitUntil: "networkidle" });
+    const own = page.locator(".mastery-standard", { hasText: code + " ·" });
+    await own.waitFor({ timeout: 10000 });
+    const ownText = (await own.innerText()).replace(/\s+/g, " ");
+    check(/2\.0 \/ 4/.test(ownText) && !/50%|Beginning/.test(ownText) && (await own.locator(".level-yellow").count()) === 1, `${tag}: a math 2 of 4 reads the same in the history (${ownText})`);
+    await page.goto(`${BASE}/diagnostics`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "Standards heatmap" }).click();
+    const heat = page.locator(".heat-cell", { hasText: "2.0 / 4" }).first();
+    await heat.waitFor({ timeout: 10000 });
+    check((await heat.locator(".level-yellow").count()) === 1, `${tag}: and on the heatmap, in Approaching's colour`);
+
     // ---- a student with an undecided answer: "Provisional", no level ----
     // (Last: an undecided answer holds Class analysis back.) The server now
     // has student s3's answer to the last question still undecided.

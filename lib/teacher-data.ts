@@ -546,7 +546,7 @@ export function createDemoWorkspace(): Workspace {
 /** A student's score on a standard: the average of the three latest records,
  * rounded to the nearest whole percent, the number its level is read from
  * (59.5 is 60, Approaching -- see lib/mastery-levels.ts).
- * `tests` tells a writing record, read on its rubric's levels, from a
+ * `tests` tells a writing or Standards-Based record, read on the 0–4 levels, from a
  * percentage (lib/rubric-evidence.ts). */
 export function mastery(student: Student, code: string, tests: EvidenceTests): number | null {
   const raw = masteryRaw(student, code, tests);
@@ -581,8 +581,8 @@ export function skillsAtStandard(student: Student, catalog: Pick<Standard, "code
   // Its own 70% line (STANDARD_SCORE_PERCENT), on the score shown -- not the
   // level table, whose Beginning line is 59.5 since 26 Oct 2026.
   return catalog.filter((c) => {
-    // The plain percentage, for writing too: this line is not a level, and did
-    // not move when writing took its rubric's levels (22 Dec 2026).
+    // The plain percentage, for 0–4 scores too: this line is not a level, and
+    // did not move when those took their rubric's levels (22 Dec 2026).
     const m = mastery(student, c.code, []);
     return m !== null && m >= STANDARD_SCORE_PERCENT;
   }).length;
@@ -760,7 +760,7 @@ export function reconcileEvidence(
               id: a.id + "-" + s.id + "-" + code,
               assessmentId: a.id,
               standard: code,
-              score: Math.round(
+              score: masteryPercent(
                 selected.reduce(
                   (sum, response) =>
                     sum + (response.match ?? (response.correct ? 100 : 0)),
@@ -792,7 +792,7 @@ export function reconcileEvidence(
           id: a.id + "-" + s.id + "-" + code,
           assessmentId: a.id,
           standard: code,
-          score: Math.round(pcts.reduce((x, y) => x + y, 0) / pcts.length),
+          score: masteryPercent(pcts.reduce((x, y) => x + y, 0) / pcts.length),
           date: given,
           source: a.title,
         });

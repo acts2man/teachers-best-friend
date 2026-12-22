@@ -1,5 +1,6 @@
 "use client";
 
+import type Lenis from "lenis";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 
@@ -12,7 +13,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 const RAIL = ["The stack", "Photograph", "Group", "See the gap", "Reteach"];
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const ease = (x: number) => x * x * x * (x * (6 * x - 15) + 10);
+const smooth = (x: number) => x * x * (3 - 2 * x);
+/** The scroll is this many chapters long: four moves, then a rest on the last one. */
+const LONG = 4.4;
+/** Where the page has to be for a chapter (0..4) to be on screen. */
+const placeOf = (el: HTMLElement, chapter: number) =>
+  el.getBoundingClientRect().top + scrollY + ((el.offsetHeight - innerHeight) * chapter) / LONG;
 
 function Chapter({ first, children }: { first?: boolean; children: ReactNode }) {
   return <div className={first ? "ls-cap on" : "ls-cap"}>{children}</div>;
@@ -21,6 +27,8 @@ function Chapter({ first, children }: { first?: boolean; children: ReactNode }) 
 export function LivingStack() {
   const home = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const wheel = useRef<Lenis | null>(null);
+  const stopPlay = useRef<() => void>(() => {});
 
   useEffect(() => {
     const el = home.current;
@@ -28,30 +36,44 @@ export function LivingStack() {
     // Reduced motion: marketing.css lays the chapters out one after another.
     if (!el || !gl || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const caps = [...el.querySelectorAll<HTMLElement>(".ls-cap")];
-    const rail = [...el.querySelectorAll<HTMLElement>(".ls-rail span")];
+    const rail = el.querySelector<HTMLElement>(".ls-rail");
+    const steps = [...el.querySelectorAll<HTMLElement>(".ls-rail button")];
 
-    // Each chapter holds for a while, then moves on to the next.
+    // The story slows down at each chapter, so there's time to read, but never stops moving.
     const where = () => {
       const r = el.getBoundingClientRect();
-      const p = clamp(-r.top / (r.height - innerHeight)) * 4.6;
-      const k = Math.min(4, Math.floor(p));
-      return k >= 4 ? 4 : k + ease(clamp((p - k - 0.42) / 0.58));
+      const p = Math.min(4, clamp(-r.top / (r.height - innerHeight)) * LONG);
+      return p - (0.78 * Math.sin(2 * Math.PI * p)) / (2 * Math.PI);
     };
     const chapter = (s: number) => {
       const k = Math.round(s);
-      const d = Math.abs(s - k);
       caps.forEach((c, i) => {
-        const o = i === k ? clamp(1 - d * 4.5) : 0;
+        const o = smooth(clamp((0.4 - Math.abs(s - i)) / 0.2));
         c.style.opacity = String(o);
+        c.style.setProperty("--off", String(clamp(i - s, -1, 1)));
         c.classList.toggle("on", o > 0.02);
       });
-      rail.forEach((c, i) => c.classList.toggle("on", i <= k));
+      rail?.style.setProperty("--at", String(s / 4));
+      steps.forEach((c, i) => {
+        c.classList.toggle("is-past", i < k);
+        c.classList.toggle("is-now", i === k);
+        if (i === k) c.setAttribute("aria-current", "step");
+        else c.removeAttribute("aria-current");
+      });
     };
     const onScroll = () => chapter(where());
     onScroll();
     addEventListener("scroll", onScroll, { passive: true });
 
     let gone = false;
+    // A mouse wheel moves the page in steps; this turns them into one glide. A key or a
+    // press ends the glide, so the keyboard and the scroll bar work as they always do.
+    const settle = () => wheel.current?.reset();
+    addEventListener("keydown", settle);
+    addEventListener("pointerdown", settle);
+    import("lenis")
+      .then(({ default: Wheel }) => { if (!gone) wheel.current = new Wheel({ autoRaf: true, lerp: 0.1 }); })
+      .catch(() => null);
     let scene: { dispose: () => void } | null = null;
     import("./living-stack-scene")
       .then(({ startScene }) =>
@@ -73,6 +95,11 @@ export function LivingStack() {
       removeEventListener("scroll", onScroll);
       el.classList.remove("is-live");
       scene?.dispose();
+      removeEventListener("keydown", settle);
+      removeEventListener("pointerdown", settle);
+      stopPlay.current();
+      wheel.current?.destroy();
+      wheel.current = null;
     };
   }, []);
 
@@ -83,14 +110,17 @@ export function LivingStack() {
     // The button is about to hide, and must not take the keyboard's place with it.
     el.focus({ preventScroll: true });
     const from = scrollY;
-    const to = el.offsetTop + (el.offsetHeight - innerHeight) * 0.93;
+    // Ends any wheel glide still running, which would pull against this.
+    wheel.current?.scrollTo(from, { immediate: true });
+    const to = placeOf(el, 4.1);
     const start = performance.now();
-    const stops = ["wheel", "touchstart", "keydown"] as const;
+    const stops = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     let stopped = false;
     const halt = () => {
       stopped = true;
       stops.forEach((e) => removeEventListener(e, halt));
     };
+    stopPlay.current = halt;
     stops.forEach((e) => addEventListener(e, halt, { passive: true }));
     const go = (now: number) => {
       if (stopped || !el.isConnected) return halt();
@@ -100,6 +130,16 @@ export function LivingStack() {
       else halt();
     };
     requestAnimationFrame(go);
+  };
+
+  const goTo = (chapter: number) => {
+    const el = home.current;
+    if (!el) return;
+    stopPlay.current();
+    const top = placeOf(el, chapter);
+    const far = Math.abs(top - scrollY) / innerHeight;
+    if (wheel.current) wheel.current.scrollTo(top, { duration: Math.min(4, 1.2 + far * 0.5), easing: smooth });
+    else scrollTo({ top, behavior: "smooth" });
   };
 
   return (
@@ -154,9 +194,11 @@ export function LivingStack() {
             <Link className="m-btn m-lime" href="/signup">Try it with your class</Link>
           </div>
         </Chapter>
-        <div className="ls-rail" aria-hidden="true">
-          {RAIL.map((t) => <span key={t}>{t}</span>)}
-        </div>
+        <nav className="ls-rail" aria-label="Steps in the story">
+          {RAIL.map((t, i) => (
+            <button key={t} type="button" className={i ? "" : "is-now"} onClick={() => goTo(i)}><b>{t}</b></button>
+          ))}
+        </nav>
       </div>
     </section>
   );

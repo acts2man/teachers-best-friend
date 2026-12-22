@@ -11,7 +11,8 @@
 //   - the browser keeps its half of the link (the PKCE verifier cookie), and
 //     the button rests on "Link sent" so a second click can't replace it and
 //     break the first email's link; asking again is a deliberate tap;
-//   - /auth/callback with a code that can't be exchanged lands on that
+//   - /auth/callback with a code that can't be exchanged lands on the reset
+//     page's "expired" state for a reset link, otherwise on sign-in's
 //     explained error (the exchange runs on the server, which these mocks
 //     can't reach: it fails however example.supabase.co answers, or doesn't);
 //   - the admin variant's version points to a "Forgot your password?" that is
@@ -88,8 +89,14 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     // 2. A link that failed at /auth/callback.
     await page.goto(`${BASE}/login?error=confirmation`, { waitUntil: "networkidle" });
     check(await page.getByText(/That email link didn’t work/).isVisible(), `${tag}: ?error=confirmation explains the link failed`);
+    // A reset link that can't be used opens the reset page's "expired" state
+    // (22 Dec 2026, lib/password-recovery.ts); any other link, sign-in's explanation.
     await page.goto(`${BASE}/auth/callback?code=not-a-real-code&next=%2Freset-password`, { waitUntil: "networkidle" });
-    check(/\/login\?error=confirmation$/.test(page.url()), `${tag}: /auth/callback with an unusable code lands on /login?error=confirmation (${page.url().replace(BASE, "")})`);
+    check(/\/reset-password\?link=invalid$/.test(page.url()), `${tag}: /auth/callback with an unusable reset code lands on /reset-password?link=invalid (${page.url().replace(BASE, "")})`);
+    await page.getByText(/This reset link has expired/).waitFor({ timeout: 8000 });
+    check(true, `${tag}: which says the link expired`);
+    await page.goto(`${BASE}/auth/callback?code=not-a-real-code&next=%2Fapp`, { waitUntil: "networkidle" });
+    check(/\/login\?error=confirmation$/.test(page.url()), `${tag}: /auth/callback with any other unusable code lands on /login?error=confirmation (${page.url().replace(BASE, "")})`);
     await page.goto(`${BASE}/login?next=/admin&error=confirmation`, { waitUntil: "networkidle" });
     const adminMsg = (await page.locator(".auth-message.error").innerText()).replace(/\s+/g, " ");
     check(/Forgot your password\?/.test(adminMsg), `${tag}: the admin variant's message points to "Forgot your password?"`);
@@ -108,6 +115,10 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     // 4. With the session the email link gives.
     const value = "base64-" + Buffer.from(JSON.stringify(session())).toString("base64url");
     await ctx.addCookies([{ name: "sb-example-auth-token", value, url: BASE }]);
+    // A failed reset link says so even in a browser that is signed in.
+    await page.goto(`${BASE}/reset-password?link=invalid`, { waitUntil: "networkidle" });
+    await page.getByText(/This reset link has expired/).waitFor({ timeout: 8000 });
+    check((await page.locator('input[type="password"]').count()) === 0, `${tag}: a failed link shows "expired" even when signed in`);
     await page.goto(`${BASE}/reset-password`, { waitUntil: "networkidle" });
     await page.getByLabel("New password", { exact: true }).waitFor({ timeout: 8000 });
     await page.getByLabel("New password", { exact: true }).fill("a-new-password-1");

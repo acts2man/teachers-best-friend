@@ -961,7 +961,7 @@ export function DiagnosticsView() {
             )}
             <p className="method-note">
               Scores average the three most recent evidence records, rounded
-              to the nearest whole percent. {MASTERY_LEVELS_NOTE} {RUBRIC_LEVELS_NOTE} A student&apos;s level on a standard
+              to the nearest whole percent; only full marks show as 100%. {MASTERY_LEVELS_NOTE} {RUBRIC_LEVELS_NOTE} A student&apos;s level on a standard
               shows once there are at least three records.
             </p>
           </div>
@@ -1231,8 +1231,8 @@ function OverallProgress({ student }: { student: Student }) {
       <p className="method-note">
         Each bar is one day&rsquo;s work averaged across {shown.length === 1 ? "that" : "the"}{" "}
         standards assessed that day.
-        {shown.some((p) => p.writing) &&
-          " A writing score counts at its rubric level: a 2 as 60%, a 3 as 80%, a 4 as 100%."}
+        {shown.some((p) => p.rubric) &&
+          " A 0–4 score counts at its rubric level: a 2 as 60%, a 3 as 80%, a 4 as 100%."}
       </p>
     </div>
   );
@@ -1549,18 +1549,11 @@ export function StudentsView() {
                         {masteryStatus(student, focus, w.assessments)}
                       </Pill>
                     </div>
-                    {head.kind === "percent" && head.rubric && (
-                      <p className="cell-meta tracker-mixed-note">
-                        Shown as a percentage because these records mix writing with other
-                        scores. A writing score counts at its rubric level here: a 2 as 60%, a
-                        3 as 80%, a 4 as 100%.
-                      </p>
-                    )}
                     {head.kind === "percent" && head.mixed && (
                       <p className="cell-meta tracker-mixed-note">
-                        Shown as a percentage because these records mix percentage and
-                        Standards-Based (0–4) tests. A 0–4 score counts here as score × 25
-                        (2.0 = 50%), and the levels use the percentage cut-offs.
+                        Shown as a percentage because these records mix percentages with
+                        0–4 scores (writing or Standards-Based). A 0–4 score counts at its rubric
+                        level here: a 2 as 60%, a 3 as 80%, a 4 as 100%.
                       </p>
                     )}
                   </>
@@ -1902,8 +1895,8 @@ export function StudentsView() {
                               plainCell(s.name).replace(/"/g, '""') +
                               '",' +
                               catalog
-                                // Percentages, for a gradebook: a writing score is its
-                                // share of the rubric's points, as recorded.
+                                // Percentages, for a gradebook: a 0–4 score is its
+                                // share of the points, as recorded.
                                 .map((c) => mastery(s, c.code, []) ?? "")
                                 .join(","),
                           )

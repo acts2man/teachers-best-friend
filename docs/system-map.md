@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.8 steps 4-5 and §1.16 checked 2026-12-22 on `claude/project-thread-oru5ba`; §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242, live as `72b7941`), and again the same day for the no-scroll / one-button follow-up. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.15 (second pass), R10 and the purge of files with no row written 2026-12-22 against `claude/project-thread-1yj567`. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 (G19 marked as Troy's decision 2026-12-16, docs only) against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). §1.2 (lost pages, PDFs opened in the browser), §1.5 (24 pages a student), §1.7 (`mixed`, `long`, `unread`) and G2 written 2026-12-22 against `claude/project-thread-h4pmf3` -- built, not yet live. Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); "Sign-in, email links and password reset" (reset-link routing) and "Account emails" written 2026-12-22 against `claude/project-thread-bmgupy`; the send-auth-email function, the hook and the Auth settings in it are live on production since 22 Dec 16:13 UTC, the app-side reset routing is built, not yet live; §1.8 steps 4-5 and §1.16 checked 2026-12-22 on `claude/project-thread-oru5ba`; §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242, live as `72b7941`), and again the same day for the no-scroll / one-button follow-up. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.15 (second pass), R10 and the purge of files with no row written 2026-12-22 against `claude/project-thread-1yj567`. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 (G19 marked as Troy's decision 2026-12-16, docs only) against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). §1.2 (lost pages, PDFs opened in the browser), §1.5 (24 pages a student), §1.7 (`mixed`, `long`, `unread`) and G2 written 2026-12-22 against `claude/project-thread-h4pmf3` -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -22,7 +22,9 @@ the pasted answer key and the gradebook's "Graded" column written the same day o
 `claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
 and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
 first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers the same day
-(merged as `75a3a99`). Its same-value note written the same day on the same branch, not yet merged.
+(merged as `75a3a99`). Its same-value note written the same day on the same branch, live since 22 Dec
+(merged as `d610987`). The full-marks rule for 100% (evidence, below) written 2026-12-22 on the same
+branch, not yet merged.
 
 The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
 class with every `/api` call faked (see its README). A screen change makes its video out of date.
@@ -155,7 +157,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - it is **by position within the request** (`slice[r.page]`, `:191`);
   - a failed or skipped read stays `failed` (unknown), which is different from "no name".
 - The provider is the OpenAI Responses API (`lib/analyze-server.ts:29`). The roster is
-  **never** sent: the name is matched to a student on our side (rule R12).
+  **never** sent with a scan: the name is matched to a student on our side (rule R12).
 
 ### 1.5 Grouping pages into students
 
@@ -396,14 +398,20 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    date their own class's records carry when they all agree, else the day the test was created. A test
    shared by several classes can have a day for each (`classDates`, by class id; `dateGivenOf(a, classId)`);
    a class without its own uses the test's.
-   Evidence is always stored as a whole percentage. **A writing test's record is READ BACK at its
-   rubric score** (Troy, 22 Dec 2026: "Match the rubric everywhere"; `lib/rubric-evidence.ts`), so
+   Evidence is always stored as a whole percentage, to the nearest, except that **100 is only for full
+   marks** (Troy, 22 Dec 2026, GRADE-13): 299 of 300 is 99 (`masteryPercent`, used by the review screen,
+   gradebook CSV, report, class view and evidence; `applyGroupScore` never stores part credit as 100, so
+   299 of 300 on ONE question reads back as 297 points; `rubricPercent` gives 99 for a 0–4 average that
+   shows as 4.0 but is not a full 4). An answer already stored as 100 stays 100 until it is regraded. **A writing or Standards-Based test's record is
+   READ BACK at its 0–4 score** (writing: Troy, 22 Dec 2026, "Match the rubric everywhere";
+   Standards-Based: Troy, 22 Dec 2026, #284; `lib/rubric-evidence.ts`), so
    2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the
-   class card. Rubric scores average as 0–4. Averaged with percentages, each counts at the same
+   class card. 0–4 scores average as 0–4. Averaged with percentages, each counts at the same
    place in its level (2 = 60%, 3 = 80%, 3.5 = 90%, 4 = 100%). Every reader must be passed the
-   assessments: without them a writing record is its bare percentage. Three places want exactly that:
-   the "skills at or above 70% standard score" count, the student-mastery CSV and the account export. A
-   Standards-Based test's records are still read as percentages there (Question A1, open).
+   assessments: without them such a record is its bare percentage. Three places want exactly that:
+   the "skills at or above 70% standard score" count, the student-mastery CSV and the account export.
+   The super grid is separate: it reads answers, all in the CLASS's grading mode, so in a Percentage
+   class an older Standards-Based test's 2 reads 50% there.
 4. `save()` (`components/teacher-app.tsx:313-362`) PUTs `{workspace, revision}`:
    - a save already in flight makes the next one **return `false` with no message**
      (`lock`, `:330`), gap G7;
@@ -628,7 +636,7 @@ computer can share one scan. They are separate from the workspace.
 
 | What | Kept | Mechanism |
 |---|---|---|
-| Uploaded files (`teacher-documents`) and `teacher_uploads` rows | **14 days from upload** (`20261214205924_photo_retention_14_days.sql`, applied 2026-12-14: both `expires_at` defaults read `now() + 14 days` and the re-upload trigger renews 14, checked read-only the same day); rows stay, marked `purged_at`. Confirming grading deletes nothing (`approveClear` no longer releases pages; no confirm path calls `deleteUploads`, pinned by `tests/teacher-class-scan.test.mjs`). Earlier deletes happen only where the teacher removes something: a test, a class, a class's students, one student, the account, a read passage or roster photo. | `20260915005258_teacher_uploads_30_day_retention.sql:10-21`, shortened by `20261214205924_photo_retention_14_days.sql` (default + backfill, only ever shortens); edge function `supabase/functions/purge-expired-uploads/index.ts`: takes batches until no row is due (50-second budget) and answers 500 when it could not delete everything due (G9). Since 22 Dec 2026 the repo copy also removes files in `teacher-documents` that are over 14 days old and have no live upload row (`expired_documents_without_row`), which it could not see before. Deployed as **version 2** from the repo copy on 2026-12-15 (before that, version 1 took 200 rows per table per run); the cron job's `net.http_post` passes `timeout_milliseconds := 60000` since the same day. Its cron schedule lives only in `cron.job` (`supabase/migrations/README.md`, the section on cron jobs not represented by a file). The job recorded in `20260909175336_tbf_11_scheduled_purges.sql:2-7` calls a function since **dropped** (`20260915005628…:6-7`). Checked on production 2026-12-14 (read-only): `purge-expired-uploads` is scheduled `0 9 * * *` and active. Proof: `tests/photo-retention.test.mjs`; after applying, `supabase/checks/photo-retention-14d.sql`. |
+| Uploaded files (`teacher-documents`) and `teacher_uploads` rows | **14 days from upload** (`20261214205924_photo_retention_14_days.sql`, applied 2026-12-14: both `expires_at` defaults read `now() + 14 days` and the re-upload trigger renews 14, checked read-only the same day); rows stay, marked `purged_at`. Confirming grading deletes nothing (`approveClear` no longer releases pages; no confirm path calls `deleteUploads`, pinned by `tests/teacher-class-scan.test.mjs`). Earlier deletes happen only where the teacher removes something: a test, a class, a class's students, one student, the account, a read passage or roster photo. | `20260915005258_teacher_uploads_30_day_retention.sql:10-21`, shortened by `20261214205924_photo_retention_14_days.sql` (default + backfill, only ever shortens); edge function `supabase/functions/purge-expired-uploads/index.ts` (started by its cron job with a secret from Vault, `photo_cleanup_key`; `verify_jwt` must stay OFF, `20261222160000`): takes batches until no row is due (50-second budget) and answers 500 when it could not delete everything due (G9). Since 22 Dec 2026 the repo copy also removes files in `teacher-documents` that are over 14 days old and have no live upload row (`expired_documents_without_row`), which it could not see before. Deployed as **version 2** from the repo copy on 2026-12-15 (before that, version 1 took 200 rows per table per run); the cron job's `net.http_post` passes `timeout_milliseconds := 60000` since the same day. Its cron schedule is in `20261222160000_photo_cleanup_has_its_own_key.sql`, and it uses the project's default secret key (`SUPABASE_SECRET_KEYS`), not the retired `service_role` key. The job recorded in `20260909175336_tbf_11_scheduled_purges.sql:2-7` calls a function since **dropped** (`20260915005628…:6-7`). Checked on production 2026-12-14 (read-only): `purge-expired-uploads` is scheduled `0 9 * * *` and active. Proof: `tests/photo-retention.test.mjs`; after applying, `supabase/checks/photo-retention-14d.sql`. |
 | `scans.params/result/error` (AI payloads) | 48 hours | `purge_scan_payloads`, `20260921233844_clear_scan_payloads_after_48_hours.sql:99-137` (09:45 UTC) |
 | AI provider's copy of a background response | Deleted automatically by the provider within ~10 min (`store: false`, `lib/analyze-server.ts`); we also delete it on collect/failure and stamp `scans.provider_deleted_at` (`app/api/analyze/[scanId]`). A poll that finds it gone (404/410) re-reads the scan and fails it (releasing its pages) only while it is still `analyzing` -- a parallel poll may have delivered it -- and skips the DELETE for the id it knows is gone. | `lib/provider-retention.ts`; migration `20261117023655_provider_deleted_at.sql`; one-time admin backfill `app/api/admin/provider-backfill` clears the pre-store:false backlog, skipping only a job that could still be in flight (`analyzing` **and** < 1h old) -- an `analyzing` orphan older than an hour (production has four, created Oct-Nov 2026) IS cleaned up -- ordering by `provider_delete_attempts` then age, and giving up on a row after 5 failed deletes (`gaveUp`). Completeness is two counts, not one: `remaining` (`provider_response_id is not null and provider_deleted_at is null and provider_delete_attempts < 5`, expect 0) and `given_up` (same but `>= 5`, expect 0; if >0, list the ids for a human). The regression runner fails a case whose poll 404/410s rather than polling forever. The provider's own abuse-monitoring logs follow its up-to-30-day API policy and are not ours to shorten. **No cron.** |
 | Lesson scans the browser never collected | Failed after > 1h, and the credit each owes released | A background lesson request returns its scan id in the POST response; if the browser loses that response (`status 0` -- a dropped connection, a slept phone) it never polls, so the row sits `status='analyzing'` forever and a credit stays spent (Ricky, 16 Nov 2026: flow scan `7108d98b…`). Client side, `generateAI` (`components/teacher-planning.tsx`) retries the **full** lesson by its captured scan id on a retryable failure (`resumeScan`, never on `job-failed`). Server side, admin `POST /api/admin/lesson-orphan-sweep` (`lib/lesson-orphan.ts`) looks at every stale (`stage='lesson'`, `analyzing`, no result, > 1h old) lesson scan. A charged `full` orphan (told apart by `billable`, not params) is failed and its own `gen:<id>` charge released, at any age. A lost `flow` version is failed, and the run's `full` credit released by `gen:<full scan id>` when that full is `complete` and billable, **only when the link is certain**: the flow's `params.lessonRun` is still there and the run's full is found. `purge_scan_payloads` wipes `params` nightly after 48 h, so a flow orphan older than that cannot be linked: it is **never failed or refunded by the sweep**, stays `analyzing`, and is reported in `needsReview: [{id, teacherId, createdAt}]` (dry run and apply) for a person to resolve by hand (e.g. Ricky's `7108d98b…`, whose run's full credit `gen:8b461293…` needs a manual release). Held rows stay first by age, so 200+ of them would block the batch -- a known follow-up. The credit is released **before** the scan is marked failed, so a crash between the two retries cleanly rather than stranding the credit. **Dry run by default** (projects `wouldFail`/`wouldRefund`, changes nothing); `?apply=1` writes (`failed`/`refunded`). Guarded on `released_at`, counted only on a real row change, repeatable, **no cron**, no migration. Does not touch the provider copy (`provider` retention owns that). |
@@ -1444,8 +1452,9 @@ unassigned is always allowed.
   `app/api/analyze/route.ts:223-227`.
 - **Guarded by:** `tests/retry-charges-once.test.mjs` and `tests/page-metering.test.mjs`.
 
-**R12. No AI request carries the roster or a typed student name.** The name is read from the
-page, and matched to a student on our side.
+**R12. No grading or lesson request carries the roster or a typed student name.** The name is read
+from the page, and matched to a student on our side. The one request that does carry a roster is
+importing it from a photo or PDF (`mode: "roster"`), which the two privacy pages describe.
 - **Why:** CLAUDE.md: a mode once put a class roster in a prompt and contradicted four
   published pages for a day.
 - **Enforced by:** `buildPrompt` (`lib/prompt-payload.ts`); matching happens only in
@@ -1672,8 +1681,43 @@ Where a small change has the widest effect, roughly in order.
   new link, with one it sets the password (`updateUser`) and opens `/app`. Browser check:
   `scripts/browser-check/password-reset.mjs` (needs a build with
   `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co`; every Supabase call is mocked).
-- Not checked in this repo: the Supabase dashboard's redirect allow list must accept
-  `/auth/callback?next=...` (sign-up already relies on it), and the recovery email template.
+- A reset link always opens the reset page (22 Dec 2026, `lib/password-recovery.ts`):
+  `/auth/callback` reads the new session's `amr` claim and sends a `recovery` session to
+  `/reset-password` whatever `next` says; a reset link it cannot use (expired, used, other
+  browser) goes to `/reset-password?link=invalid`, the page's "expired" state, instead of
+  sign-in. If Supabase ever drops `redirect_to` (not on its Redirect URLs list) it sends the
+  browser to the bare Site URL with `?code=<uuid>`; `RecoveryRedirect` (root layout) forwards
+  such a code on the home page only to the callback. Only the home page: on the live site the
+  callback's redirect arrives with the link's query still on it
+  (`/reset-password?code=...&next=...`, a code already traded), so any other page must ignore it.
+- Supabase Auth URL settings (Management API, not in this repo): Site URL
+  `https://gradelume.com`; Redirect URLs `https://gradelume.com/**`,
+  `https://www.gradelume.com/**`, `https://teachersbestfriend.netlify.app/**`,
+  `http://localhost:3000/**`. Deploy previews are left off on purpose (they have no live
+  database).
+
+## Account emails (send-auth-email, 22 Dec 2026)
+
+- Supabase Auth's **Send Email hook** points at the edge function `send-auth-email`
+  (verify_jwt off). It checks the Standard Webhooks signature with the secret
+  `SEND_EMAIL_HOOK_SECRET` (the same value is on the hook), renders the email and sends it
+  through Resend (`RESEND_API_KEY`). It uses no Supabase key. Every type is covered:
+  recovery, signup, invite, magiclink, email_change (one email to each address),
+  reauthentication (a code, no link). The button is Supabase's own `/auth/v1/verify`
+  address, exactly what `{{ .ConfirmationURL }}` would be; the dashboard email templates are
+  no longer used while the hook is on.
+- From `GradeLume <noreply@mailappsender.com>`, Reply-To `support@gradelume.com`, footer
+  "This inbox isn't monitored. Just hit reply and it reaches us." Owner notices go to
+  `support@gradelume.com`. Those rules and the layout live in
+  `supabase/functions/_shared/resend.ts` and `_shared/email-templates.ts`; any new email
+  (contact form, help desk, receipts) uses them. Tests: `tests/auth-email-templates.test.mjs`.
+- **If the function fails, the account email fails** (Supabase shows the person an error).
+  Switching the hook off in Auth > Hooks falls back to the built-in mailer, which only
+  reaches the Supabase team's own addresses. Errors: the function's logs, `send-auth-email
+  failed <type> <Resend's reason>`; no address is logged.
+- Auth email rate limit: 30 an hour (`rate_limit_email_sent`).
+- Deploy: `POST /v1/projects/<ref>/functions/deploy?slug=send-auth-email` with
+  `verify_jwt: false` and all three files (`send-auth-email/index.ts`, both `_shared` files).
 
 ---
 
@@ -1695,7 +1739,10 @@ Where a small change has the widest effect, roughly in order.
   shared `/#pricing`, `/#districts`, `/#how` and `/#coverage` links on to the page that holds them now.
 - **The 3D story on Home** (`components/marketing/living-stack.tsx`, scene in `living-stack-scene.ts`,
   loaded after the page) follows the scroll. The words are plain HTML. No WebGL or a blocked file leaves a
-  picture of the stack; reduced motion or no script lays the chapters out one after another.
+  picture of the stack; reduced motion or no script lays the chapters out one after another. The
+  steps on the right are buttons that scroll to a chapter. The wheel is smoothed by `lenis`, on Home only
+  and never with reduced motion; touch and keys scroll natively. A slow computer gets a lower 3D
+  resolution, then no idle float, before it drops frames.
 - **What the pages may claim** is limited by what the app does: no accuracy figure, no invented quotes or
   customers, no saying why a student missed a question. The students, papers and scores shown are made up.
 - Prices and credits come from `lib/marketing-plans.ts` (the `plans` table, with a fallback copy).

@@ -106,7 +106,8 @@ make it costless.
 
 Where a student has written their name on a worksheet, that name may appear in the
 photograph. We mitigate this in four ways: we never transmit a class roster or student
-list to our AI provider; when a single student's responses are analyzed, only internal
+list to our AI provider when student work is graded (importing a roster is different, and is
+described below); when a single student's responses are analyzed, only internal
 identifiers are transmitted, never a name; images are deleted automatically (Section 5);
 and our AI instructions direct the model not to reproduce names it encounters on a page,
 with the one check described below.
@@ -116,7 +117,16 @@ one pass, the name the student wrote on each page is what sorts the pages back t
 correct student. One request reads the top part of each page to find that name and is
 shown no questions and no answer key. A separate request grades the whole page. The match
 to a student record happens only within our system, and neither request is given the
-class list. No name is ever sent as text.
+class list. Neither is sent any name as text.
+
+**Importing a roster from a photo or PDF.** If a teacher photographs a class roster, or
+uploads one as a PDF, to add students to a class, that file is sent to the AI provider so it
+can read the names on it. The teacher checks the names before any are added to the class; the
+list the AI read is held for delivery and cleared 48 hours after the scan. The file is not
+sent with student work. We delete it once the names are read, and if that deletion fails,
+automatically 14 days after upload. A district that does not
+want this can direct teachers to import a spreadsheet, or type or paste the names or labels
+instead; none of those use the AI provider.
 
 **The limit, stated plainly.** Because the whole page is graded, a name the student wrote
 on the page is in the image the grading request sees. The model is instructed not to use it
@@ -206,7 +216,9 @@ through our account to train or improve their models. This is the default for AP
 customers and we have not opted out of it.
 
 **What is sent.** The image of the work, the question text, and the relevant academic
-standards. Class rosters and student lists are never sent. A lesson plan built from a
+standards. Class rosters and student lists are never sent with it. The one
+time a roster is sent is when a teacher imports it from a photo or PDF; see "On student
+names" above. A lesson plan built from a
 test's depth-of-knowledge grid also sends the depth-of-knowledge level and the class's
 count of each common error type, from a fixed list — never a student's name or answer. A
 next-step lesson planned from a class super grid box (reteach, targeted practice,

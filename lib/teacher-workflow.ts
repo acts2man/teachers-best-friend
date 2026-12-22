@@ -438,7 +438,7 @@ export function studentReview(a: Assessment, studentId: string) {
     // Weighted by what each question is worth: points earned over points
     // possible, across the answers that count so far (confirmed or clean match).
     // With every question worth the same this is the plain average it always was.
-    score: counted.length ? Math.round((100 * earnedOf(counted)) / possibleOf(counted)) : null,
+    score: counted.length ? masteryPercent((100 * earnedOf(counted)) / possibleOf(counted)) : null,
     pointsEarned: roundPoints(earnedOf(counted)),
     pointsPossible: totalPoints(a),
     // Standards-Based: the average of the 0–4 scores over the same answers,
@@ -1619,7 +1619,9 @@ export function applyGroupScore(
   errorType?: string,
 ): Assessment {
   const ids = new Set(responseIds);
-  const score = Math.max(0, Math.min(100, Math.round(match)));
+  // Rounded the way creditOfWorth reads it back, except that part credit is never
+  // stored as full: 299 of 300 on ONE question is kept as 99% and reads as 297.
+  const score = match >= 100 ? 100 : Math.max(0, Math.min(99, Math.round(match)));
   return {
     ...a,
     responses: a.responses.map((r) =>
@@ -1773,7 +1775,8 @@ export function standardAverage4(a: Assessment, responses: StudentResponse[], co
  * A record from a Standards-Based test reads 0–4, from that test's confirmed
  * answers on the standard -- not from the stored whole percent, which can
  * cross a 0–4 cut when rounded (3.45 is stored as 86, which reads 3.4) --
- * falling back to the stored percent over 25 if the test is gone. A writing
+ * falling back to the stored percent over 25 if none are there. If the test
+ * itself is gone, the record reads as its plain percent. A writing
  * test's record reads as its 0–4 rubric score, in either mode (Troy, 22 Dec
  * 2026). Everything else reads as the percent it always did.
  */
@@ -1782,12 +1785,8 @@ export function evidenceShown(
   studentId: string,
   e: Pick<Evidence, "score" | "standard" | "assessmentId">,
 ): { sbg: false; percent: number } | { sbg: true; score4: number; text: string } {
-  const rubric = rubricScore4(w.assessments, studentId, e);
-  if (rubric !== null) return { sbg: true, score4: rubric, text: score4Text(rubric) + " / 4" };
-  const a = e.assessmentId ? w.assessments.find((x) => x.id === e.assessmentId) : undefined;
-  if (!a || !isSbg(a)) return { sbg: false, percent: e.score };
-  const confirmed = a.responses.filter((r) => r.studentId === studentId && r.verified);
-  const score4 = standardAverage4(a, confirmed, e.standard) ?? e.score / 25;
+  const score4 = rubricScore4(w.assessments, studentId, e);
+  if (score4 === null) return { sbg: false, percent: e.score };
   return { sbg: true, score4, text: score4Text(score4) + " / 4" };
 }
 
@@ -1795,12 +1794,11 @@ export function evidenceShown(
  * The Standard Tracker's headline for one student and standard, so it never
  * contradicts the rows under it (#184 review). It averages the same latest
  * three records the percentage headline always has (masteryRaw). When every
- * one of them is from a Standards-Based test it reads 0–4 -- the mean of the
- * rows' own 0–4 values -- with the 0–4 level. Otherwise it stays a percentage,
- * and `mixed` says some of those records are 0–4 tests counted as score × 25,
- * `rubric` that some are writing scores counted at the same place in their
- * level (rubricPercent); the screen says either out loud. A level needs three
- * records, as before.
+ * one of them is a 0–4 score (Standards-Based or writing) it reads 0–4 -- the
+ * mean of the rows' own 0–4 values -- with the 0–4 level. Otherwise it stays a
+ * percentage, and `mixed` says some of those records are 0–4 scores, counted at
+ * the same place in their level (rubricPercent); the screen says so. A level
+ * needs three records, as before.
  */
 export function standardHeadline(
   w: Pick<Workspace, "assessments">,
@@ -1809,7 +1807,7 @@ export function standardHeadline(
 ):
   | { kind: "none" }
   | { kind: "sbg"; score4: number; text: string; level: MasteryLevelName | "Building evidence" }
-  | { kind: "percent"; percent: number; mixed: boolean; rubric: boolean } {
+  | { kind: "percent"; percent: number; mixed: boolean } {
   const all = student.evidence.filter((e) => e.standard === code);
   const latest = latestThree(student, code);
   if (!latest.length) return { kind: "none" };
@@ -1826,8 +1824,7 @@ export function standardHeadline(
   return {
     kind: "percent",
     percent: masteryPercent(standardScore(student, code, w.assessments)!.percent),
-    mixed: latest.some((e, i) => shown[i].sbg && rubricScore4(w.assessments, student.id, e) === null),
-    rubric: latest.some((e) => rubricScore4(w.assessments, student.id, e) !== null),
+    mixed: shown.some((s) => s.sbg),
   };
 }
 
@@ -1963,8 +1960,8 @@ export type ProgressPoint = {
   score: number;
   records: number;
   standards: string[];
-  /** The day holds a writing score, counted at its rubric level. */
-  writing: boolean;
+  /** The day holds a 0–4 score, counted at its rubric level. */
+  rubric: boolean;
 };
 
 /**
@@ -1996,11 +1993,11 @@ export function progressOverTime(student: Student, tests: EvidenceTests): Progre
     .map(([date, day]) => ({
       date,
       // Averaged as Overall is, then one percentage line so that days compare:
-      // a day of writing alone is its 0–4 average at that rubric level.
-      score: Math.round(averageScores(day.scores)!.percent),
+      // a day of 0–4 scores alone is their average at that rubric level.
+      score: masteryPercent(averageScores(day.scores)!.percent),
       records: day.scores.length,
       standards: [...day.standards].sort(),
-      writing: day.scores.some((s) => s.score4 !== null),
+      rubric: day.scores.some((s) => s.score4 !== null),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

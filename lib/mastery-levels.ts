@@ -18,8 +18,8 @@
  * 80/65 colour cut-offs and an 80% "Mastered" label elsewhere, so the same
  * student could be "mastered" on one screen and amber on the next.
  *
- * Boundaries are on the percentage rounded to the nearest whole number (Ricky,
- * 19 Oct 2026): Beginning below 59.5, Approaching 59.5 to under 79.5,
+ * Boundaries are on the percentage rounded to the nearest whole number, with 100
+ * kept for full marks (Ricky, 19 Oct 2026; Troy, 22 Dec 2026): Beginning below 59.5, Approaching 59.5 to under 79.5,
  * Proficient 79.5 to under 89.5, Exceeding 89.5 and up. The percentage shown
  * beside a level is that same rounded value (masteryPercent), so 59.5 shows
  * "60%" and is Approaching -- the number on screen and the level always agree.
@@ -79,12 +79,14 @@ export function masteryLevelOf(percent: number | null | undefined): MasteryLevel
   return percent === null || percent === undefined || !Number.isFinite(percent) ? null : masteryLevel(percent);
 }
 
-/** A mastery percentage for display, rounded to the nearest whole number
- * (59.5 shows as 60). The level is read from this same number. */
+/** Any percentage score as a whole number, to the nearest (59.5 is 60), except
+ * that 100 is kept for full marks: 299 of 300 is 99, not 100 (Troy, 22 Dec
+ * 2026). The level is read from this same number. */
 export function masteryPercent(percent: number): number {
   // A hair of tolerance so a half that arithmetic left a hair short
   // (69.49999…) still rounds up, as the teacher would round it by hand.
-  return Math.round(percent + 1e-9);
+  const whole = Math.round(percent + 1e-9);
+  return whole >= 100 && percent < 100 - 1e-9 ? 99 : whole;
 }
 
 /** Beginning: the level the app recommends reteaching for. */
@@ -162,9 +164,9 @@ export function rubricLevel(score: number, max: number): MasteryLevelInfo {
   return masteryLevel4(max > 0 && max !== 4 ? (score / max) * 4 : score);
 }
 
-/** How writing reads beside those levels (lib/rubric-evidence.ts). */
+/** How a 0–4 score reads beside those levels (lib/rubric-evidence.ts). */
 export const RUBRIC_LEVELS_NOTE =
-  "Writing keeps its rubric levels: Beginning 0–1.9, Approaching 2.0–2.9, Proficient 3.0–3.4, Exceeding 3.5–4. Averaged with percentage scores, a 2 counts as 60%, a 3 as 80% and a 4 as 100%.";
+  "Writing and Standards-Based tests keep their 0–4 levels: Beginning 0–1.9, Approaching 2.0–2.9, Proficient 3.0–3.4, Exceeding 3.5–4. Averaged with percentage scores, a 2 counts as 60%, a 3 as 80% and a 4 as 100%.";
 
 /** The plain-language rule, for method notes and reports. */
 export const MASTERY_LEVELS_NOTE =
