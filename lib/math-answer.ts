@@ -678,9 +678,11 @@ function quantity(raw: string): Quantity | null {
   }
   // "1/x^2", "9·x^2", "2x·x", "9x squared", "6xxx": an expression, not a number
   // and a noun. "km/h" and "m squared" are units.
-  if (/^\s*[*·⋅×/]/.test(after)) return null;
+  // ("$6/hr" and "$12/ticket" stay numbers: only "/3", "/(" and "/x" divide.)
+  const over = after.match(/^\s*\/\s*(?:[\d(]|([a-z])(?![a-z]))/);
+  if (/^\s*[*·⋅×]/.test(after) || (over && !(over[1] && unitWord(over[1])))) return null;
   const term = after.match(/^([a-z]{1,2})(?:\s*[*·⋅×/]| (?:squared|cubed)\b)/);
-  if ((term && !unitWord(term[1])) || /^([a-z])\1+$/.test(after)) return null;
+  if ((term && !unitWord(term[1])) || (/^([a-z])\1+$/.test(after) && !unitWord(after))) return null;
   // Words only after the number: no digits, operators or brackets.
   if (/[\d=<>+*()[\]±,;:]|(^|\s)-/.test(after.replace(/\^\s*[23]\b/g, "")) || NOT_A_QUANTITY.test(after)) return null;
   // "5x", "5ab": a variable, not a unit.
