@@ -140,12 +140,12 @@ export function allStandards(
 ) {
   // A teacher's own copy of a standard (added by hand, or fetched before it
   // was shared) always wins over the shared-library version of the same
-  // code, so nothing shows twice.
-  const own = new Set(
-    w.customStandards.map((s) => `${s.framework}|${s.grade}|${s.code}`),
-  );
+  // code, so nothing shows twice. By subject too: some states number Math and
+  // ELA the same way, and a teacher's Math 4.2 must not hide the shared ELA 4.2.
+  const key = (s: Standard) => `${s.framework}|${s.grade}|${s.subject}|${s.code}`;
+  const own = new Set(w.customStandards.map(key));
   const shared = (w.sharedStandards ?? []).filter(
-    (s) => !own.has(`${s.framework}|${s.grade}|${s.code}`),
+    (s) => !own.has(key(s)),
   );
   return [...standards, ...californiaStandards, ...w.customStandards, ...shared];
 }

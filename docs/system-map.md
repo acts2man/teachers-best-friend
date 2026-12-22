@@ -493,6 +493,13 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   production with 264 shared standards, and past the 8 s statement limit at 8,000 on a lab copy,
   which would stop every classroom from opening. `standards_code_lookup_idx (code, framework,
   grade)` serves it and the save's "resolve standard links" updates.
+- **The browser gets only the shared standards the classroom uses** (22 Dec 2026, LOAD-4;
+  `lib/shared-standards.ts`): every framework and grade a class, test or lesson is in
+  (`standardScopes` in the answer names them), plus any single standard whose code the classroom
+  mentions, because reports look titles up by code alone. The server's own reads, grading
+  included, still see the whole library. A screen that shows another grade must call
+  `useSharedStandards(framework, grade)` (`components/shared-standards.tsx`), which fetches that
+  set from `GET /api/standards` and keeps it for the tab; without the call the grade looks empty.
 - `normalizeWorkspace` (`lib/teacher-server.ts:411-444`) and `withAssessmentDefaults`
   (`lib/workspace-safety.ts:24-32`) put back the defaults a stripped key loses.
 - The client copy is refreshed when it is older than 2 minutes or the tab becomes visible
@@ -597,7 +604,7 @@ asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from Gi
 
 - **Site up and current:** `GET /api/version` answers with a commit, and that commit is `main`
   once `main` is 30 minutes old (`checkSite`).
-- **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
+- **Smoke** (a check that cannot tell prints `UNPROVEN` and is not counted as passed): `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
   version" runs after a push).
 - **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`). With no
   Authorization header it answers check names and pass/fail only (`publicHealth`), remembered for
@@ -687,6 +694,10 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   `components/canonical-redirect.tsx`), except `/reset-password` and except while that browser holds
   an unfinished scan (`lib/unfinished-here.ts`): storage and sign-in belong to one address and do not
   follow. Changing it again: the runbook in `README.md`.
+- **A change to an account that does not exist is refused** (`NO_SUCH_ACCOUNT`) and leaves no audit line:
+  status, plan, admin and app-manager role (`20261222100000_missing_accounts_and_long_support_messages.sql`).
+  The same file caps a support message at 10,000 characters; the form stops there too
+  (`MAX_MESSAGE`, `lib/support-client.ts`).
 - **Every admin action that changes or reads out something writes its audit line first** and does
   not run if it cannot (`lib/admin-audit.ts`), unless the database function writes its own.
 - **On Netlify every page carries** a frame rule (`frame-ancestors 'self'`), `nosniff`, a referrer

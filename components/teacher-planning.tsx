@@ -84,6 +84,7 @@ import { score4Text } from "@/lib/grading-mode";
 import { localDateString, schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { studentObservation } from "@/lib/read-notes";
 import { catalogFor } from "@/lib/teacher-catalog";
+import { SharedStandardsNotice, useSharedStandards } from "./shared-standards";
 import {
   exitCheckStudents,
   hasCuratedLesson,
@@ -293,6 +294,7 @@ export function ReteachView() {
       params.get("framework") ||
       classroom.framework,
     catalog = catalogFor(w, contextGrade, contextFramework);
+  useSharedStandards(contextFramework, contextGrade);
   const [audience, setAudience] = useState(params.get("student") || ""),
     [standard, setStandard] = useState(params.get("standard") || ""),
     // What the lesson is for: each mastery level's next step (the class
@@ -1015,6 +1017,7 @@ export function ReteachView() {
           Saved lesson plans<Pill>{plans.length}</Pill>
         </Action>
       </PageTitle>
+      {!choosing && <SharedStandardsNotice framework={contextFramework} grade={contextGrade} />}
       {traitBanner && (
         <div className="reteach-context preteach-context">
           <BookOpen size={21} />
