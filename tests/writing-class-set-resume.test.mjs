@@ -154,12 +154,12 @@ test("B2: there is NO app-wide revision ref; save() keeps closure-revision stale
   // restored an old rubric (round 3 BLOCKER 2). It is reverted: save() sends
   // the render-closure `revision` exactly as on main.
   assert.doesNotMatch(APP, /revisionRef/, "the app-wide revision ref is gone");
-  assert.match(APP, /body:\s*JSON\.stringify\(\{\s*workspace:\s*next,\s*revision\s*\}\)/, "save() sends the closure revision");
+  assert.match(APP, /body:\s*JSON\.stringify\(\{\s*workspace:\s*workspaceForSave\(next\),\s*revision\s*\}\)/, "save() sends the closure revision");
 });
 
 test("B2: a loop-only saveWriting sends the caller's revision and returns the new revision+workspace", () => {
   assert.match(APP, /async function saveWriting\(/, "a loop-only chained save exists");
-  assert.match(APP, /body:\s*JSON\.stringify\(\{\s*workspace:\s*next,\s*revision:\s*sendRevision\s*\}\)/, "saveWriting sends the revision the caller passes");
+  assert.match(APP, /body:\s*JSON\.stringify\(\{\s*workspace:\s*workspaceForSave\(next\),\s*revision:\s*sendRevision\s*\}\)/, "saveWriting sends the revision the caller passes");
   assert.match(APP, /return \{ ok: true, revision: d\.revision, workspace: next \}/, "it returns the new revision and workspace");
   assert.match(APP, /return \{ ok: false, reason: "conflict" \}/, "a stale loop save still comes back as a conflict");
   assert.match(APP, /return \{ ok: false, reason: "locked" \}/, "a held lock is reported, not clobbered");
