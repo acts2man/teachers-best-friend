@@ -60,7 +60,7 @@ test("2 of 4 is Approaching, shown as 2.0 / 4, and is not sent for reteaching", 
   assert.equal(R.scoreText(R.standardScore(s, CODE, tests)), "2.0 / 4");
   assert.equal(W.evidenceShown({ assessments: tests }, "s", s.evidence[0]).text, "2.0 / 4");
   assert.equal(D.priorities([s], [{ code: CODE }], tests).length, 0);
-  assert.deepEqual(W.progressOverTime(s, tests).map((p) => [p.score, p.writing]), [[60, true], [60, true], [60, true]], "Overall progress");
+  assert.deepEqual(W.progressOverTime(s, tests).map((p) => [p.score, p.rubric]), [[60, true], [60, true], [60, true]], "Overall progress");
   assert.equal(M.sharedGapGroups([s], [{ code: CODE }], tests).length, 0);
   const html = studentReportHtml(
     { assessments: tests, students: [s], customStandards: [], sharedStandards: [], settings: {} },
@@ -96,13 +96,38 @@ test("averaged with percentages, Approaching and Approaching is never Beginning,
   const [w] = graded(["s"], tests);
   const s = { ...w, evidence: [...w.evidence, { id: "m", standard: CODE, score: 65, date: "2026-10-20", source: "Check-in" }] };
   assert.equal(D.masteryStatus(s, CODE, tests), "Approaching");
-  assert.deepEqual(W.standardHeadline({ assessments: tests }, s, CODE), { kind: "percent", percent: 62, mixed: false, rubric: true });
-  assert.match(readFileSync("components/teacher-insights.tsx", "utf8"), /A writing score counts at its rubric level here: a 2 as 60%/);
+  assert.deepEqual(W.standardHeadline({ assessments: tests }, s, CODE), { kind: "percent", percent: 62, mixed: true });
+  assert.match(readFileSync("components/teacher-insights.tsx", "utf8"), /A 0–4 score counts at its rubric\s+level here: a 2 as 60%/);
 });
 
-test("percentage and Standards-Based records, and a question test on a writing standard, read as before", () => {
+test("a Standards-Based test reads by its 0–4 scores in the history, as on its class card", () => {
+  const sbg = (id, date, matches) => ({
+    ...writing(id, {}), elaArea: undefined, subject: "Math", rubric: undefined, gradingMode: "sbg", dateGiven: date,
+    questions: matches.map((_, i) => ({ id: "q" + i, number: i + 1, text: "", standard: CODE, verified: true, excluded: false, dok: 1, costa: 1 })),
+    responses: matches.map((match, i) => ({ id: id + i, studentId: "s", questionId: "q" + i, answer: "", match, correct: match === 100, verified: true, confidence: 100 })),
+  });
+  for (const [matches, text, level] of [
+    [[25], "1.0 / 4", "Beginning"], [[50], "2.0 / 4", "Approaching"], [[75], "3.0 / 4", "Proficient"], [[75, 100], "3.5 / 4", "Exceeding"],
+    [[...Array(9).fill(100), ...Array(11).fill(75)], "3.5 / 4", "Exceeding"], // 3.45, stored as 86
+  ]) {
+    const tests = DATES.map((d, i) => sbg("m" + i, d, matches));
+    const [s] = graded(["s"], tests);
+    assert.equal(s.evidence[0].score, Math.round(matches.reduce((x, y) => x + y, 0) / matches.length), "what is stored does not change");
+    assert.equal(R.scoreText(R.standardScore(s, CODE, tests)), text);
+    assert.equal(D.masteryStatus(s, CODE, tests), level);
+    assert.equal(W.standardHeadline({ assessments: tests }, s, CODE).level, level);
+    assert.equal(A.classAnalysis(tests[0], [s], [{ code: CODE }])[0].byLevel[level].length, 1, "the class card");
+    assert.equal(M.performanceBands([s], [{ code: CODE }], tests).find((b) => b.students.length).name, level);
+  }
+  // Writing and math on one standard are both 0–4, so they average as 0–4.
+  const both = [writing("t0", { s: 2 }), sbg("m1", DATES[1], [75])];
+  const [b] = graded(["s"], both);
+  assert.equal(R.scoreText(R.standardScore(b, CODE, both)), "2.5 / 4");
+});
+
+test("percentage records, and a question test on a writing standard, read as before", () => {
   const s = { ...learner("s"), evidence: DATES.map((date, i) => ({ id: "e" + i, assessmentId: "m", standard: CODE, score: 50, date, source: "T" })) };
-  for (const a of [{ elaArea: "reading" }, { gradingMode: "sbg", elaArea: undefined }]) {
+  for (const a of [{ elaArea: "reading" }, { gradingMode: "percentage", elaArea: undefined }, { elaArea: undefined }]) {
     const tests = [writing("m", { s: 2 }, 4, a)];
     assert.equal(D.mastery(s, CODE, tests), 50);
     assert.equal(D.masteryStatus(s, CODE, tests), "Beginning");

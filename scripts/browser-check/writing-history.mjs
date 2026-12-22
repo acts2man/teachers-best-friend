@@ -68,7 +68,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     }
     await page.locator(".mastery-standard", { hasText: "W.4.2.B ·" }).click();
     check(/2\.0 \/ 4/.test(await page.locator(".evidence-list").innerText()), `${tag}: a trait on a standard outside the class's list opens`);
-    check((await page.locator(".trajectory-panel .method-note").innerText()).includes("Writing keeps its rubric levels"), `${tag}: the note says how writing is read`);
+    check((await page.locator(".trajectory-panel .method-note").innerText()).includes("Writing and Standards-Based tests keep their 0–4 levels"), `${tag}: the note says how writing is read`);
     const overall = await page.locator(".panel", { has: page.getByRole("heading", { name: "Overall progress" }) }).last().innerText();
     check(/60%/.test(overall) && !/50%/.test(overall) && /a 2 as 60%/.test(overall), `${tag}: Overall progress counts it at the same level`);
     await page.screenshot({ path: join(OUT, `writing-history-${W}.png`), fullPage: true });

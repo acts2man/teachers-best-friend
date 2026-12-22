@@ -1768,12 +1768,8 @@ export function evidenceShown(
   studentId: string,
   e: Pick<Evidence, "score" | "standard" | "assessmentId">,
 ): { sbg: false; percent: number } | { sbg: true; score4: number; text: string } {
-  const rubric = rubricScore4(w.assessments, studentId, e);
-  if (rubric !== null) return { sbg: true, score4: rubric, text: score4Text(rubric) + " / 4" };
-  const a = e.assessmentId ? w.assessments.find((x) => x.id === e.assessmentId) : undefined;
-  if (!a || !isSbg(a)) return { sbg: false, percent: e.score };
-  const confirmed = a.responses.filter((r) => r.studentId === studentId && r.verified);
-  const score4 = standardAverage4(a, confirmed, e.standard) ?? e.score / 25;
+  const score4 = rubricScore4(w.assessments, studentId, e);
+  if (score4 === null) return { sbg: false, percent: e.score };
   return { sbg: true, score4, text: score4Text(score4) + " / 4" };
 }
 
@@ -1795,7 +1791,7 @@ export function standardHeadline(
 ):
   | { kind: "none" }
   | { kind: "sbg"; score4: number; text: string; level: MasteryLevelName | "Building evidence" }
-  | { kind: "percent"; percent: number; mixed: boolean; rubric: boolean } {
+  | { kind: "percent"; percent: number; mixed: boolean } {
   const all = student.evidence.filter((e) => e.standard === code);
   const latest = latestThree(student, code);
   if (!latest.length) return { kind: "none" };
@@ -1812,8 +1808,7 @@ export function standardHeadline(
   return {
     kind: "percent",
     percent: masteryPercent(standardScore(student, code, w.assessments)!.percent),
-    mixed: latest.some((e, i) => shown[i].sbg && rubricScore4(w.assessments, student.id, e) === null),
-    rubric: latest.some((e) => rubricScore4(w.assessments, student.id, e) !== null),
+    mixed: shown.some((s) => s.sbg),
   };
 }
 
@@ -1949,8 +1944,8 @@ export type ProgressPoint = {
   score: number;
   records: number;
   standards: string[];
-  /** The day holds a writing score, counted at its rubric level. */
-  writing: boolean;
+  /** The day holds a 0–4 score, counted at its rubric level. */
+  rubric: boolean;
 };
 
 /**
@@ -1986,7 +1981,7 @@ export function progressOverTime(student: Student, tests: EvidenceTests): Progre
       score: Math.round(averageScores(day.scores)!.percent),
       records: day.scores.length,
       standards: [...day.standards].sort(),
-      writing: day.scores.some((s) => s.score4 !== null),
+      rubric: day.scores.some((s) => s.score4 !== null),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

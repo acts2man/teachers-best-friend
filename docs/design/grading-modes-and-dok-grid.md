@@ -225,9 +225,10 @@ $patch$;
 - the student report text;
 - writing tests.
 
-The cross-test screens other than the tracker stay percentages, as proposed below (Question A1).
-Writing tests are the exception since 22 Dec 2026 (Troy: "Match the rubric everywhere"): their
-records read at the rubric's 0–4 level on those screens too. See `docs/system-map.md`.
+The cross-test screens no longer read a 0–4 score as a percentage: a writing or Standards-Based
+record reads at its own 0–4 level on them, and is averaged with percentage records at the same
+place in its level. This answers Question A1 below without a class setting and without converting
+percentage evidence. What is stored is unchanged. See `docs/system-map.md`.
 
 These are the **per-test** places: they read this test's answers, so they follow the test's mode.
 
