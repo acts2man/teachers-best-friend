@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.8 steps 4-5 and §1.16 checked 2026-12-22 on `claude/project-thread-oru5ba`; §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242, live as `72b7941`), and again the same day for the no-scroll / one-button follow-up. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.15 (second pass), R10 and the purge of files with no row written 2026-12-22 against `claude/project-thread-1yj567`. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 (G19 marked as Troy's decision 2026-12-16, docs only) against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). §1.2 (lost pages, PDFs opened in the browser), §1.5 (24 pages a student), §1.7 (`mixed`, `long`, `unread`) and G2 written 2026-12-22 against `claude/project-thread-h4pmf3` -- built, not yet live. Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); "Sign-in, email links and password reset" (reset-link routing) and "Account emails" written 2026-12-22 against `claude/project-thread-bmgupy`; the send-auth-email function, the hook and the Auth settings in it are live on production since 22 Dec 16:13 UTC, the app-side reset routing is built, not yet live; §1.8 steps 4-5 and §1.16 checked 2026-12-22 on `claude/project-thread-oru5ba`; §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242, live as `72b7941`), and again the same day for the no-scroll / one-button follow-up. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.15 (second pass), R10 and the purge of files with no row written 2026-12-22 against `claude/project-thread-1yj567`. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 (G19 marked as Troy's decision 2026-12-16, docs only) against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). §1.2 (lost pages, PDFs opened in the browser), §1.5 (24 pages a student), §1.7 (`mixed`, `long`, `unread`) and G2 written 2026-12-22 against `claude/project-thread-h4pmf3` -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -1675,8 +1675,43 @@ Where a small change has the widest effect, roughly in order.
   new link, with one it sets the password (`updateUser`) and opens `/app`. Browser check:
   `scripts/browser-check/password-reset.mjs` (needs a build with
   `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co`; every Supabase call is mocked).
-- Not checked in this repo: the Supabase dashboard's redirect allow list must accept
-  `/auth/callback?next=...` (sign-up already relies on it), and the recovery email template.
+- A reset link always opens the reset page (22 Dec 2026, `lib/password-recovery.ts`):
+  `/auth/callback` reads the new session's `amr` claim and sends a `recovery` session to
+  `/reset-password` whatever `next` says; a reset link it cannot use (expired, used, other
+  browser) goes to `/reset-password?link=invalid`, the page's "expired" state, instead of
+  sign-in. If Supabase ever drops `redirect_to` (not on its Redirect URLs list) it sends the
+  browser to the bare Site URL with `?code=<uuid>`; `RecoveryRedirect` (root layout) forwards
+  such a code on the home page only to the callback. Only the home page: on the live site the
+  callback's redirect arrives with the link's query still on it
+  (`/reset-password?code=...&next=...`, a code already traded), so any other page must ignore it.
+- Supabase Auth URL settings (Management API, not in this repo): Site URL
+  `https://gradelume.com`; Redirect URLs `https://gradelume.com/**`,
+  `https://www.gradelume.com/**`, `https://teachersbestfriend.netlify.app/**`,
+  `http://localhost:3000/**`. Deploy previews are left off on purpose (they have no live
+  database).
+
+## Account emails (send-auth-email, 22 Dec 2026)
+
+- Supabase Auth's **Send Email hook** points at the edge function `send-auth-email`
+  (verify_jwt off). It checks the Standard Webhooks signature with the secret
+  `SEND_EMAIL_HOOK_SECRET` (the same value is on the hook), renders the email and sends it
+  through Resend (`RESEND_API_KEY`). It uses no Supabase key. Every type is covered:
+  recovery, signup, invite, magiclink, email_change (one email to each address),
+  reauthentication (a code, no link). The button is Supabase's own `/auth/v1/verify`
+  address, exactly what `{{ .ConfirmationURL }}` would be; the dashboard email templates are
+  no longer used while the hook is on.
+- From `GradeLume <noreply@mailappsender.com>`, Reply-To `support@gradelume.com`, footer
+  "This inbox isn't monitored. Just hit reply and it reaches us." Owner notices go to
+  `support@gradelume.com`. Those rules and the layout live in
+  `supabase/functions/_shared/resend.ts` and `_shared/email-templates.ts`; any new email
+  (contact form, help desk, receipts) uses them. Tests: `tests/auth-email-templates.test.mjs`.
+- **If the function fails, the account email fails** (Supabase shows the person an error).
+  Switching the hook off in Auth > Hooks falls back to the built-in mailer, which only
+  reaches the Supabase team's own addresses. Errors: the function's logs, `send-auth-email
+  failed <type> <Resend's reason>`; no address is logged.
+- Auth email rate limit: 30 an hour (`rate_limit_email_sent`).
+- Deploy: `POST /v1/projects/<ref>/functions/deploy?slug=send-auth-email` with
+  `verify_jwt: false` and all three files (`send-auth-email/index.ts`, both `_shared` files).
 
 ---
 
