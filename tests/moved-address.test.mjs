@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildSync } from "esbuild";
+import { answeringBase } from "../scripts/production-monitor.mjs";
 
 function bundle(entry) {
   const r = buildSync({ entryPoints: [entry], bundle: true, platform: "node", format: "cjs", write: false, alias: { "@": process.cwd() } });
@@ -65,4 +66,14 @@ test("unfinished scan work keeps a browser on the old address", async () => {
 test("nothing unfinished lets it move", async () => {
   assert.equal(await held({}), false);
   assert.equal(await held({ local: { "tbf.device": "x", "tbf.scan-synced.a": "1", "tbf.scan-draft.a": draft(8 * DAY) } }), false);
+});
+
+test("the monitor follows the bare domain to www and back, and nowhere else", async () => {
+  const answers = (status, location) => async () => new Response(null, { status, headers: location ? { location } : {} });
+  const G = "https://gradelume.com";
+  assert.equal(await answeringBase(G, answers(200)), G);
+  assert.equal(await answeringBase(G, answers(301, "https://www.gradelume.com/api/version")), "https://www.gradelume.com");
+  assert.equal(await answeringBase("https://www.gradelume.com", answers(301, `${G}/api/version`)), G);
+  assert.equal(await answeringBase(G, answers(301, "https://parked.example/")), G);
+  assert.equal(await answeringBase(G, async () => { throw new Error("offline"); }), G);
 });

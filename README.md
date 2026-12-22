@@ -58,9 +58,9 @@ Last done 22 Dec 2026, from `teachersbestfriend.netlify.app` to `gradelume.com`.
 1. **`CANONICAL_HOST` in `netlify.toml`** → new domain first, its `www`, then the old address. The old address stays allowed, because a teacher's browser may hold an unfinished scan there and browser storage does not follow them. Its pages move people to the new domain by themselves once nothing unfinished is stored (`movedAddressTarget`, `lib/unfinished-here.ts`). In the same PR: `CANDIDATES` in `.github/workflows/deployed-version.yml`, and `SITE_URL` in `.github/workflows/production-monitor.yml` and `scripts/production-monitor.mjs`.
 2. **Supabase → Authentication → URL Configuration** → add `https://<new domain>/**` (and `www`) to the **Redirect URLs**, keeping the old one, before the merge. Set **Site URL** to the new domain once it is live.
 3. **Merge**, and wait for the Deployed version workflow to pass on the new domain. It prints which of the bare domain and `www` answers 200 and which redirects.
-4. **The `collect-finished-grading` cron job** → reschedule with the address that answers 200 (a POST does not survive a redirect), in a migration.
-5. Teachers sign in once more on the new domain: a session belongs to one address.
-6. Much later, drop the old address from `CANONICAL_HOST` and from Supabase's list.
+4. **The `collect-finished-grading` cron job** → reschedule with the address that answers 200 (a POST does not survive a redirect), in a migration. The Stripe webhook needs that same address.
+5. Teachers sign in once more on the new domain: a session belongs to one address. An icon saved to a phone's home screen from the old address should be added again.
+6. Much later, drop the old address from `CANONICAL_HOST` and from Supabase's list. Camera photos never uploaded do not expire, so a browser still holding some there loses them at that point.
 
 ChatGPT Sites retains its managed private audience, D1 `DB`, and R2 `BUCKET` bindings when the Supabase variables are absent. API routes select the available backend, validate authenticated ownership, and reject cross-origin writes.
 

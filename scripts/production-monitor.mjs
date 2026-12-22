@@ -51,6 +51,24 @@ async function fetchText(url, init = {}) {
   }
 }
 
+/**
+ * The address that answers. Netlify sends the bare domain to www or www to the
+ * bare domain, whichever its dashboard calls primary, and every check below
+ * refuses redirects. So a redirect between those two, and no other, is followed
+ * once here; one to anywhere else is left to fail as "not answering".
+ */
+export async function answeringBase(base, fetcher = fetch) {
+  try {
+    const res = await fetcher(`${base}/api/version`, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+    const to = res.status >= 300 && res.status < 400 ? new URL(res.headers.get("location") ?? "", base) : null;
+    const bare = (host) => host.replace(/^www\./, "");
+    if (to?.protocol === "https:" && bare(to.host) === bare(new URL(base).host)) return to.origin;
+  } catch {
+    /* the checks report it */
+  }
+  return base;
+}
+
 /** 1. Is the site up, and is it running main? */
 export async function checkSite({ base, mainSha, mainCommitEpoch, now = Date.now(), fetcher = fetchText }) {
   const out = [];
@@ -231,7 +249,7 @@ async function findOpenIssue(repo) {
 }
 
 async function main() {
-  const base = (process.env.SITE_URL || "https://gradelume.com").replace(/\/+$/, "");
+  const base = await answeringBase((process.env.SITE_URL || "https://gradelume.com").replace(/\/+$/, ""));
   const repo = process.env.GITHUB_REPOSITORY;
   const dryRun = /^(1|true)$/i.test(process.env.DRY_RUN ?? "");
   const delay = Number(process.env.RECHECK_DELAY_S ?? 75);
