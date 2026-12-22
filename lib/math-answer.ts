@@ -484,6 +484,8 @@ export function provablyDifferent(a: string, b: string): boolean {
   const qa = quantity(a);
   const qb = quantity(b);
   if (qa && qb) return quantitiesDiffer(qa, qb);
+  // A plain number is never a power of a variable: "12" is not "12x^2".
+  if ((qa && variablePower(b)) || (qb && variablePower(a))) return true;
   return provablyDifferentByValue(a, b);
 }
 
@@ -681,6 +683,13 @@ function quantity(raw: string): Quantity | null {
   if (!Number.isFinite(value)) return null;
   const unit = dollar ? "$" : symbol ? (UNIT_WORDS[symbol] ?? symbol) : unitOf(after);
   return { value, unit, ...(alt === undefined ? {} : { alt: sign * alt }) };
+}
+
+/** "9x^3", "-x^2": one term in one variable, with its power written. A unit
+ * ("9 m^2") is not a variable. */
+function variablePower(raw: string): boolean {
+  const m = unlabelled(raw).match(/^[-+]?\s?[\d.,/]*\s?([a-z])\s?\^\s?\(?-?\d+\)?(?: [a-z ]+(?:\^[23])?)?$/);
+  return !!m && !unitWord(m[1]);
 }
 
 const near = (x: number, y: number) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
