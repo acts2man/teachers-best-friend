@@ -3,7 +3,7 @@
 One page, on purpose. If student information may have been exposed, this is what
 happens and who does it.
 
-Last reviewed: 2026-09-23.
+Last reviewed: 2026-12-22 (outage and restore section added; the owners below are still blank).
 
 > Fill in the names and phone numbers below before launch. A plan with blank owners is
 > not a plan.
@@ -65,6 +65,67 @@ incident, and raising one that turns out to be nothing carries no penalty.
    Do not speculate and do not minimise.
 9. **Write the postmortem** within a week: timeline, cause, what made it possible,
    what changed so it cannot recur. Blame the system, not the person.
+
+---
+
+## The app is down, or records are damaged
+
+This is a different event from exposure: nobody saw anything they should not, but teachers
+cannot work or their records are wrong. The incident lead owns it too.
+
+| What you see | Look here first | What usually helps |
+|---|---|---|
+| The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify |
+| It loads, but classrooms do not open or save | Supabase: project health, then `/api/monitor` | If a query is stuck, restart the database. The app reconnects by itself |
+| Grading fails for everyone | OpenAI: balance, limits and status page | Add credit or raise the limit. A failed run is not charged to the teacher |
+| Grading is paused for everyone | Admin dashboard: daily spend ceiling | Decide whether the day was real use before raising it |
+| Records are missing or wrong | **Stop. Change nothing.** Write down the time it started | Restore, below |
+
+**Tell teachers** when it has lasted 30 minutes, or at once if saved work may be lost.
+
+### Restoring the database
+
+Supabase takes one backup a day, at about 13:00 UTC, and keeps seven. Checked 2026-12-22: the
+last seven completed. Three consequences:
+
+- **Up to 24 hours of teachers' work can be lost.** Point-in-time recovery, which narrows that
+  to minutes, is a paid add-on and is off.
+- **Backups hold the database, not the files.** A restored database can name photos that have
+  since been deleted. Photos deleted on schedule must stay deleted; do not bring them back.
+- **A backup brings back what has been deleted since:** accounts, classes, students and photo
+  records. We promised those deletions, so every restore ends by making them again (step 6).
+
+**Rescue one teacher, or look before deciding. This is the usual route.**
+
+1. Write down when the damage began. Start the copy straight away from the last backup before
+   it: only seven are kept, and the good one can expire while you investigate.
+2. Restore into a **new** project (Supabase: Database, Backups, Restore to a new project). As soon
+   as it is ready, turn off its scheduled jobs (`pg_cron`) and outside calls (`pg_net`), before
+   anything else. The copy holds every student record: only the incident lead and the technical
+   responder get access, and nothing in it expires by itself.
+3. Compare the copy with production: classes, students, tests, answers.
+4. Copy back only that teacher's rows. Have them close the app on every device first. Copy in one
+   transaction and raise `teacher_workspaces.revision` in it: an open tab holding the damaged
+   classroom would otherwise save and delete the rows again. Leave out anything they had deleted
+   on purpose. Then they reload.
+5. **Delete the copy** when the teacher confirms, and within 7 days at the latest. Log it.
+
+**Put all of production back. Last resort: everyone is affected, and the incident lead says go.**
+It takes the app offline and loses everything saved since the backup.
+
+6. **Before restoring,** save two lists somewhere outside the database, because the restore wipes
+   both: every account, class, student and test deleted since the backup, and the storage path of
+   every photo uploaded since it. **After restoring, and before teachers return:**
+   - delete the first list again;
+   - delete the photos on the second list. The restored database does not know they exist, so
+     the nightly cleanup never will. Ask Supabase support to confirm the way to do this;
+   - run every nightly cleanup on production once: photos, scan results, error log, expired
+     notes, expired scan sessions.
+
+**What has been tested.** On 2026-12-22 a copy of this schema with made-up records was dumped
+and restored on a lab Postgres: no errors, and 60 classrooms read back identical. **Supabase's
+own restore has never been tried.** Do it once into a new project before launch, then delete
+that project.
 
 ---
 

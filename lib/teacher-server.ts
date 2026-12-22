@@ -270,12 +270,24 @@ export function siteUrl(request: Request, path: string) {
   return new URL(path, configured || request.url);
 }
 
+/** What went wrong, safe for a log. A Supabase error is a plain object, so it
+ * used to be logged as "unknown". Its code names the fault (57014 is a timeout,
+ * PGRST003 a full connection pool). Its message is left out: a constraint
+ * message can quote what the teacher typed. */
+export function failureLabel(error: unknown): string {
+  if (error instanceof Error) return error.name;
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Za-z0-9_]{1,20}$/.test(code)
+    ? `database ${code}`
+    : "unknown";
+}
+
 export function apiError(error: unknown) {
   if (error instanceof HttpError)
     return Response.json({ error: error.message }, { status: error.status });
   console.error(
     "Teacher workspace request failed",
-    error instanceof Error ? error.name : "unknown",
+    failureLabel(error),
   );
   return Response.json(
     {

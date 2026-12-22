@@ -17,10 +17,11 @@ export type AlertKind =
   | "out_of_credit"
   | "platform_cost_cap"
   | "teacher_cost_cap"
-  | "teacher_burst_cap";
+  | "teacher_burst_cap"
+  | "classroom_size";
 
 /**
- * Files an alert. Never throws.
+ * Files an alert. Never throws; false when it could not be filed.
  *
  * An alert is a message about a failure; if it fails in turn, that must not
  * take down the request that was trying to report it. The worst case is a
@@ -36,7 +37,8 @@ export async function recordAlert(
   message: string,
   detail?: Record<string, unknown>,
   dedupeKey?: string,
-): Promise<void> {
+): Promise<boolean> {
+  let filed = false;
   try {
     const { error } = await createServiceClient().rpc("record_platform_alert", {
       p_kind: kind,
@@ -45,6 +47,7 @@ export async function recordAlert(
       p_dedupe_key: dedupeKey ?? null,
     });
     if (error) console.error("record_platform_alert failed", error.message);
+    else filed = true;
   } catch (e) {
     console.error(
       "record_platform_alert threw",
@@ -54,6 +57,7 @@ export async function recordAlert(
   // Also to the platform log, which is where an operator looks first and the
   // only place this shows up if the database is the thing that is broken.
   console.error(`PLATFORM ALERT [${kind}] ${message}`);
+  return filed;
 }
 
 /** Today, in the timezone the caps are measured in. Keeps dedupe keys aligned with them. */
@@ -129,4 +133,45 @@ export async function alertTeacherBurst(teacherId: string, detail: string): Prom
     { teacher_id: teacherId, detail },
     `teacher_burst_cap:${teacherId}:${pacificDay()}`,
   );
+}
+
+const SIZE_ALERT_WAIT_MS = 2_000;
+
+/** Dedupe keys this instance has already filed. A large classroom saves many
+ * times an hour, and each save would otherwise ask the database again. */
+const sizeAlertsFiled = new Set<string>();
+
+/**
+ * A classroom is close to, or past, the most one save can carry
+ * (lib/workspace-size.ts). Past it, EVERY save that teacher makes is refused,
+ * so this is filed while there is still room: once per teacher per month, and
+ * once per day after saves start being refused.
+ */
+export async function alertClassroomSize(
+  teacherId: string,
+  refused: boolean,
+): Promise<void> {
+  const day = pacificDay();
+  const key = refused
+    ? `classroom_size:${teacherId}:refused:${day}`
+    : `classroom_size:${teacherId}:near:${day.slice(0, 7)}`;
+  if (sizeAlertsFiled.has(key)) return;
+  const filing = recordAlert(
+    "classroom_size",
+    refused
+      ? "A teacher's classroom is too large to save. Their changes are being refused."
+      : "A teacher's classroom is getting close to the most that can be saved.",
+    { teacher_id: teacherId },
+    key,
+  ).then((filed) => {
+    if (filed) sizeAlertsFiled.add(key);
+  });
+  // The classroom is already saved by now. A slow alert must not hold the reply
+  // until the host gives up and the teacher is told the save failed.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    filing,
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, SIZE_ALERT_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
 }
