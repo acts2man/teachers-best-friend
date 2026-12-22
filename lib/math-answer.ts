@@ -514,14 +514,13 @@ export function provablyDifferent(a: string, b: string, ordered = false): boolea
   return provablyDifferentByValue(a, b);
 }
 
-/** A number as it follows a part's name in written work. */
-const WRITTEN_NUMBER = String.raw`[-−–]?\s?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\/\d+)?`;
-
-/** Every number written straight after this name: "y = 3", "(b) 2", "area 12".
- * Working gives a name several ("x + y = 5" after "y = 3"). */
-function numbersNamed(name: string, written: string): string[] {
-  const after = name.length > 1 ? String.raw`\s*(?:=|:|is\b)?` : String.raw`\s*(?:[=:.)]|is\b)`;
-  return [...written.matchAll(new RegExp(String.raw`(?:^|[^a-z])${name}${after}\s*(${WRITTEN_NUMBER})`, "gi"))].map((m) => m[1]);
+/** Every number written after this name, working included: "y = 14 - 11 = 3"
+ * gives 14, -11 and 3. `letter` reads "a)" and "(a)" instead of "a =". */
+function numbersNamed(name: string, written: string, letter: boolean): string[] {
+  const label = letter ? String.raw`\(?\b${name}\s*\)` : String.raw`(?:^|[^a-z])${name}\s*(?:[=:]|is\b)`;
+  // Up to the next part: a comma, a new line, "x =", "b)".
+  const chain = new RegExp(label + String.raw`((?:(?!;|\n|,(?!\d{3}(?!\d))|\b[a-z]+\s*[=:]|\(?\b[a-h]\s*\))[^])*)`, "gi");
+  return [...written.matchAll(chain)].flatMap((m) => m[1].match(/[-−–]?\s?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\/\d+)?/g) ?? []);
 }
 
 /**
@@ -533,13 +532,15 @@ function numbersNamed(name: string, written: string): string[] {
 export function partsDiffer(final: string, key: string, written: string): boolean {
   if (!provablyDifferent(final, key, true)) return false;
   if (provablyDifferent(final, key)) return true;
+  const lettered = /\b[a-h]\s*\)/i.test(written);
   const parts = splitParts(key).map((part, i) => {
-    const name = part.match(/^\s*([a-z][a-z-]*)\s*(?:=|:|is\b)/i)?.[1] ?? "abcdefgh"[i];
-    return { part, said: numbersNamed(name, written) };
+    const name = part.match(/^\s*([a-z][a-z-]*)\s*(?:=|:|is\b)/i)?.[1];
+    if (name) return { part, said: numbersNamed(name, written, false) };
+    return { part, said: lettered ? numbersNamed("abcdefgh"[i] ?? "a", written, true) : [] };
   });
   if (parts.some((p) => p.said.length)) return parts.some((p) => p.said.length > 0 && p.said.every((v) => provablyDifferent(v, p.part)));
   // Named, but not as the key names them ("area 12, perimeter 14"): no proof.
-  const names = [...written.matchAll(new RegExp(String.raw`\b(?:([a-z])\s*[=:]|([a-z]{3,})\s*(?:=|:|is\b)?)\s*${WRITTEN_NUMBER}`, "gi"))];
+  const names = [...written.matchAll(/\b(?:([a-z])\s*[=:]|([a-z]{3,})\s*(?:[=:]|is\b)?\s*[-−–$]?\s?\d)/gi)];
   return new Set(names.map((m) => (m[1] ?? m[2]).toLowerCase())).size < 2;
 }
 
