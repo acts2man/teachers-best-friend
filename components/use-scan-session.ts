@@ -265,13 +265,14 @@ export function useScanSession({
     }
     try {
       setErrorState(false);
+      // Out of date (see `writes`): taken at its word, "nothing here" from before
+      // our first save wiped the pages off the screen, and the scan from before
+      // a "Start over" came back. The next check asks again, and
+      // counts as the first look if this one would have been.
+      if (writes.current !== asked) return;
       const first = !loaded.current;
       loaded.current = true;
       if (first) setLoadedState(true);
-      // Out of date (see `writes`): taken at its word, "nothing here" from before
-      // our first save wiped the pages off the screen, and the scan from before
-      // a "Start over" came back. The next check asks again.
-      if (writes.current !== asked) return;
       const mine = latest.current;
       if (remote.revision === revision.current && !first) {
         // Nothing new on the account. A save of ours that did not land is
