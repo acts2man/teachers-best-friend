@@ -49,6 +49,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   (`app/api/uploads/route.ts:32-87`). The route checks the size (8 MB), the MIME type and the
   magic bytes, then calls `saveDocument`.
 - `saveDocument` (`lib/teacher-server.ts:548-614`):
+  - uses the server's own key, because the database refuses an upload from a teacher's login (§1.17);
   - stores the file in bucket **`teacher-documents`** at `<ownerId>/<id>`;
   - inserts a **`teacher_uploads`** row with `page_count` and `content_sha256`.
 - An insert trigger refuses a row with no hash
@@ -515,7 +516,7 @@ trigger functions (`tests/tenant-isolation-sql.test.mjs`: every attack works bef
   could add a question, evidence, an answer or a writing score to another teacher's classroom (with
   that row's random id), and it showed in their `get_workspace_json`. The app never writes those
   tables with a teacher's login: every save is `sync_workspace` through the service role. So
-  `anon` and `authenticated` keep only: insert/delete own `teacher_uploads`, insert own
+  `anon` and `authenticated` keep only: delete own `teacher_uploads` (insert too until §1.17), insert own
   `app_events`, and the support and quota functions. **A new table needs its writes revoked too**
   (Supabase grants them by default).
 - **The re-upload trigger renews only the caller's own row.** It runs with the owner's rights before
@@ -568,6 +569,30 @@ by `tests/spend-limits-sql.test.mjs` (each gap shown to work before it, and to f
   function whole drops this setting; patch with `pg_get_functiondef`, which keeps it.
 - **Still open:** the 18 MB limit is about 29 ten-question tests for 150 students, and nothing
   warns a teacher before it. Saving only what changed is the lasting answer (rule R1 changes).
+
+### 1.17 Page counts, rebuilt settings and cache-write cost (written 2026-12-22)
+
+Migration `20261222040000_server_records_uploads_and_settings_match_production.sql`; check
+`supabase_migrations.schema_migrations` for whether it is applied. Proven on a rebuilt database by
+`scripts/db/isolation-checks.sql` (CI job `migrations`), which fails without it.
+
+- **Only the server adds or replaces an upload.** `saveDocument` counts the pages from the bytes and
+  writes the file and its row with the service role. Before, it used the teacher's own login, so that
+  login could also record a 200-page file as 1 page, or swap the file after the count. A teacher's
+  login may still read and delete its own. Row rules no longer back up the owner check on this
+  write, so `ownerId` must keep coming from `writingTeacherId()`.
+  **Order matters:** the migration goes on after this code is live, and code from before it cannot
+  upload once it is applied.
+- **A rebuild carries production's plans and AI settings.** Both had been changed by hand on
+  production. After changing a plan or a `pipeline_config` row there, add a migration that says so.
+- **Cache writes are counted.** From GPT-5.6 on, OpenAI bills each prompt token it stores in its
+  cache at 1.25 times the input rate. `billedInput()` (`lib/analyze-shared.ts`) counts such a token
+  as 1.25 input tokens, so `scans.cost_usd` and the daily caps follow the invoice. The admin input
+  token count is therefore billed tokens, up to a quarter above the raw number.
+- **Left open on purpose:** the answer-key check and the extra lesson versions do not check that
+  anything was paid, and the same page sent several times at once starts several AI jobs. Both cost
+  us fractions of a cent and are held by the 20-at-once limit and, except on Beta, the plan's daily
+  dollar cap; everyone is under the platform cap.
 
 ---
 

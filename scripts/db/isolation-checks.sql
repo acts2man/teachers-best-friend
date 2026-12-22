@@ -163,22 +163,49 @@ do $$ declare f text; begin
   if f is not null then raise exception 'privileged functions a browser can call: %', f; end if;
 end $$;
 
--- The writes the app does make with a teacher's own login still work.
+-- The server stores and records an upload, so its page count is the server's own.
+-- A teacher's login can add neither the row nor the file, nor replace a file,
+-- even if a later migration grants the insert again.
+grant insert on public.teacher_uploads to authenticated;
+select count(pg_temp.refused(what, 'authenticated', :A, q)) || ' made-up uploads, all refused.' from (values
+  ('own upload row with a made-up page count', format('insert into public.teacher_uploads (id, owner_id, name, object_path, mime, size, page_count, content_sha256) select g, %L, ''x'', %L || ''/'' || g, ''image/jpeg'', 1, 1, ''made-up'' from (select gen_random_uuid() g) z', :A, :A)),
+  ('own file put in storage directly', format('insert into storage.objects (bucket_id, name) values (''teacher-documents'', %L)', :A || '/x')),
+  ('own stored file replaced', format('update storage.objects set name = name where name like %L', :A || '/%'))
+) as x(what, q);
+revoke insert on public.teacher_uploads from authenticated;
+
+-- What the server and the teacher's login do still works.
 do $$ declare n int; g uuid := gen_random_uuid(); a text := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; begin
-  perform set_config('request.jwt.claim.sub', a, true);
-  set local role authenticated;
+  if has_table_privilege('authenticated', 'public.teacher_uploads', 'insert') then raise exception 'teachers can insert upload rows'; end if;
+  set local role service_role;
   insert into public.teacher_uploads (id, owner_id, name, object_path, mime, size, content_sha256) values (g, a::uuid, 'n', a || '/' || g, 'image/jpeg', 1, 'new');
-  get diagnostics n = row_count; if n <> 1 then raise exception 'own upload row refused'; end if;
+  get diagnostics n = row_count; if n <> 1 then raise exception 'the server cannot record an upload'; end if;
   -- The same bytes again: the live row is renewed, no second row.
   insert into public.teacher_uploads (id, owner_id, name, object_path, mime, size, content_sha256) select u, a::uuid, 'n', a || '/' || u, 'image/jpeg', 1, 'new' from (select gen_random_uuid() u) z;
   get diagnostics n = row_count; if n <> 0 then raise exception 'reuse of a live upload row stopped working'; end if;
+  reset role;
+  select count(*) into n from public.teacher_uploads where id = g and purged_at is null and expires_at between now() + interval '13 days 23 hours' and now() + interval '14 days 1 hour';
+  if n <> 1 then raise exception 'an upload is not kept for 14 days'; end if;
+  perform set_config('request.jwt.claim.sub', a, true);
+  set local role authenticated;
+  select count(*) into n from storage.objects where name like a || '/%'; if n = 0 then raise exception 'own file not readable'; end if;
   delete from public.teacher_uploads where id = g;
   get diagnostics n = row_count; if n <> 1 then raise exception 'own upload row could not be deleted'; end if;
   insert into public.app_events (teacher_id, event_type, message) values (a::uuid, 'forced_test', 'x');
   reset role;
   perform set_config('request.jwt.claim.sub', '', true);
 end $$;
-select 'A teacher''s own uploads and event reports: still accepted.';
+select 'Uploads through the server, own deletes and event reports: still accepted.';
+
+-- A rebuilt database sells the real plans and grades with the real settings
+-- (production, 22 Dec 2026). Changed on purpose? Change it here and in a migration.
+do $$ declare got text; begin
+  select string_agg(format('%s %s %s', name, price_cents, scan_quota), ', ' order by sort_order) into got from public.plans where active;
+  if got is distinct from 'Beta (comped) 0 5000, Free 0 36, Tier 1 1999 500, Tier 2 2999 1000, Tier 3 3999 1500' then raise exception 'plans on a rebuild: %', got; end if;
+  select string_agg(format('%s %s %s %s', stage, model, reasoning_effort, max_output_tokens), ', ' order by stage) into got from public.pipeline_config where stage in ('assignment', 'class_scan', 'lesson', 'responses');
+  if got is distinct from 'assignment gpt-5.6-luna medium 12000, class_scan gpt-5.6-luna medium 32000, lesson gpt-5.4-mini low 6000, responses gpt-5.6-luna low 3000' then raise exception 'AI settings on a rebuild: %', got; end if;
+end $$;
+select 'A rebuilt database has production''s plans and AI settings.';
 
 -- Files with no live row are listed once they are past the window; nothing else.
 do $$ declare got text; b text := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; begin

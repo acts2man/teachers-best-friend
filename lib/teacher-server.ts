@@ -558,7 +558,10 @@ export async function saveDocument(
     contentHash(bytes),
   ]);
   if (hasSupabaseConfig()) {
-    const supabase = await createClient();
+    // The server's own key, not the teacher's login: the database refuses an
+    // upload from a login (20261222040000), because one could record any page
+    // count it liked. ownerId comes from writingTeacherId(), never the request.
+    const supabase = createServiceClient();
     // A storage 5xx or a lost answer is tried again (lib/storage-retry.ts);
     // the row below is inserted once, after the bytes are stored.
     await writeWithRetry(() =>
