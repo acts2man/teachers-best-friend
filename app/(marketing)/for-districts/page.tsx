@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 const DOCS: [string, string, string][] = [
   ["/legal/student-data-privacy", "Student data privacy commitments", "What we collect, where it goes, how long it stays, and who can direct us to delete it."],
   ["/legal/how-we-use-ai", "How we use AI", "What is sent to the AI provider, what is not, and what a teacher decides."],
-  ["/legal/dpa", "District agreement", "A draft of our data processing addendum. Ask us for the copy to sign."],
+  ["/legal/dpa", "District agreement", "A draft of our data processing addendum. Ask us for the current copy."],
   ["/legal/privacy", "Privacy policy", "The full policy that applies to everyone who uses GradeLume."],
 ];
 
@@ -23,7 +23,7 @@ export default function ForDistrictsPage() {
           <h1>Student privacy, in plain words.</h1>
           <p>
             If a teacher in your district has already signed up, every commitment on this page already applies
-            to your students’ data. If you’d like it in writing, we’ll sign yours or ours.
+            to your students’ data. If you need it in writing, send us your agreement or ask for ours.
           </p>
           <div className="m-acts">
             <Link className="m-btn m-white" href="/contact?topic=district">Talk to us about your district</Link>
@@ -49,7 +49,7 @@ export default function ForDistrictsPage() {
       <section className="m-sec m-sky">
         <div className="m-w m-split">
           <div>
-            <h2>What we can put in writing</h2>
+            <h2>What you can ask for in writing</h2>
             <p className="m-lead">
               California’s student privacy law applies to us directly, whether or not your district has signed
               anything with us.
@@ -57,7 +57,7 @@ export default function ForDistrictsPage() {
           </div>
           <ul className="m-list">
             <li><b>SOPIPA compliance statement</b>Written for a privacy officer.</li>
-            <li><b>California Student Data Privacy Agreement</b>We’re ready to execute it.</li>
+            <li><b>California Student Data Privacy Agreement</b>Send us your district’s copy to review.</li>
             <li><b>AB 1584 provisions</b>On request, including your ownership of student records.</li>
             <li><b>Deletion on your direction</b>Any school can direct us to delete student data, with or without a contract.</li>
             <li><b>Site licensing</b>Arranged with you directly.</li>

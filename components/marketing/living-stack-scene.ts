@@ -431,7 +431,7 @@ export async function startScene(opts: {
     const h = canvas.clientHeight;
     if (!w || !h) return;
     // The same split as marketing.css: words beside the scene, or under it.
-    wide = w > 900 || w / h > 1.3;
+    wide = w > 900 || (h <= 560 && w > 560);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -439,7 +439,7 @@ export async function startScene(opts: {
     // Beside the words on a computer, above them on a phone.
     if (wide) {
       const short = h <= 560;
-      const words = Math.max(20, w / 2 - 620) + (short ? w * 0.46 : Math.min(520, w * 0.38)) + 20;
+      const words = Math.max(20, w / 2 - 620) + (short ? w * 0.46 : Math.min(540, w * 0.41)) + 20;
       const bar = short ? 76 : 0;
       // The piles are about as wide as the window is tall: fit them in what the words leave.
       camera.position.z = 14.2 * Math.max(1, h / (w - words), h / (h - bar));
@@ -545,7 +545,7 @@ export async function startScene(opts: {
     pose(s);
     chapter(s);
     renderer.render(scene, camera);
-    if (!last) onReady();
+    if (!last && !renderer.getContext().isContextLost()) onReady();
     last = key;
   };
   frame();

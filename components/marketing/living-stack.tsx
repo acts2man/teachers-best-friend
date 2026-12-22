@@ -106,7 +106,7 @@ export function LivingStack() {
     <section ref={home} tabIndex={-1} className="ls" aria-label="How a stack of papers becomes a lesson">
       <div className="ls-stage">
         <picture className="ls-still">
-          <source media="(max-width: 900px) and (max-aspect-ratio: 13/10)" srcSet="/images/stack/still-phone.webp" />
+          <source media="(max-width: 900px) and (min-height: 561px), (max-width: 560px)" srcSet="/images/stack/still-phone.webp" />
           <img src="/images/stack/still.webp" alt="" />
         </picture>
         <canvas ref={canvas} aria-hidden="true" />

@@ -28,7 +28,7 @@ const TOPICS: Record<string, { heading: string; blurb: string }> = {
   team: {
     heading: "Let’s talk about your team",
     blurb:
-      "Tell us how many teachers, which grades and subjects, and when you’d like to start. We’ll come back with pooled credits and shared reteaching groups priced for the group.",
+      "Tell us how many teachers, which grades and subjects, and when you’d like to start. We’ll come back with a price for the group.",
   },
 };
 
@@ -75,8 +75,8 @@ export default async function ContactPage({
               Every commitment on the{" "}
               <Link href="/legal/student-data-privacy">student data privacy</Link>{" "}
               page already applies the moment one of your teachers signs up. If
-              you need it in writing, we’ll sign yours or ours, including the
-              California Student Data Privacy Agreement and AB 1584 provisions.
+              you need it in writing, send us your agreement or ask for ours, including
+              the California Student Data Privacy Agreement and AB 1584 provisions.
             </p>
           </div>
           <div>

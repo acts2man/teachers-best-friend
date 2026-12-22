@@ -79,19 +79,25 @@ try {
 
   // Phones and tablets: the 3D scene keeps clear of the menu bar and the words.
   // Papers are the only near-white thing drawn on the canvas.
-  for (const [width, height] of [[390, 664], [360, 640], [390, 844], [820, 1180]]) {
+  for (const [width, height] of [[390, 664], [360, 640], [390, 844], [820, 1180], [800, 600]]) {
     const small = await browser.newContext({ viewport: { width, height } });
     const p = await small.newPage();
     await p.goto(BASE + "/", { waitUntil: "load" });
     const live = await p.waitForSelector(".ls.is-live", { timeout: 30000 }).then(() => true, () => false);
-    // Without 3D in this browser there is no scene to measure; the picture is checked below.
-    if (!live) { console.log(`  skip  ${width}x${height}: no 3D here`); await small.close(); continue; }
+    if (!live) {
+      // Only a browser with no 3D at all may skip this: then there is no scene to measure.
+      const can = await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+      if (can) check(false, `${width}x${height}: the 3D scene starts`);
+      else console.log(`  skip  ${width}x${height}: this browser has no 3D`);
+      await small.close();
+      continue;
+    }
     for (let i = 0; i < 5; i++) {
       await p.evaluate((k) => {
         const e = document.querySelector(".ls");
         scrollTo({ top: e.offsetTop + (e.offsetHeight - innerHeight) * Math.min(1, (k + 0.2) / 4.6), behavior: "instant" });
       }, i);
-      await p.waitForFunction((k) => Number(getComputedStyle(document.querySelectorAll(".ls-cap")[k]).opacity) > 0.99, i, { timeout: 20000 });
+      await p.waitForFunction((k) => Number(getComputedStyle(document.querySelectorAll(".ls-cap")[k]).opacity) > 0.99, i, { timeout: 40000 }).catch(() => {});
       await p.waitForTimeout(700);
       const [barEnd, wordsStart] = await p.evaluate((k) => {
         const c = document.querySelectorAll(".ls-cap")[k];

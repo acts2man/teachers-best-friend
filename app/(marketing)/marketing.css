@@ -361,7 +361,7 @@ h2 + .m-plans { margin-top: 48px !important; }
   .ls .ls-cap:has(h1) > * { max-width: min(560px, 37vw); }
   .ls .ls-cap:has(h1) > h1 { max-width: min(560px, 42vw); }
 }
-@media (scripting: none) and (max-width: 900px) and (max-aspect-ratio: 13/10), (prefers-reduced-motion: reduce) and (max-width: 900px) and (max-aspect-ratio: 13/10) {
+@media (scripting: none) and (max-width: 900px) and (min-height: 561px), (scripting: none) and (max-width: 560px), (prefers-reduced-motion: reduce) and (max-width: 900px) and (min-height: 561px), (prefers-reduced-motion: reduce) and (max-width: 560px) {
   .ls .ls-cap:has(h1) { justify-content: flex-end; padding: 0 0 48px; }
   .ls .ls-cap:has(h1) > * { max-width: none !important; }
 }
