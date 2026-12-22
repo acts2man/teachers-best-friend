@@ -57,6 +57,7 @@ import {
   assignmentNextStep,
   groupAnswers,
   parseAnswerKey,
+  unplacedNumbers,
   preparationGaps,
   responseFlag,
   gradebookCsv,
@@ -1739,6 +1740,10 @@ export function StudentResponseReview({
       }
     } else {
       const parsed = parseAnswerKey(pdfText, activeQuestions(a));
+      const unplaced = unplacedNumbers(pdfText, activeQuestions(a));
+      const unplacedNote = unplaced.length
+        ? " This test uses number " + unplaced.join(", ") + " more than once, so enter " + (unplaced.length > 1 ? "those answers" : "that answer") + " yourself."
+        : "";
       // A confirmed grade is not overwritten by a typed-PDF read unless the
       // teacher chose to replace (G5).
       if (replaceConfirmed !== true)
@@ -1773,8 +1778,8 @@ export function StudentResponseReview({
       );
       if (kept !== false) setNotice(
         captured.length
-          ? "Answers were read from the typed PDF. Check each one against your key before confirming."
-          : "Pages are saved. Automatic reading of photographs needs an AI connection, so enter each answer with Enter answer below.",
+          ? "Answers were read from the typed PDF. Check each one against your key before confirming." + unplacedNote
+          : "Pages are saved. Automatic reading of photographs needs an AI connection, so enter each answer with Enter answer below." + unplacedNote,
       );
     }
     setUploading(false);

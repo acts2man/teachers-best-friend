@@ -31,9 +31,11 @@ const BILLING_ENABLED = /^(1|true|yes|on)$/i.test(
 
 const results = [];
 
-function record(name, ok, detail) {
-  results.push({ name, ok, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
+// `unproven`: the check ran and could not tell either way. It never fails the
+// run, and it is never printed or counted as a pass.
+function record(name, ok, detail, unproven = false) {
+  results.push({ name, ok, detail, unproven });
+  console.log(`${unproven ? "UNPROVEN" : ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
 }
 
 /** Never throws: a network failure is a failed check, not a crashed script. */
@@ -49,8 +51,8 @@ async function get(path, init) {
 
 async function check(name, fn) {
   try {
-    const { ok, detail } = await fn();
-    record(name, ok, detail);
+    const { ok, detail, unproven } = await fn();
+    record(name, ok, detail, unproven);
   } catch (e) {
     record(name, false, `threw: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -296,16 +298,19 @@ if (NONCANONICAL) {
 // Netlify's edge forwards a client-supplied x-forwarded-host through to the
 // function. If it overwrites it with the real host (which it is expected to),
 // proxy.ts sees the canonical host and this cannot prove refusal from here --
-// so we report that plainly rather than claim the guard works. Never fails the
-// build: an edge that rewrites the header is not a guard bug.
+// so we report that plainly rather than claim the guard works. An edge that
+// rewrites the header is not a guard bug, so a 200 never fails the build.
 await check("Refusal proof via a spoofed x-forwarded-host (best-effort)", async () => {
   const spoof = `smoke-noncanonical--${canonHost}`;
   const r = await get("/api/version", { headers: { "x-forwarded-host": spoof } });
   if (r.status === 421)
     return { ok: true, detail: "421 — the guard refused a non-canonical forwarded host end-to-end" };
+  // Anything but a normal answer is a fault, not the edge rewriting the header.
+  if (r.status !== 200) return { ok: false, detail: `/api/version → ${r.status}${r.error ? ` ${r.error}` : ""}` };
   return {
     ok: true, // environmental limitation, not a guard failure
-    detail: `INCONCLUSIVE from this runner: /api/version → ${r.status}, so Netlify's edge overwrote x-forwarded-host with the real host before proxy.ts saw it. End-to-end refusal not provable this way; see the bundle-config proof and supply SMOKE_NONCANONICAL_URL (a permalink) for the true end-to-end check.`,
+    unproven: true,
+    detail: `could not tell from this runner: /api/version → ${r.status}, so Netlify's edge overwrote x-forwarded-host with the real host before proxy.ts saw it. End-to-end refusal not provable this way; see the bundle-config proof and supply SMOKE_NONCANONICAL_URL (a permalink) for the true end-to-end check.`,
   };
 });
 
@@ -341,7 +346,11 @@ await check("The deployed client bundle carries the canonical host and the produ
 
 const failed = results.filter((r) => !r.ok);
 console.log("");
-console.log(`${results.length - failed.length}/${results.length} checks passed`);
+const unproven = results.filter((r) => r.unproven);
+console.log(
+  `${results.length - failed.length - unproven.length}/${results.length} checks passed` +
+    (unproven.length ? `, ${unproven.length} could not tell` : ""),
+);
 if (failed.length) {
   console.log("");
   console.log("Failed:");

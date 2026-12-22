@@ -104,7 +104,7 @@ test("the save keeps it: the settings schema names lastWorkedOn (z.object drops 
   assert.match(home, /PICK UP WHERE YOU LEFT OFF/);
 });
 
-test("all seven settings keys round-trip through settingsSchema unchanged", () => {
+test("all eight settings keys round-trip through settingsSchema unchanged", () => {
   const { settingsSchema } = bundle("lib/settings-schema.ts");
   const settings = {
     teacherName: "Ms. Ruiz",
@@ -114,6 +114,7 @@ test("all seven settings keys round-trip through settingsSchema unchanged", () =
     lastGradingMode: "sbg",
     schoolYear: 2026,
     lastWorkedOn: { classId: "c1", assessmentId: "t1", at: "2026-11-05T12:00:00.000Z" },
+    onboarding: { status: "done", at: "2026-12-22T12:00:00.000Z", hideSteps: true },
   };
   const parsed = settingsSchema.parse(settings);
   assert.deepEqual(parsed, settings, "every key comes back exactly as given");

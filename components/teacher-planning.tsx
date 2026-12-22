@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { describeFailure } from "@/lib/connection";
 import { useTeacher } from "./teacher-context";
+import { CreditsSettingsCard } from "./credits-meter";
 import {
   PageTitle,
   SectionTitle,
@@ -83,6 +84,7 @@ import { score4Text } from "@/lib/grading-mode";
 import { localDateString, schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { studentObservation } from "@/lib/read-notes";
 import { catalogFor } from "@/lib/teacher-catalog";
+import { SharedStandardsNotice, useSharedStandards } from "./shared-standards";
 import {
   exitCheckStudents,
   hasCuratedLesson,
@@ -102,6 +104,7 @@ import {
   lessonAudience,
   type LessonContent,
 } from "@/lib/teacher-lessons";
+import { arithmeticSlip, lessonSlips } from "@/lib/lesson-check";
 import { priorities } from "@/lib/teacher-data";
 import { MASTERY_LEVELS, lessonIntent as intentFrom } from "@/lib/mastery-levels";
 import { forStudents, lessonFocus } from "@/lib/teacher-class-analysis";
@@ -291,6 +294,7 @@ export function ReteachView() {
       params.get("framework") ||
       classroom.framework,
     catalog = catalogFor(w, contextGrade, contextFramework);
+  useSharedStandards(contextFramework, contextGrade);
   const [audience, setAudience] = useState(params.get("student") || ""),
     [standard, setStandard] = useState(params.get("standard") || ""),
     // What the lesson is for: each mastery level's next step (the class
@@ -598,6 +602,7 @@ export function ReteachView() {
   const content = s
       ? custom || (hasCuratedLesson(s) ? lessonContent(s) : null)
       : null,
+    slips = content ? lessonSlips(content) : [],
     group =
       audience === "saved"
         ? students.filter((st) => savedPlan?.studentIds.includes(st.id))
@@ -1012,6 +1017,7 @@ export function ReteachView() {
           Saved lesson plans<Pill>{plans.length}</Pill>
         </Action>
       </PageTitle>
+      {!choosing && <SharedStandardsNotice framework={contextFramework} grade={contextGrade} />}
       {traitBanner && (
         <div className="reteach-context preteach-context">
           <BookOpen size={21} />
@@ -1115,7 +1121,7 @@ export function ReteachView() {
           start: from the class's data, or from scratch. */}
       <ClassSuperGrid w={w} classroom={classroom} />
       {choosing ? (
-        <section className="panel lesson-start data-driven-planning" aria-label="Data-Driven Lesson Planning">
+        <section className="panel lesson-start data-driven-planning" data-tour="lesson-choices" aria-label="Data-Driven Lesson Planning">
           <h2 className="data-driven-heading">Data-Driven Lesson Planning</h2>
           <p className="data-driven-intro">
             Use your class performance data and identified learning gaps to plan targeted lessons.
@@ -1412,6 +1418,13 @@ export function ReteachView() {
                     }}
                   />
                 ) : (
+                <>
+                {slips.length > 0 && (
+                  <p className="slip-note lesson-slips" role="status">
+                    {slips.length === 1 ? "One printed answer looks wrong" : slips.length + " printed answers look wrong"}:{" "}
+                    {slips.map((x) => (x.section === "exit" ? "exit ticket" : "practice") + " question " + (x.index + 1)).join(", ")}. Check before you print. You can change an answer under Edit lesson.
+                  </p>
+                )}
                 <Tabs value={lessonTab} onValueChange={setLessonTab}>
                   <TabsList className="text-tabs">
                     <TabsTrigger value="lesson">Lesson flow</TabsTrigger>
@@ -1633,6 +1646,7 @@ export function ReteachView() {
                                 <MathText text={p.a} />
                               </div>
                             )}
+                            {answerKeys && <SlipNote item={p} />}
                           </div>
                         </article>
                       ))}
@@ -1655,6 +1669,7 @@ export function ReteachView() {
                             <details className="answer-detail">
                               <summary>Teacher answer key</summary>
                               <p><MathText text={p.a} /></p>
+                              <SlipNote item={p} />
                             </details>
                           </div>
                         </article>
@@ -1750,6 +1765,7 @@ export function ReteachView() {
                     </TabsContent>
                   )}
                 </Tabs>
+                </>
                 )}
                 <div className="ai-plan-cta">
                   <span className="soft-icon">
@@ -2444,6 +2460,12 @@ function ReteachStart({
   );
 }
 
+/** A sum in the printed answer that does not add up (lib/lesson-check.ts). */
+function SlipNote({ item }: { item: { q: string; a: string } }) {
+  const slip = arithmeticSlip(item);
+  return slip ? <p className="slip-note">Check this answer: {slip}</p> : null;
+}
+
 function LessonEditor({
   content,
   onChange,
@@ -2499,6 +2521,7 @@ function LessonEditor({
                 })
               }
             />
+            <SlipNote item={item} />
           </div>
           <button
             className="icon-button"
@@ -2949,7 +2972,7 @@ export function ResourcesView() {
 }
 
 export function SettingsView() {
-  const { w, save, busy, aiReady, readOnly, reload, go } = useTeacher();
+  const { w, save, busy, aiReady, readOnly, reload, go, quota } = useTeacher();
   const [teacher, setTeacher] = useState(w.settings.teacherName),
     [school, setSchool] = useState(w.settings.school),
     [erase, setErase] = useState(false),
@@ -3087,6 +3110,7 @@ export function SettingsView() {
           </div>
         </section>
         <aside>
+          <CreditsSettingsCard quota={quota} />
           <section className="panel settings-card ai-settings">
             <div className="section-heading">
               <span className="soft-icon">

@@ -11,6 +11,7 @@ export const READ_NOTES = {
   twice: "More than one answer was recognized. Check the original work.",
   missing: "No answer came back for this question. Check the original work.",
   contradictsKey: "Read as matching the key, but the value differs. Check the original work.",
+  misread: "Read as matching the key, but the answer written on the page differs. Check the original work.",
   emptyMatch: "Read as matching the key, but no answer was read. Check the original work.",
   writtenBlank: "Read as blank, but something is written. Check the original work.",
   typed: "Compare this entered answer with the teacher key before confirming.",

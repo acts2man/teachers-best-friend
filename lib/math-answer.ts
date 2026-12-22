@@ -431,7 +431,27 @@ export function sameReading(a: string, b: string): boolean {
   return fa === fb || sameValue(fa, fb) === true;
 }
 
-export function compareAnswers(a: string, b: string): Verdict {
+/**
+ * The parts of a multi-part question, paired in order, or null when order does
+ * not matter. A key lists its answers in the order the question asks, so
+ * "-3; 2" is not "2; -3". Values that all carry one letter ("x = 2; x = -3")
+ * are the solutions of one equation, right in any order.
+ */
+function orderedParts(a: string, b: string): [string, string][] | null {
+  const letters = (s: string) => splitParts(s).map((p) => plain(p).match(/^([a-z]) ?= ?/)?.[1]);
+  const oneLetter = (ls: (string | undefined)[]) => !!ls[0] && ls.every((l) => l === ls[0]);
+  const la = letters(a);
+  const lb = letters(b);
+  if (oneLetter(la) || oneLetter(lb)) return null;
+  // "y = 3; x = 2" for "x = 2; y = 3": each says which answer it is.
+  if (la.every(Boolean) && lb.every(Boolean)) return null;
+  return pairedParts(a, b);
+}
+
+/** `ordered`: both answer a question that asks for several things in order. */
+export function compareAnswers(a: string, b: string, ordered = false): Verdict {
+  const inOrder = ordered ? orderedParts(a, b) : null;
+  if (inOrder) return inOrder.every(([x, y]) => compareAnswers(x, y) === "same") ? "same" : "different";
   // Two lists of values ("x = 3, x = -3", "±3", "2; -3"): the same values,
   // and as many of them. finalAnswer below keeps only the first one, so
   // "x = 3, x = -3" and "x = 3" used to be "same" (gap G14).
@@ -480,7 +500,9 @@ function compareSingle(a: string, b: string): Verdict {
  * below reads as variables ("(C) 1,250 cm" is c·1250·c·m to it, and "y = -1;
  * x = 2" is only its first part).
  */
-export function provablyDifferent(a: string, b: string): boolean {
+export function provablyDifferent(a: string, b: string, ordered = false): boolean {
+  const inOrder = ordered ? orderedParts(a, b) : null;
+  if (inOrder) return inOrder.some(([x, y]) => provablyDifferent(x, y));
   const la = valueList(a);
   const lb = valueList(b);
   if (la && lb) return listsDiffer(la, lb);
@@ -490,6 +512,41 @@ export function provablyDifferent(a: string, b: string): boolean {
   // A plain number is never a power of a variable: "12" is not "12x^2".
   if ((qa && variablePower(b)) || (qb && variablePower(a))) return true;
   return provablyDifferentByValue(a, b);
+}
+
+/** Every number written after this name, working included: "y = 14 - 11 = 3"
+ * gives 14, -11 and 3. `letter` reads "a)", "(a)" and "a." instead of "a =". */
+function numbersNamed(name: string, written: string, letter: boolean): string[] {
+  const label = letter ? String.raw`\(?\b${name}\s*[.)]` : String.raw`(?:^|[^a-z])${name}\s*(?:[=:]|is\b)`;
+  // Up to the next part: a comma, a new line, "x =", "b)".
+  const chain = new RegExp(label + String.raw`((?:(?!;|\n|,(?!\d{3}(?!\d))|\b[a-z]+\s*[=:]|\(?\b[a-h]\s*[.)])[^])*)`, "gi");
+  return [...written.matchAll(chain)].flatMap((m) => m[1].match(/[-−–]?\s?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\/\d+)?/g) ?? []);
+}
+
+/**
+ * provablyDifferent for a question whose parts have an order, reading the names
+ * the student gave them: the final answer lists parts as they were written, so
+ * "y = 3, x = 2" comes back as "3; 2" and is right for "x = 2; y = 3". With
+ * names in the work, parts are swapped only when a name is given another part's
+ * value and never its own.
+ */
+export function partsDiffer(final: string, key: string, written: string): boolean {
+  if (!provablyDifferent(final, key, true)) return false;
+  if (provablyDifferent(final, key)) return true;
+  // Working carried on to the next line: "x = 7 - 6" and then "= 1".
+  written = written.replace(/\s*\n\s*=/g, " =");
+  const lettered = /\b[a-h]\s*[.)]/i.test(written);
+  const parts = splitParts(key).map((part, i) => {
+    const name = part.match(/^\s*([a-z][a-z-]*)\s*(?:=|:|is\b)/i)?.[1];
+    if (name) return { part, said: numbersNamed(name, written, false) };
+    return { part, said: lettered ? numbersNamed("abcdefgh"[i] ?? "a", written, true) : [] };
+  });
+  const has = (said: string[], part: string) => said.some((v) => !provablyDifferent(v, part));
+  if (parts.some((p) => p.said.length))
+    return parts.some((p) => !has(p.said, p.part) && parts.some((other) => other !== p && has(p.said, other.part)));
+  // Named, but not as the key names them ("area 12, perimeter 14"): no proof.
+  const names = [...written.matchAll(/\b(?:([a-z])\s*[=:]|([a-z]{3,})\s*(?:[=:]|is\b)?\s*[-−–$]?\s?\d|([1-9])\)\s)/gi)];
+  return new Set(names.map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase())).size < 2;
 }
 
 function provablyDifferentByValue(a: string, b: string): boolean {
@@ -725,6 +782,75 @@ function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
   if (qb.alt !== undefined && qa.alt === undefined && near(qb.alt, qa.value)) return false;
   const pct = (p: Quantity, o: Quantity) => p.unit === "%" && o.unit !== "%" && near(p.value / 100, o.value);
   return !pct(qa, qb) && !pct(qb, qa);
+}
+
+/** A quantity's unit for telling a wrong one. "$6/hr" and "6 dollars per hour"
+ * are both money, and a millilitre is a cubic centimetre. */
+const plainUnit = (q: Quantity | null) => (q?.unit.startsWith("$") ? "$" : q?.unit === "ml" ? "cm^3" : (q?.unit ?? ""));
+
+/** The amounts written in an answer and its working: "3 ft = 36 in" has two,
+ * "A = 12 cm², P = 14 cm" too. */
+function amounts(s: string): Quantity[] {
+  return [s, ...s.split(/=|;|\n|,(?!\d{3}(?!\d))|\band\b/i)].map(quantity).filter((q) => q !== null);
+}
+
+/** The wrong unit in one part of an answer, or "" when it names none: the key's
+ * own number with another unit. A different number ("1 hour and 30 minutes" for
+ * 1.5 hours) is not judged here; the final answer's value is compared elsewhere. */
+function wrongUnitIn(written: string, key: string): string {
+  const same = amounts(written).flatMap((q) =>
+    amounts(key).filter((k) => plainUnit(k) && near(q.value, k.value)).map((k) => ({ unit: q.unit, u: plainUnit(q), ku: plainUnit(k) })),
+  );
+  // The key's own answer anywhere in what was written settles it.
+  if (same.some(({ u, ku }) => u === ku)) return "";
+  // Minutes are written "m" too.
+  const minutes = (u: string, ku: string) => (u === "m" && ku === "min") || (u === "min" && ku === "m");
+  // "8 cm" for "8 units" names the unit the key left open; "8 cm" for "8 square
+  // units" does not.
+  const open = (u: string, ku: string) => u.startsWith("unit") || ku.startsWith("unit");
+  const power = (u: string) => u.match(/\^[23]$/)?.[0] ?? "";
+  return (
+    same.find(({ u, ku }) => unitsConflict(u, ku) && !minutes(u, ku) && !(open(u, ku) && power(u) === power(ku)))?.unit ?? ""
+  );
+}
+
+/** The parts of an answer, and the name each gives itself: "(b) 20 cm² (a) 12
+ * cm", "A = 5 cm²; P = 12 cm". */
+function namedParts(s: string): { text: string; name: string }[] {
+  const letters = [...s.matchAll(/\(([a-h])\)/gi)].map((m) => m[1].toLowerCase());
+  const texts = s.split(/;|\([a-h]\)/i).map((p) => p.trim()).filter(Boolean);
+  return texts.map((text, i) => ({
+    text,
+    name: letters.length === texts.length ? letters[i] : (text.match(/^([a-z]+)\s*=/i)?.[1] ?? ""),
+  }));
+}
+
+/** What was written for each part of the key: by name when both sides use the
+ * same names, "(b) … (a) …" by its letters, and as written otherwise. */
+function byKeyPart(written: string, key: string): [string, string][] | null {
+  const pw = namedParts(written);
+  const pk = namedParts(key);
+  if (pk.length < 2 || pw.length !== pk.length) return null;
+  const lettered = pw.map((p) => p.name).sort().join("") === "abcdefgh".slice(0, pw.length);
+  const namesOfKey = pk.every((k) => pw.filter((p) => p.name && p.name === k.name).length === 1);
+  return pk.map((k, i) => {
+    const name = namesOfKey ? k.name : lettered ? "abcdefgh"[i] : "";
+    return [(pw.find((p) => name && p.name === name) ?? pw[i]).text, k.text];
+  });
+}
+
+/**
+ * The unit the student wrote when it is not the key's: "m^3" in "12 m³" for
+ * "12 cm³", "; cm" when only the second part is wrong, and "" when nothing is.
+ * Read from everything written, because the final answer comes back with its
+ * units removed. A unit missing on either side is not a difference.
+ */
+export function wrongUnit(written: string | undefined, key: string | undefined): string {
+  if (!written || !key) return "";
+  const pairs = byKeyPart(written, key);
+  if (!pairs) return wrongUnitIn(written, key);
+  const wrong = pairs.map(([p, k]) => wrongUnitIn(p, k));
+  return wrong.some(Boolean) ? wrong.join("; ") : "";
 }
 
 type Listed = { label: string; value: number };

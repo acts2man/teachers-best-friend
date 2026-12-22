@@ -298,6 +298,10 @@ export type Workspace = {
      * "Pick up where you left off" (lib/last-worked-on.ts). Stored whole with
      * settings: no column. */
     lastWorkedOn?: { classId: string; assessmentId: string; at: string };
+    /** First-login onboarding (lib/onboarding.ts). "new" only on an account
+     * created since it shipped; absent on every earlier one, which is never
+     * sent through it. */
+    onboarding?: { status: "new" | "started" | "skipped" | "done"; at: string; hideSteps?: boolean; home?: string };
   };
 };
 export type Priority = {

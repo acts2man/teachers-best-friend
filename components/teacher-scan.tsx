@@ -32,11 +32,13 @@ import { safePdfText } from "@/lib/pdf-text";
 import { frameworkOptions } from "@/lib/states";
 import { READ_NOTES } from "@/lib/read-notes";
 import { StandardsLoader } from "./teacher-classes";
+import { SharedStandardsNotice } from "./shared-standards";
 import { ScanCamera } from "./scan-camera";
 import {
   activeQuestions,
   mergeStudentResponses,
   parseAnswerKey,
+  unplacedNumbers,
   preparationGaps,
   confirmedGradesAtRisk,
   gradesClearedByReread,
@@ -436,6 +438,14 @@ export function ScanView() {
   async function saveStudentManually() {
     if (!chosen || !studentId || !prepared) return;
     const answers = parseAnswerKey(text, activeQuestions(chosen));
+    // Two question 1s and one "1.": saving would leave that answer out.
+    const unplaced = unplacedNumbers(text, activeQuestions(chosen));
+    if (unplaced.length) {
+      setError(
+        "This test uses number " + unplaced.join(", ") + " more than once. Type a line for each, in order, for example 1. 238. Leave a line empty after its number if nothing was written.",
+      );
+      return;
+    }
     if (text.trim() && !Object.keys(answers).length) {
       setError(
         "Start each answer with its question number, for example 1. 238.",
@@ -700,7 +710,7 @@ export function ScanView() {
           </p>
         )}
         {mode === "assignment" && (
-          <div className="scan-progress" aria-label="Assessment setup">
+          <div className="scan-progress" aria-label="Assessment setup" data-tour="scan-steps">
             <button
               onClick={() => setPhase(1)}
               aria-current={phase === 1 ? "step" : undefined}
@@ -863,7 +873,7 @@ export function ScanView() {
                   </div>
                 </div>
               ) : (
-              <div className="standards-menu">
+              <div className="standards-menu" data-tour="scan-standards">
                 <div className="target-picker-heading">
                   <div>
                     <h2>What should this assessment measure?</h2>
@@ -873,6 +883,7 @@ export function ScanView() {
                     {selected.length} selected
                   </Pill>
                 </div>
+                <SharedStandardsNotice framework={framework} grade={Number(grade)} />
                 {catalog.length > 0 ? (
                   <>
                     <label className="search-box standard-search">

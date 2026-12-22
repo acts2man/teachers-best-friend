@@ -3,9 +3,23 @@
 A made-up class with a known truth for every answer, so "how accurate is the grading?" has a
 number. No real student, paper or name is in it.
 
-**Status, 22 Dec 2026: built, and never run against the real model.** The place it was written
-could not reach OpenAI. Until a live run is recorded here, the app's grading accuracy is
-**not verified**.
+**Status, 22 Dec 2026: run three times against the real model, through the live site** (`34b5da2`,
+gpt-5.6-luna, a made-up teacher account, deleted afterwards). It did **not** pass its own bar,
+because wrong answers marked correct must be 0.
+
+| Of 96 answers | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Settled rightly, or left to the teacher where it should be | 93 | 92 | 92 |
+| Marked correct when it is not | 1 | 1 | 2 |
+| Right, but not read as a match (the teacher decides) | 1 | 2 | 2 |
+| No response, or scored blank when written | 0 | 0 | 0 |
+
+- Marked correct in every run: an erased "0.5" whose faint trace is still readable. It is the right
+  value, so whether it counts is a judgement.
+- Marked correct once: "4x + 7" for 2x + 7. The AI copied it rightly, then gave "2x+7" as the final
+  answer. The app now sends that to the teacher (`misreadFinal`).
+- Not read as a match: "1.25" and "1 1/4" for 5/4 (4 of the 5), and a messy "100" read as "10".
+- 90 of 96 answers got the same decision in all three runs. All three cost $0.056 together.
 
 ## Run it
 
@@ -50,10 +64,9 @@ would **store**, so its own checks are part of the result.
 
 ## What the app catches by itself (`--guards`, 22 Dec 2026)
 
-If the AI read everything rightly but called every answer a match, 11 of the 41 wrong answers
-would still be marked correct: words, letter choices, "any number between", an equation left
-unsolved, swapped parts, and "12 m³" for 12 cm³ (the AI is asked to leave units out of the final
-answer). For those kinds the AI's judgement is the only check before the teacher.
+If the AI read everything rightly but called every answer a match, 9 of the 41 wrong answers
+would still be marked correct: words, letter choices, "any number between", and an equation left
+unsolved. For those kinds the AI's judgement is the only check before the teacher.
 
 ## Limits
 
@@ -63,6 +76,7 @@ answer). For those kinds the AI's judgement is the only check before the teacher
 - 96 answers cannot prove a rare error is absent. Zero wrongly-correct in 41 wrong answers still
   allows a true rate of about 7% (95% confidence, rule of three).
 - Pages are clean and straight: no photos, shadows, folds or skew beyond half a degree.
+- The live run went one student per request, with names already matched.
 - Not covered: writing rubrics, graphic organizers with no key, diagrams, name matching, the
   assignment read, standards alignment, the app's second request for skipped answers and short multi-part answers, or several
   students in one request.

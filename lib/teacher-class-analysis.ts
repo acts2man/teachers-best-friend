@@ -279,6 +279,35 @@ export function writingTraitGrid(a: Assessment, students: Student[]): WritingTra
 }
 
 /**
+ * The standards on the test's questions that the class's list does not have, so
+ * the analysis has no row for them. Shown by code, never dropped in silence.
+ */
+export function standardsNotListed(a: Assessment, catalog: Standard[]): { code: string; questions: number }[] {
+  const known = new Set(catalog.map((s) => s.code));
+  const counts = new Map<string, number>();
+  for (const q of activeQuestions(a)) if (q.standard && !known.has(q.standard)) counts.set(q.standard, (counts.get(q.standard) ?? 0) + 1);
+  return [...counts].map(([code, questions]) => ({ code, questions })).sort((x, y) => x.code.localeCompare(y.code));
+}
+
+/** That, as one sentence, or "" when nothing is left out. */
+export function notListedNote(missing: { code: string; questions: number }[]): string {
+  if (!missing.length) return "";
+  const n = missing.reduce((sum, m) => sum + m.questions, 0);
+  return (
+    "Not included: " +
+    n +
+    (n === 1 ? " question on " : " questions on ") +
+    missing.map((m) => m.code).join(", ") +
+    ". " +
+    (missing.length === 1 ? "This standard is" : "These standards are") +
+    " not in this class's list. Add " +
+    (missing.length === 1 ? "it" : "them") +
+    " under Standards, or choose another standard for the " +
+    (n === 1 ? "question." : "questions.")
+  );
+}
+
+/**
  * Per-standard class breakdown for one assessment, computed from the
  * questions/responses already captured — no AI call. Only responses the
  * teacher has verified count toward mastery, since unverified answers
@@ -531,7 +560,7 @@ export function lessonFocus(
   return { dok, errorTypes };
 }
 
-export function classAnalysisReport(a: Assessment, analysis: StandardMastery[]) {
+export function classAnalysisReport(a: Assessment, analysis: StandardMastery[], leftOut = "") {
   const graded = analysis.reduce(
     (sum, row) => sum + MASTERY_LEVELS.reduce((n, l) => n + row.byLevel[l.level].length, 0),
     0,
@@ -551,6 +580,7 @@ export function classAnalysisReport(a: Assessment, analysis: StandardMastery[]) 
     analysis.length +
     " standard" +
     (analysis.length === 1 ? "" : "s") +
+    (leftOut ? "\n" + leftOut : "") +
     "\n\n" +
     analysis
       .map((row) => {

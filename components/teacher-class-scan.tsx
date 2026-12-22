@@ -2900,7 +2900,7 @@ export function ClassScanPanel({
       />
       {/* One guided path (Ricky and Michael): scan, match names, grade.
           Everything else is still here, under More options. */}
-      <ol className="guided-steps" aria-label="Steps">
+      <ol className="guided-steps" aria-label="Steps" data-tour="work-steps">
         <li className={step === 1 ? "is-current" : step > 1 ? "is-done" : ""}>
           <span>1</span> Scan student work
         </li>

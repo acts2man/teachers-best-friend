@@ -21,6 +21,7 @@ import {
   activeQuestions,
   applyAnswerKey,
   parseAnswerKey,
+  repeatedNumbers,
   preparationGaps,
 } from "@/lib/teacher-workflow";
 import {
@@ -112,6 +113,12 @@ export function AnswerKeyReview({
           (answers[q.id] || "").trim() === q.answer.trim(),
       )
     : [];
+
+  // A pasted key cannot say which question 1 it means when a test has two.
+  const repeated = repeatedNumbers(questions);
+  const repeatedNote = repeated.length
+    ? " This test uses number " + repeated.join(", ") + " more than once, so check " + (repeated.length > 1 ? "those answers" : "that answer") + " against the right question."
+    : "";
 
   /** Solve the generated key a second time and flag where the two differ. */
   async function checkKey(fresh = false) {
@@ -257,7 +264,7 @@ export function AnswerKeyReview({
         setAnswers((previous) => ({ ...previous, ...parsed }));
         setNotice(
           count +
-            " answers read from the PDF. Check them below, then confirm the key.",
+            " answers read from the PDF. Check them below, then confirm the key." + repeatedNote,
         );
       } else
         setNotice(
@@ -474,7 +481,7 @@ export function AnswerKeyReview({
             setAnswers((previous) => ({ ...previous, ...parsed }));
             setNotice(
               Object.keys(parsed).length +
-                " answers filled. Check them below before confirming.",
+                " answers filled. Check them below before confirming." + repeatedNote,
             );
           }}
         >

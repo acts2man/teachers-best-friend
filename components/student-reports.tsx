@@ -36,7 +36,7 @@ export function StudentReportsView() {
           <Action onClick={() => go("/students")}>Go to the roster</Action>
         </EmptyState>
       ) : (
-        <section className="panel student-report-picker">
+        <section className="panel student-report-picker" data-tour="report-picker">
           <label>
             Student
             <Pick

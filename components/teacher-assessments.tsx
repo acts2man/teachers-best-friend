@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { REQUIRE_CONFIRM_MATCHES } from "@/lib/grading-settings";
 import { useSearchParams } from "next/navigation";
 import { LAST_WORKED_ON_KEY } from "@/lib/last-worked-on";
+import { useTouring } from "./onboarding/tour-store";
 import { uprightPage } from "@/lib/image-prep";
 import { uploadFile } from "@/lib/upload-client";
 import { analyzeRequest } from "@/lib/analyze-client";
@@ -84,6 +85,8 @@ import {
   classAnalysis,
   dokGrid,
   classAnalysisReport,
+  notListedNote,
+  standardsNotListed,
   assessmentErrorTypes,
   forStudents,
   type ErrorTypeTally,
@@ -284,15 +287,19 @@ export function AssessmentView() {
   // opened on this device counts, even if nothing is saved on it.
   const openedId = params.get("id");
   const openedHere = !!openedId && w.assessments.some((a) => a.id === openedId);
+  // Not one the walkthrough opened: that is not work to come back to.
+  const touring = useTouring();
+  const toured = useRef<string | null>(null);
   useEffect(() => {
-    if (!openedId || !openedHere) return;
+    if (touring) toured.current = openedId;
+    if (!openedId || !openedHere || toured.current === openedId) return;
     try {
       localStorage.setItem(
         LAST_WORKED_ON_KEY,
         JSON.stringify({ classId: classroom.id, assessmentId: openedId, at: new Date().toISOString() }),
       );
     } catch {}
-  }, [openedId, openedHere, classroom.id]);
+  }, [openedId, openedHere, classroom.id, touring]);
   // Picked from the Assessment library: "skip straight to upload student
   // work" (Ricky, 27 Oct 2026), so the class-set upload is brought into view
   // -- on a phone it sits below the test's summary.
@@ -666,6 +673,9 @@ export function AssessmentView() {
       (subject === "All subjects" || x.subject === subject) &&
       x.title.toLowerCase().includes(query.toLowerCase()),
   );
+  // The walkthrough opens a ready sample test, never one of the teacher's own:
+  // opening those can start an AI read (lib/onboarding.ts).
+  const tourTest = filtered.find((x) => x.source === "sample" && preparationGaps(x).ready)?.id;
   return (
     <>
       {!a ? (
@@ -706,6 +716,7 @@ export function AssessmentView() {
                 <button
                   className="assignment-list-row"
                   key={item.id}
+                  data-tour={item.id === tourTest ? "open-test" : undefined}
                   onClick={() => go(next.href)}
                 >
                   <span className="document-icon">
@@ -1247,10 +1258,10 @@ export function AssessmentView() {
             </Tabs>
           ) : (
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="page-tabs assessment-tabs">
+            <TabsList className="page-tabs assessment-tabs" data-tour="test-tabs">
               <TabsTrigger value="questions">1. Assessment review</TabsTrigger>
-              <TabsTrigger value="key">2. Answer key</TabsTrigger>
-              <TabsTrigger value="responses">3. Student work</TabsTrigger>
+              <TabsTrigger value="key" data-tour="tab-key">2. Answer key</TabsTrigger>
+              <TabsTrigger value="responses" data-tour="tab-work">3. Student work</TabsTrigger>
               <TabsTrigger value="coverage">Standards report</TabsTrigger>
               <TabsTrigger value="analysis">Class analysis</TabsTrigger>
             </TabsList>
@@ -3335,14 +3346,15 @@ function ClassAnalysisPanel({
       />
     );
   const analysis = classAnalysis(a, students, catalog);
+  const leftOut = notListedNote(standardsNotListed(a, catalog));
   if (!analysis.length)
     return (
       <EmptyState
         title="No standards to analyze yet"
-        description="Assign standards to this assessment's questions, then class analysis appears here."
+        description={leftOut || "Assign standards to this assessment's questions, then class analysis appears here."}
       />
     );
-  const report = classAnalysisReport(a, analysis);
+  const report = classAnalysisReport(a, analysis, leftOut);
   const errorTypes = assessmentErrorTypes(a, students);
   // Answers across the class that have been read but not yet decided by the
   // teacher. They are not counted as zero anywhere; this just says the class
@@ -3392,6 +3404,12 @@ function ClassAnalysisPanel({
             still need grading. These aren’t counted as zero — the picture below
             is from graded answers only and will change as you finish.
           </p>
+        </div>
+      )}
+      {leftOut && (
+        <div className="review-notice" data-tone="warn" role="status">
+          <AlertCircle size={18} />
+          <p>{leftOut}</p>
         </div>
       )}
       {/* Every section and every group under a standard folds, open by

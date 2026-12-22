@@ -1,5 +1,6 @@
 "use client";
-import { MASTERY_LEVELS, levelClass, masteryLevelOf, type MasteryLevel } from "@/lib/mastery-levels";
+import { MASTERY_LEVELS, SCORE4_RANGES, levelClass, masteryLevel4, masteryLevelOf, masteryPercent, type MasteryLevel } from "@/lib/mastery-levels";
+import { scoreText, type StandardScore } from "@/lib/rubric-evidence";
 import {useState,type ReactNode} from "react";
 import {ArrowUpRight,ArrowRight,Lightbulb,FileText,ChevronDown} from "lucide-react";
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select";
@@ -9,13 +10,20 @@ import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@
 import type {Student} from "@/lib/teacher-types";
 export function Pick({value,onChange,options,label,className="",disabled=false}:{value:string;onChange:(value:string)=>void;options:(string|{value:string;label:string})[];label:string;className?:string;disabled?:boolean}){return <Select value={value||"__none"} onValueChange={v=>onChange(v==="__none"?"":v)} disabled={disabled}><SelectTrigger aria-label={label} className={"pick "+className}><SelectValue placeholder={label}/></SelectTrigger><SelectContent>{options.map(o=>{const v=typeof o==="string"?o:o.value;return <SelectItem key={v} value={v||"__none"}>{typeof o==="string"?o:o.label}</SelectItem>})}</SelectContent></Select>}
 export function Pill({children,tone="neutral"}:{children:ReactNode;tone?:string}){return <span className={"pill "+tone}>{children}</span>}
-export function Action({children,onClick,variant="",disabled=false,className="",type="button"}:{children:ReactNode;onClick?:()=>void;variant?:string;disabled?:boolean;className?:string;type?:"button"|"submit"}){return <button type={type} className={"action "+variant+" "+className} onClick={onClick} disabled={disabled}>{children}</button>}
+export function Action({children,onClick,variant="",disabled=false,className="",type="button",tour}:{children:ReactNode;onClick?:()=>void;variant?:string;disabled?:boolean;className?:string;type?:"button"|"submit";/** What the walkthrough lights it as (lib/onboarding.ts). */tour?:string}){return <button type={type} data-tour={tour} className={"action "+variant+" "+className} onClick={onClick} disabled={disabled}>{children}</button>}
 export function PageTitle({eyebrow,title,description,children}:{eyebrow:string;title:string;description:string;children?:ReactNode}){return <div className="page-heading"><div><h1>{title}</h1><p>{description}</p></div><div className="heading-actions">{children}</div></div>}
 export function SectionTitle({title,description,children}:{title:string;description?:string;children?:ReactNode}){return <div className="section-heading"><div><h2>{title}</h2>{description&&<p>{description}</p>}</div>{children}</div>}
 export function Avatar({student,size=""}:{student:Pick<Student,"name"|"color">;size?:string}){return <span className={"avatar "+size} style={{background:student.color}} title={student.name}>{student.name.split(" ").slice(0,2).map(n=>n[0]).join("")}</span>}
 export function AvatarStack({students,limit=4}:{students:Student[];limit?:number}){return <div className="avatar-stack">{students.slice(0,limit).map(s=><Avatar key={s.id} student={s} size="small"/>)}{students.length>limit&&<span className="avatar small more">+{students.length-limit}</span>}</div>}
 export function Meter({value,tone=""}:{value:number;tone?:string}){return <Progress aria-label={value+" percent"} value={value} className={"meter "+tone}/>}
 export function Score({value,title}:{value:number|null;title?:string}){return <span title={value===null?title:undefined} className={"score "+(value===null?"unknown":value>=80?"good":value>=65?"medium":"low")}>{value===null?"—":value+"%"}</span>}
+/** A score on a standard as it is shown everywhere in a student's history: a
+ * percentage, or "2.0 / 4" when it rests on rubric scores alone. */
+export function ScorePill({score}:{score:StandardScore|null}){
+  if(!score||score.score4===null)return <MasteryScore value={score?masteryPercent(score.percent):null}/>;
+  const l=masteryLevel4(score.score4);
+  return <span title={l.level+" ("+SCORE4_RANGES[l.level]+")"} className={"score score-of-4 level-"+l.tone}>{scoreText(score)}</span>;
+}
 /** A mastery percentage, coloured by its level (lib/mastery-levels.ts). Use
  * this, not Score, for anything a student has mastered or not: Score is for
  * other percentages (alignment, name-match confidence). */
