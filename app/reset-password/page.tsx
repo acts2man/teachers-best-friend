@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BookOpen, LoaderCircle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { authMessage } from "@/lib/auth-messages";
+import { BrandLogo } from "@/components/brand-logo";
 
 /**
  * Where a password-reset email lands. The link goes through /auth/callback,
@@ -69,12 +70,7 @@ export default function ResetPasswordPage() {
     <main className="auth-page">
       <section className="auth-story">
         <Link className="auth-brand" href="/">
-          <span className="brand-mark">
-            <img src="/brand/teacher-book.png" alt="" width="44" height="44" />
-          </span>
-          <span>
-            a teacher’s<strong>best friend.</strong>
-          </span>
+          <BrandLogo plate />
         </Link>
         <div>
           <p className="eyebrow">YOUR PRIVATE TEACHING WORKSPACE</p>
