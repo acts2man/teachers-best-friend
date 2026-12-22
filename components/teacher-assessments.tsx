@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { REQUIRE_CONFIRM_MATCHES } from "@/lib/grading-settings";
 import { useSearchParams } from "next/navigation";
 import { LAST_WORKED_ON_KEY } from "@/lib/last-worked-on";
-import { useTourStep } from "./onboarding/tour-store";
+import { useTouring } from "./onboarding/tour-store";
 import { uprightPage } from "@/lib/image-prep";
 import { uploadFile } from "@/lib/upload-client";
 import { analyzeRequest } from "@/lib/analyze-client";
@@ -288,9 +288,11 @@ export function AssessmentView() {
   const openedId = params.get("id");
   const openedHere = !!openedId && w.assessments.some((a) => a.id === openedId);
   // Not one the walkthrough opened: that is not work to come back to.
-  const touring = useTourStep() !== null;
+  const touring = useTouring();
+  const toured = useRef<string | null>(null);
   useEffect(() => {
-    if (!openedId || !openedHere || touring) return;
+    if (touring) toured.current = openedId;
+    if (!openedId || !openedHere || toured.current === openedId) return;
     try {
       localStorage.setItem(
         LAST_WORKED_ON_KEY,

@@ -75,7 +75,7 @@ import {
 } from "@/lib/quota-client";
 import { BrandLogo } from "@/components/brand-logo";
 import { Onboarding } from "@/components/onboarding/onboarding";
-import { useTourStep } from "@/components/onboarding/tour-store";
+import { useTouring } from "@/components/onboarding/tour-store";
 // Ricky's menu (23 Oct 2026): New Assessment on top (the button above this
 // list), then these, in this order. Every page that left the menu stays one
 // tap away: All assessments from Overview and the Assessment Library, the
@@ -197,7 +197,7 @@ export default function TeacherApp({ view }: { view: string }) {
   // mid-generate spent the credit and dropped the lesson (Ricky, 7 Nov 2026).
   const [lessonGenerating, setLessonGenerating] = useState(false);
   const router = useRouter();
-  const touring = useTourStep() !== null;
+  const touring = useTouring();
 
   /**
    * Leave a "view as" session.

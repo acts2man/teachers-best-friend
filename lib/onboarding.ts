@@ -30,19 +30,19 @@ export function ownClass(w: Pick<Workspace, "classes">) {
 }
 
 /**
- * The walkthrough finished. A new teacher standing in the sample class is moved
- * to their own, so their first real work never lands among the made-up
- * students. An existing teacher keeps the class they were in, and is not
- * handed a set-up list they never asked for.
+ * Onboarding is over: finished, or skipped at any point. A new teacher standing
+ * in the sample class is moved to their own, so their first real work never
+ * lands among the made-up students. An existing teacher keeps the class they
+ * were in, and is not handed a set-up list they never asked for.
  */
-export function finishWalkthrough(w: Workspace, now: Date = new Date()): Workspace {
+export function endOnboarding(w: Workspace, status: "skipped" | "done", now: Date = new Date()): Workspace {
   if (!w.settings.onboarding) {
-    const next = withOnboarding(w, "done", now);
+    const next = withOnboarding(w, status, now);
     return { ...next, settings: { ...next.settings, onboarding: { ...next.settings.onboarding!, hideSteps: true } } };
   }
   const active = w.classes.find((c) => c.id === w.activeClassId);
   const own = ownClass(w);
-  return withOnboarding(active?.demo && own ? { ...w, activeClassId: own.id } : w, "done", now);
+  return withOnboarding(active?.demo && own ? { ...w, activeClassId: own.id } : w, status, now);
 }
 
 /* ------------------------------------------------------------ the set-up list */
@@ -79,7 +79,8 @@ export type TourContext = {
   sample: boolean;
   phone: boolean;
   students: number;
-  assessments: number;
+  /** The class has a sample test that is ready to open. */
+  test: boolean;
 };
 
 export type TourStep = {
@@ -98,8 +99,12 @@ export type TourStep = {
   menu?: boolean;
   /** Passed over quietly when its target is not on the screen. */
   optional?: boolean;
+  /** Whether a test has to be open, or the list of them showing. */
+  test?: "open" | "list";
   when?: (c: TourContext) => boolean;
 };
+
+const inSample = (c: TourContext) => c.sample && c.test;
 
 /**
  * In the order a teacher works: class, test, key, student work, lesson, report.
@@ -127,11 +132,11 @@ export const TOUR_STEPS: TourStep[] = [
 
   { id: "go-library", part: "Grading", target: "nav-library", menu: true, title: "Your tests", text: "Tests you’ve set up are kept in the Assessment Library, ready to use again with another class.", tap: "Tap Assessment Library" },
   { id: "go-tests", part: "Grading", path: "/library", target: "all-assessments", title: "Every test", text: "This lists every test in the class, including any you haven’t finished setting up.", tap: "Tap All assessments" },
-  { id: "go-test", part: "Grading", path: "/assessments", target: "open-test", when: (c) => c.sample && c.assessments > 0, title: "Open a sample test", text: "These students and their answers are made up, so there’s nothing here you can spoil.", tap: "Tap this test" },
-  { id: "test-tabs", part: "Grading", path: "/assessments", target: "test-tabs", when: (c) => c.sample && c.assessments > 0, title: "Inside a test", text: "The tabs run in order: check the questions, confirm the answer key, then add student work." },
-  { id: "go-key", part: "Grading", path: "/assessments", target: "tab-key", when: (c) => c.sample && c.assessments > 0, title: "The answer key", text: "The app grades against your key and nothing else. It won’t start until you confirm the key.", tap: "Tap Answer key" },
-  { id: "go-work", part: "Grading", path: "/assessments", target: "tab-work", when: (c) => c.sample && c.assessments > 0, title: "Student work", text: "Next is where you add your students’ papers.", tap: "Tap Student work" },
-  { id: "work-steps", part: "Grading", path: "/assessments", target: "work-steps", optional: true, when: (c) => c.sample && c.assessments > 0, title: "Scan, match, grade", text: "Photograph the stack of papers. The app reads the name on each one, and you check the matches. Then you go through the answers and have the last word on every grade." },
+  { id: "go-test", part: "Grading", path: "/assessments", target: "open-test", test: "list", when: inSample, title: "Open a sample test", text: "These students and their answers are made up, so there’s nothing here you can spoil.", tap: "Tap this test" },
+  { id: "test-tabs", part: "Grading", path: "/assessments", target: "test-tabs", test: "open", when: inSample, title: "Inside a test", text: "The tabs run in order: check the questions, confirm the answer key, then add student work." },
+  { id: "go-key", part: "Grading", path: "/assessments", target: "tab-key", test: "open", when: inSample, title: "The answer key", text: "The app grades against your key and nothing else. It won’t start until you confirm the key.", tap: "Tap Answer key" },
+  { id: "go-work", part: "Grading", path: "/assessments", target: "tab-work", test: "open", when: inSample, title: "Student work", text: "Next is where you add your students’ papers.", tap: "Tap Student work" },
+  { id: "work-steps", part: "Grading", path: "/assessments", target: "work-steps", optional: true, test: "open", when: inSample, title: "Scan, match, grade", text: "Photograph the stack of papers. The app reads the name on each one, and you check the matches. Then you go through the answers and have the last word on every grade." },
 
   { id: "go-lessons", part: "Lesson Planning", target: "nav-lessons", menu: true, title: "What to teach next", text: "Once a test is graded, this is where the results become a lesson.", tap: "Tap Lesson Planning" },
   { id: "grid", part: "Lesson Planning", path: "/lessons", target: "super-grid", title: "The class at a glance", text: "Each row is a group of standards. The columns go from simple recall to deeper thinking. Red needs reteaching, and blue is ready for more." },
@@ -151,8 +156,9 @@ export const TOUR_PARTS = TOUR_STEPS.reduce<{ part: string; first: string }[]>((
   return parts;
 }, []);
 
-export function stepsFor(c: TourContext): TourStep[] {
-  return TOUR_STEPS.filter((s) => !s.when || s.when(c));
+/** The steps for this screen and class, or just one part of them. */
+export function stepsFor(c: TourContext, part?: string): TourStep[] {
+  return TOUR_STEPS.filter((s) => (!s.when || s.when(c)) && (!part || s.part === part));
 }
 
 /** The step to show for a remembered id: itself, or the next one that still

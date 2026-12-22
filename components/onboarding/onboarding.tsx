@@ -1,56 +1,66 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Check, Compass, Play } from "lucide-react";
-import { TOUR_PARTS, finishWalkthrough, setupItems, withOnboarding, type OnboardingStatus, type SetupItem } from "@/lib/onboarding";
+import { TOUR_PARTS, endOnboarding, ownClass, setupItems, withOnboarding, type SetupItem } from "@/lib/onboarding";
 import { frameworkOptions } from "@/lib/states";
 import type { GradingMode } from "@/lib/grading-mode";
 import { ClassGradingModeField } from "../grading-mode-choice";
 import { useTeacher } from "../teacher-context";
 import { Action, Modal, Pick } from "../teacher-shared";
-import { setTourStep, useTourStep } from "./tour-store";
+import { closeWelcome, setTour, useTour, useWelcomeClosed } from "./tour-store";
 import { Walkthrough } from "./walkthrough";
 
 /** Welcome on a new account, and the walkthrough on any. One of these sits in the app shell. */
 export function Onboarding() {
   const { w, readOnly, save, go } = useTeacher();
-  const step = useTourStep();
-  const [closed, setClosed] = useState(false);
-  if (step)
-    return (
-      <Walkthrough
-        step={step}
-        onStep={setTourStep}
-        onLeave={() => {
-          setTourStep(null);
-          // An existing teacher having a look has nothing to record.
-          if (!readOnly && w.settings.onboarding?.status === "started") void save(withOnboarding(w, "skipped"));
-        }}
-        onFinish={async () => {
-          setTourStep(null);
-          if (!readOnly) await save(finishWalkthrough(w));
-          go("/app");
-        }}
-      />
-    );
+  const tour = useTour();
+  const closed = useWelcomeClosed();
   // Never over someone else's account: "View as teacher" is read-only.
-  if (closed || readOnly || w.settings.onboarding?.status !== "new") return null;
-  return <Welcome onClose={() => setClosed(true)} />;
+  useEffect(() => {
+    if (readOnly && tour) setTour(null);
+  }, [readOnly, tour]);
+  if (readOnly) return null;
+  if (tour) {
+    const status = w.settings.onboarding?.status;
+    const stop = () => {
+      // Off the sample test first, so the save does not make it the test to
+      // pick up again on Overview (lib/last-worked-on.ts).
+      if (window.location.pathname === "/assessments") go("/assessments");
+      setTour(null);
+    };
+    const leave = () => {
+      stop();
+      // Someone having a second look has nothing to record.
+      if (status === "new" || status === "started") void save(endOnboarding(w, "skipped"));
+    };
+    const finish = async () => {
+      stop();
+      await save(endOnboarding(w, "done"));
+      go("/app");
+    };
+    return <Walkthrough tour={tour} onMove={setTour} onLeave={leave} onFinish={tour.part ? leave : finish} />;
+  }
+  if (closed || w.settings.onboarding?.status !== "new") return null;
+  return <Welcome />;
 }
 
-/** Starts the walkthrough, at the beginning or at one part. */
+/** Starts the walkthrough: all of it, or one part on its own. */
 export function useStartWalkthrough() {
-  const { w, readOnly, save, go } = useTeacher();
-  return (from = TOUR_PARTS[0].first) => {
-    if (from === TOUR_PARTS[0].first) go("/app");
-    setTourStep(from);
-    const status = w.settings.onboarding?.status;
-    if (!readOnly && status && status !== "started" && status !== "done") void save(withOnboarding(w, "started"));
+  const { w, readOnly, save, go, busy } = useTeacher();
+  return async (part?: string) => {
+    if (readOnly || busy) return;
+    if (part) return setTour({ step: TOUR_PARTS.find((p) => p.part === part)!.first, part });
+    // Saved before moving: the next screen starts from what is saved by then.
+    if (w.settings.onboarding?.status === "skipped") await save(withOnboarding(w, "started"));
+    go("/app");
+    setTour({ step: TOUR_PARTS[0].first });
   };
 }
 
-function Welcome({ onClose }: { onClose: () => void }) {
+function Welcome() {
   const { w, save, busy } = useTeacher();
-  const [page, setPage] = useState<"you" | "class" | "look">("you");
+  // A refresh after the class was made comes back to the last question.
+  const [page, setPage] = useState<"you" | "class" | "look">(() => (ownClass(w) ? "look" : "you"));
   const [teacher, setTeacher] = useState(w.settings.teacherName);
   const [school, setSchool] = useState(w.settings.school);
   const [name, setName] = useState("");
@@ -60,25 +70,26 @@ function Welcome({ onClose }: { onClose: () => void }) {
   // Kept here, not saved, until the class page is answered: one save for both.
   const named = { ...w, settings: { ...w.settings, teacherName: teacher.trim(), school: school.trim() } };
 
-  async function leave(status: OnboardingStatus) {
-    // Closed at once; a save that fails says so itself, and the welcome is
-    // offered again next time rather than being lost.
-    onClose();
-    await save(withOnboarding(named, status));
+  function skip() {
+    closeWelcome();
+    void save(endOnboarding(named, "skipped"));
   }
   async function createClass() {
     if (!name.trim()) return;
     const made = {
       ...named,
       // The sample class stays open: the walkthrough needs a class with results
-      // in it. finishWalkthrough moves the teacher to this one at the end.
+      // in it. endOnboarding moves the teacher to this one at the end.
       classes: [...w.classes, { id: crypto.randomUUID(), name: name.trim(), grade: Number(grade), framework, demo: false, gradingMode: mode }],
     };
     if (await save(made)) setPage("look");
   }
-  function begin() {
-    void leave("started");
-    setTourStep(TOUR_PARTS[0].first);
+  async function begin() {
+    // Waited for, so the first screen change does not start from an older
+    // save. One that fails says so itself, and the walkthrough goes on.
+    await save(withOnboarding(named, "started"));
+    closeWelcome();
+    setTour({ step: TOUR_PARTS[0].first });
   }
 
   const pages = {
@@ -88,7 +99,7 @@ function Welcome({ onClose }: { onClose: () => void }) {
   } as const;
   const at = page === "you" ? 1 : page === "class" ? 2 : 3;
   return (
-    <Modal open onClose={() => void leave("skipped")} title={pages[page][0]} description={pages[page][1]}>
+    <Modal open onClose={skip} title={pages[page][0]} description={pages[page][1]}>
       <div className="welcome" data-page={page}>
         <p className="welcome-count">Step {at} of 3</p>
         {page === "you" && (
@@ -102,7 +113,7 @@ function Welcome({ onClose }: { onClose: () => void }) {
               <input value={school} maxLength={200} autoComplete="organization" onChange={(e) => setSchool(e.target.value)} />
             </label>
             <div className="welcome-actions">
-              <button type="button" className="welcome-skip" onClick={() => void leave("skipped")}>Skip setup</button>
+              <button type="button" className="welcome-skip" onClick={skip}>Skip setup</button>
               <Action type="submit">Continue <ArrowRight size={16} /></Action>
             </div>
           </form>
@@ -136,8 +147,8 @@ function Welcome({ onClose }: { onClose: () => void }) {
               <li><Check size={16} /> Stop whenever you like. You can start it again from How to use.</li>
             </ul>
             <div className="welcome-actions">
-              <button type="button" className="welcome-skip" onClick={() => void leave("skipped")}>I’ll look around myself</button>
-              <Action onClick={begin}><Play size={16} /> Show me around</Action>
+              <button type="button" className="welcome-skip" onClick={skip}>I’ll look around myself</button>
+              <Action disabled={busy} onClick={() => void begin()}><Play size={16} /> Show me around</Action>
             </div>
           </>
         )}
@@ -148,7 +159,7 @@ function Welcome({ onClose }: { onClose: () => void }) {
 
 /** Overview, for a new teacher: what is left to set up. */
 export function SetupList() {
-  const { w, classroom, save, go, busy, readOnly } = useTeacher();
+  const { w, classroom, save, go, busy } = useTeacher();
   const start = useStartWalkthrough();
   const items = setupItems(w);
   const next = items.find((i) => !i.done);
@@ -156,7 +167,7 @@ export function SetupList() {
   const seen = w.settings.onboarding?.status === "done";
   async function open(item: SetupItem) {
     // Never into the sample class: these are about the teacher's own.
-    const own = w.classes.find((c) => !c.demo);
+    const own = ownClass(w);
     if (classroom.demo && own && !(await save({ ...w, activeClassId: own.id }))) return;
     go(item.href);
   }
@@ -168,7 +179,7 @@ export function SetupList() {
           <p>{finished} of {items.length} done</p>
         </div>
         {!seen && (
-          <Action variant="secondary small" onClick={() => start()}>
+          <Action variant="secondary small" disabled={busy} onClick={() => void start()}>
             <Play size={14} /> Show me around
           </Action>
         )}
@@ -189,23 +200,23 @@ export function SetupList() {
           </li>
         ))}
       </ol>
-      {!readOnly && (
-        <button
-          type="button"
-          className="text-link"
-          disabled={busy}
-          onClick={() => void save({ ...w, settings: { ...w.settings, onboarding: { ...w.settings.onboarding!, hideSteps: true } } })}
-        >
-          Hide this list
-        </button>
-      )}
+      <button
+        type="button"
+        className="text-link"
+        disabled={busy}
+        onClick={() => void save({ ...w, settings: { ...w.settings, onboarding: { ...w.settings.onboarding!, hideSteps: true } } })}
+      >
+        Hide this list
+      </button>
     </section>
   );
 }
 
 /** How to use: the whole walkthrough again, or one part of it. */
 export function WalkthroughReplay() {
+  const { readOnly, busy } = useTeacher();
   const start = useStartWalkthrough();
+  if (readOnly) return null;
   return (
     <section className="panel walkthrough-replay" data-tour="walkthrough-replay">
       <span className="soft-icon"><Compass size={20} /></span>
@@ -213,9 +224,9 @@ export function WalkthroughReplay() {
         <h2>Let the app show you</h2>
         <p>It lights up one thing at a time and tells you what to tap. It uses no credits.</p>
         <div className="walkthrough-parts">
-          <Action onClick={() => start()}><Play size={16} /> Start the walkthrough</Action>
+          <Action disabled={busy} onClick={() => void start()}><Play size={16} /> Start the walkthrough</Action>
           {TOUR_PARTS.slice(1, -2).map((p) => (
-            <Action key={p.part} variant="secondary small" onClick={() => start(p.first)}>{p.part}</Action>
+            <Action key={p.part} variant="secondary small" onClick={() => void start(p.part)}>{p.part}</Action>
           ))}
         </div>
       </div>

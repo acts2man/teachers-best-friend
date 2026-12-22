@@ -27,7 +27,7 @@ import { SetupList, useStartWalkthrough } from "./onboarding/onboarding";
 const GUIDE_KEY = "tbf-guide-dismissed";
 
 export default function HomeView() {
-  const { w, classroom, assessments, go, save, busy } = useTeacher();
+  const { w, classroom, assessments, go, save, busy, readOnly } = useTeacher();
   // Ricky's menu (23 Oct 2026): Overview jumps back into the last class and
   // test the teacher was working on (lib/last-worked-on.ts).
   const [onDevice] = useState(() => {
@@ -70,7 +70,7 @@ export default function HomeView() {
         title="Your workspace"
         description="Check the work. Find the gap. Choose what helps."
       />
-      {showsSetup(w) ? (
+      {readOnly ? null : showsSetup(w) ? (
         <SetupList />
       ) : showGuide && (
         <div className="getting-started" role="note">

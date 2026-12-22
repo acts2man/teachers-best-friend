@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, Hand } from "lucide-react";
 import { TOUR_STEPS, resolveStep, stepsFor } from "@/lib/onboarding";
 import { useSidebar } from "../ui/sidebar";
+import { preparationGaps } from "@/lib/teacher-workflow";
 import { useTeacher } from "../teacher-context";
 import { Action } from "../teacher-shared";
+import type { Tour } from "./tour-store";
 
 type Box = { top: number; left: number; width: number; height: number };
 const PAD = 7;
@@ -17,7 +19,9 @@ const OPTIONAL_MS = 1500;
 /** A tap that has not brought its screen up by now is helped along. */
 const ARRIVE_MS = 2500;
 /** Anything else missing by now: say so, and offer the way on. */
-const LOST_MS = 9000;
+const LOST_MS = 7000;
+/** Nobody waits longer than this without a way out on the screen. */
+const SLOW_MS = 1600;
 
 /** The credits meter's old class name, until its own data-tour is in. */
 const FALLBACK: Record<string, string> = { credits: ".quota-meter" };
@@ -51,14 +55,37 @@ function placeCard(box: Box | null, w: number, h: number): CSSProperties {
   const H = window.innerHeight;
   if (!box) return { top: Math.max(EDGE, (H - h) / 2), left: (W - w) / 2 };
   const clampX = (x: number) => Math.min(Math.max(EDGE, x), W - w - EDGE);
-  const clampY = (y: number) => Math.min(Math.max(EDGE, y), H - h - EDGE);
+  const clampY = (y: number) => Math.max(EDGE, Math.min(y, H - h - EDGE));
   const right = box.left + box.width;
   const bottom = box.top + box.height;
   if (W - right >= w + GAP + EDGE) return { top: clampY(box.top), left: right + GAP };
   if (H - bottom >= h + GAP + EDGE) return { top: bottom + GAP, left: clampX(box.left) };
   if (box.top >= h + GAP + EDGE) return { top: box.top - h - GAP, left: clampX(box.left) };
   if (box.left >= w + GAP + EDGE) return { top: clampY(box.top), left: box.left - w - GAP };
-  return { top: box.top > H - bottom + 40 ? EDGE : H - h - EDGE, left: clampX(W - w - EDGE) };
+  // No clear side: the corner that covers least of it, the bottom ones first.
+  let best: { top: number; left: number; over: number } | undefined;
+  for (const top of [Math.max(EDGE, H - h - EDGE), EDGE])
+    for (const left of [clampX(W), EDGE]) {
+      const over = Math.max(0, Math.min(right, left + w) - Math.max(box.left, left)) * Math.max(0, Math.min(bottom, top + h) - Math.max(box.top, top));
+      if (!best || over < best.over) best = { top, left, over };
+    }
+  return { top: best!.top, left: best!.left };
+}
+
+/** Takes everything but the card, and what is to be tapped, out of reach of a
+ * screen reader as the cover does for a finger. Gives back the way to undo it. */
+function isolate(keep: HTMLElement | null): () => void {
+  const off: Element[] = [];
+  for (let node: Element = keep ?? document.body; ; node = node.parentElement!) {
+    const around = node === document.body ? (keep ? [] : [...node.children]) : [...node.parentElement!.children].filter((x) => x !== node);
+    for (const el of around)
+      if (!el.classList.contains("tour") && !el.hasAttribute("inert")) {
+        el.setAttribute("inert", "");
+        off.push(el);
+      }
+    if (node === document.body || node.parentElement === document.body) break;
+  }
+  return () => off.forEach((el) => el.removeAttribute("inert"));
 }
 
 /** Bring it into view, leaving room for the card on a phone. */
@@ -66,7 +93,7 @@ function reveal(el: HTMLElement, inMenu: boolean) {
   if (inMenu) return el.scrollIntoView({ block: "nearest" });
   const r = el.getBoundingClientRect();
   const head = PAD + 5;
-  const room = window.innerHeight * (window.innerWidth < 768 ? 0.55 : 0.85);
+  const room = window.innerHeight * (window.innerHeight < 500 ? 0.3 : window.innerWidth < 768 ? 0.55 : 0.85);
   if (r.top >= head && r.bottom <= room) return;
   el.style.scrollMarginTop = head + "px";
   el.scrollIntoView({ block: "start" });
@@ -78,34 +105,35 @@ function reveal(el: HTMLElement, inMenu: boolean) {
  * covered, so the only thing a teacher can tap is the one being shown, and on a
  * step that only explains, not even that.
  */
-export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: string; onStep: (id: string) => void; onLeave: () => void; onFinish: () => void }) {
+export function Walkthrough({ tour, onMove, onLeave, onFinish }: { tour: Tour; onMove: (to: Tour) => void; onLeave: () => void; onFinish: () => void }) {
   const { classroom, students, assessments, go } = useTeacher();
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const pathname = usePathname();
-  const steps = stepsFor({ sample: classroom.demo, phone: isMobile, students: students.length, assessments: assessments.length });
-  const step = resolveStep(steps, id);
+  const steps = stepsFor(
+    { sample: classroom.demo, phone: isMobile, students: students.length, test: assessments.some((a) => a.source === "sample" && preparationGaps(a).ready) },
+    tour.part,
+  );
+  const step = resolveStep(steps, tour.step);
   const index = steps.indexOf(step);
   const [box, setBox] = useState<Box | null>(null);
-  const [lost, setLost] = useState(false);
+  const [wait, setWait] = useState<"" | "slow" | "lost">("");
+  const lost = wait === "lost";
   const [place, setPlace] = useState<CSSProperties>({});
   const card = useRef<HTMLDivElement>(null);
   const target = useRef<HTMLElement | null>(null);
-  // Which way the teacher is going, so a thing that is not there is passed over
-  // in the same direction.
-  const back = useRef(false);
-  const ready = !step.target || box !== null || lost;
+  const ready = !step.target || box !== null || wait !== "";
+  const lastStep = index === steps.length - 1;
 
   function move(by: 1 | -1) {
     const next = steps[index + by];
-    if (!next) return;
-    back.current = by === -1;
-    onStep(next.id);
+    if (next) onMove({ ...tour, step: next.id, back: by === -1 });
+    else if (by === 1) onFinish();
   }
   // The latest of everything the frame loop below reads, so it is started once
   // for a step and not on every render.
-  const live = useRef({ move, go, pathname, isMobile, openMobile, setOpenMobile });
+  const live = useRef({ move, onMove, tour, go, pathname, isMobile, openMobile, setOpenMobile });
   useLayoutEffect(() => {
-    live.current = { move, go, pathname, isMobile, openMobile, setOpenMobile };
+    live.current = { move, onMove, tour, go, pathname, isMobile, openMobile, setOpenMobile };
   });
 
   useEffect(() => {
@@ -115,6 +143,8 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
     let sent = false;
     let last = "";
     let answered = false;
+    let kept: HTMLElement | null = null;
+    let release = isolate(null);
     const began = performance.now();
     target.current = null;
     const look = () => {
@@ -124,9 +154,23 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
       // The drawer is opened for a step inside it, and closed for any other.
       if (now.isMobile && now.openMobile !== Boolean(step.menu) && !answered) now.setOpenMobile(Boolean(step.menu));
       if (!step.target) return;
-      const here = !step.path || step.path === now.pathname;
+      const there = !step.path || step.path === now.pathname;
+      const opened = new URLSearchParams(window.location.search).has("id");
+      // Back at a step inside a test that has since been closed: open it again.
+      if (there && step.test === "open" && !opened && !answered) {
+        answered = true;
+        now.onMove({ ...now.tour, step: "go-test", back: false });
+        return;
+      }
+      const here = there && !(step.test === "list" && opened);
       const el = here ? find(step.target) : null;
       target.current = el;
+      const keep = step.tap ? el : null;
+      if (keep !== kept) {
+        release();
+        release = isolate(keep);
+        kept = keep;
+      }
       if (!el) {
         if (last) {
           last = "";
@@ -135,13 +179,13 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
           setBox(null);
         }
         if (answered) return;
-        if (!here && !sent && waited > ARRIVE_MS) {
+        if (!here && !sent && (now.tour.back || there || waited > ARRIVE_MS)) {
           sent = true;
           now.go(step.path!);
         } else if (here && step.optional && waited > OPTIONAL_MS) {
           answered = true;
-          now.move(back.current ? -1 : 1);
-        } else if (waited > LOST_MS) setLost(true);
+          now.move(now.tour.back ? -1 : 1);
+        } else if (waited > SLOW_MS) setWait(waited > LOST_MS ? "lost" : "slow");
         return;
       }
       // Twice: at once, and again when what is above it has finished loading.
@@ -156,7 +200,7 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
       const key = [next.top, next.left, next.width, next.height].join();
       if (key !== last) {
         last = key;
-        setLost(false);
+        setWait("");
         setBox(next);
       }
     };
@@ -181,8 +225,9 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
       cancelAnimationFrame(frame);
       document.removeEventListener("mousedown", onPress, true);
       document.removeEventListener("click", onClick, true);
+      release();
       setBox(null);
-      setLost(false);
+      setWait("");
     };
   }, [step]);
 
@@ -193,20 +238,22 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
     put();
     window.addEventListener("resize", put);
     return () => window.removeEventListener("resize", put);
-  }, [box, step, ready]);
+  }, [box, step, ready, wait]);
 
   // Read out, and where the keyboard is, as each step comes up.
   useEffect(() => {
     if (ready) card.current?.focus({ preventScroll: true });
-  }, [ready, step]);
+  }, [ready, step, wait]);
 
+  // The end of the last step is the end of the walkthrough, however it is closed.
+  const end = lastStep ? onFinish : onLeave;
   // The keyboard reaches the card and the lit thing, and nothing covered.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onLeave();
+        end();
         return;
       }
       if (e.key !== "Tab" || !card.current) return;
@@ -218,9 +265,8 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [step, onLeave]);
+  }, [step, end]);
 
-  const lastStep = index === steps.length - 1;
   function next() {
     if (lastStep) return onFinish();
     // The same tap the teacher would have made, for one who would rather press Next.
@@ -232,7 +278,7 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
     // Not found: on to the next part, since the rest of this one is likely missing too.
     const from = TOUR_STEPS.indexOf(step);
     const part = lost ? steps.find((s) => TOUR_STEPS.indexOf(s) > from && s.part !== step.part) : undefined;
-    if (part) return onStep(part.id);
+    if (part) return onMove({ ...tour, step: part.id, back: false });
     move(1);
   }
 
@@ -252,26 +298,28 @@ export function Walkthrough({ step: id, onStep, onLeave, onFinish }: { step: str
         <div className="tour-cover dim" style={{ inset: 0 }} />
       )}
       {ready && (
-        <div ref={card} className="tour-card" style={place} role="dialog" aria-labelledby="tour-title" aria-describedby="tour-text" tabIndex={-1}>
+        <div ref={card} className="tour-card" style={place} role="dialog" aria-modal={!step.tap || undefined} aria-labelledby="tour-title" aria-describedby="tour-text" tabIndex={-1}>
           <p className="tour-part">{step.part}</p>
           <h2 id="tour-title">{step.title}</h2>
           <p id="tour-text">
-            {lost ? "This part isn’t on your screen right now, so let’s move on." : step.text}
-            {step.tap && !lost && <strong className="tour-tap"><Hand size={16} aria-hidden="true" /> {step.tap}</strong>}
+            {lost ? "This part isn’t on your screen right now, so let’s move on." : wait ? "One moment, this screen is still opening." : step.text}
+            {step.tap && !wait && <strong className="tour-tap"><Hand size={16} aria-hidden="true" /> {step.tap}</strong>}
           </p>
           <div className="tour-progress" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
             <span style={{ width: ((index + 1) / steps.length) * 100 + "%" }} />
           </div>
           <div className="tour-actions">
-            {!lastStep && <button type="button" className="tour-leave" onClick={onLeave}>End walkthrough</button>}
+            {(!lastStep || wait === "slow") && <button type="button" className="tour-leave" onClick={onLeave}>End walkthrough</button>}
             {index > 0 && (
               <button type="button" className="tour-back" aria-label="Back" onClick={() => move(-1)}>
                 <ArrowLeft size={16} />
               </button>
             )}
-            <Action variant={"small" + (step.tap && !lost ? " secondary" : "")} onClick={next}>
-              {lastStep ? "Finish" : "Next"} {!lastStep && <ArrowRight size={14} />}
-            </Action>
+            {wait !== "slow" && (
+              <Action variant={"small" + (step.tap && !lost ? " secondary" : "")} onClick={next}>
+                {lastStep ? "Finish" : "Next"} {!lastStep && <ArrowRight size={14} />}
+              </Action>
+            )}
           </div>
         </div>
       )}
