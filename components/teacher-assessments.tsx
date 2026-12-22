@@ -1771,7 +1771,7 @@ export function AssessmentView() {
                           )}
                           tone={count ? "green" : "orange"}
                         />
-                        <span>{count} questions</span>
+                        <span>{count} question{count === 1 ? "" : "s"}</span>
                         <Pill
                           tone={
                             !count && target
