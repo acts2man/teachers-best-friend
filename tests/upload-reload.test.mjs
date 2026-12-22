@@ -86,7 +86,7 @@ test("(b) merging keeps the other device's count and this device's own", () => {
   assert.equal(S.mergeSessions(server, mine, "phone").failed?.phone, undefined);
   const hook = readFileSync("components/use-scan-session.ts", "utf8");
   assert.equal((hook.match(/mergeSessions\(/g) ?? []).length, 1, "every merge goes through one place");
-  assert.match(hook, /mergeSessions\(theirs \?\? EMPTY_SESSION, mine, failedKey \?\? device, from\)/, "which passes this tab's key");
+  assert.match(hook, /mergeSessions\(theirs \?\? EMPTY_SESSION, mine, failedKey \?\? device, agreedOn\)/, "which passes this tab's key");
 });
 
 test("(b) grading refuses while another device has a failed page", () => {

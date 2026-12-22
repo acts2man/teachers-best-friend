@@ -584,6 +584,18 @@ export function changedPapers(
   return out;
 }
 
+/** Who is grading or saving, after a merge. Each device speaks for its own note
+ * only: another's is what the account says of it, and its own, once taken back
+ * here, is not brought back by the account's older copy. Either would hold the
+ * class up with nobody working on it. */
+function mergeNote(server: ScanSession, local: ScanSession, base: ScanSession | null | undefined, device?: string) {
+  if (!device) return server.grading ?? local.grading;
+  const own = (s: ScanSession | null | undefined) => (s?.grading?.device === deviceOf(device) ? s.grading : null);
+  if (server.grading && !own(server)) return server.grading;
+  // Not known here before: another tab of this device wrote it.
+  return own(local) ?? (own(base) ? null : server.grading);
+}
+
 /**
  * Both devices changed the scan since they last agreed: put them together
  * rather than letting either side's pages vanish. `base` is the version they
@@ -687,9 +699,7 @@ export function mergeSessions(
     piles: piles.length ? piles : [[]],
     progress: matching.groups ? null : progress,
     ...matching,
-    // Another device's note is only what the account says of it: this copy may
-    // be one it has already taken back, and would hold the class up for nothing.
-    grading: server.grading ?? (!device || local.grading?.device === deviceOf(device) ? local.grading : null),
+    grading: mergeNote(server, local, base, device),
   };
 }
 

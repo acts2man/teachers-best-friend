@@ -90,7 +90,7 @@ async function device(a) {
     if (path === "/api/scans/reserve") return r.fulfill(json({ charged: 1, alreadyPaid: 0, remaining: 400 }));
     if (path === "/api/scans/session") {
       const s = a.session;
-      if (q.method() === "GET") return r.fulfill(json(s));
+      if (q.method() === "GET") return r.fulfill(json(a.unseen ?? s));
       if (q.method() === "DELETE") {
         // A clear is for the scan it names and the pages that were on screen, as in the route.
         const of = new URL(q.url()).searchParams;
@@ -335,8 +335,7 @@ await Promise.all([
     ok(await until(async () => (await one.page.getByText("1 paper was changed on your other device while this class was being saved").count()) > 0, 10000), "it says so");
     ok((await one.page.getByText("Check the scores of Amelia R., saved before the change").count()) > 0, "and whose scores to check");
     ok(same(await one.whose(), [idOf("Ella S."), idOf("Benjamin L."), idOf("Chloe M.")]), "and shows the new match");
-    await one.page.waitForTimeout(1500);
-    ok(a.session.state !== null && a.session.state.grading === null, "the scan is kept, and nobody is saving it");
+    ok(await until(() => a.session.state !== null && a.session.state.grading === null, 8000), "the scan is kept, and nobody is saving it");
   }),
   scenario("Start over beside pages it has not seen", async (make, ok) => {
     const a = account();
@@ -344,9 +343,13 @@ await Promise.all([
     await one.pick(1);
     await until(() => a.session.state?.piles.flat().length === 1);
     a.files.push("p2");
+    // This screen's checks are answered from before it, until it has been cleared.
+    a.unseen = a.session;
     a.session = { ...a.session, revision: a.session.revision + 1, state: { ...a.session.state, piles: [...a.session.state.piles, [page("u2")]] } };
     await one.more("Start over");
     await one.page.getByRole("alertdialog").getByRole("button", { name: "Start over" }).click();
+    await one.page.waitForTimeout(500);
+    a.unseen = null;
     await one.page.waitForTimeout(6000);
     ok(same(a.session.state?.piles.flat().map((p) => p.bodyId), ["u2"]), "only the page that was on screen goes " + JSON.stringify(a.session.state?.piles));
   }),

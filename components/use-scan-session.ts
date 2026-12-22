@@ -342,7 +342,10 @@ export function useScanSession({
   const merge = useCallback(
     (theirs: ScanSession | null, mine: ScanSession): ScanSession => {
       const from = unanswered.current.find((s) => theirs && sameScan(s, theirs)) ?? base.current;
-      return mergeSessions(theirs ?? EMPTY_SESSION, mine, failedKey ?? device, from);
+      // The note is not part of what `sameScan` compares: the agreed one says
+      // whether this device's own was there and has been taken back.
+      const agreedOn = from && { ...from, grading: base.current?.grading ?? from.grading };
+      return mergeSessions(theirs ?? EMPTY_SESSION, mine, failedKey ?? device, agreedOn);
     },
     [device, failedKey],
   );

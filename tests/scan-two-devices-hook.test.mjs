@@ -625,6 +625,25 @@ test("a saving note taken back by its own device is not written again by the oth
   const [server, local] = [matched(), { ...matched(), grading: note }];
   assert.equal(S.mergeSessions(server, local, "two/tab", matched()).grading, null);
   assert.deepEqual(S.mergeSessions(server, local, "one/tab", matched()).grading, note);
+  // Nor brought back to its own device, by a save the other made in between.
+  assert.equal(S.mergeSessions(local, server, "one/tab", local).grading, null);
+  assert.deepEqual(S.mergeSessions(local, server, "one/tab", matched()).grading, note, "another tab's is kept");
+  assert.deepEqual(S.mergeSessions(local, server, "two/tab", local).grading, note);
+});
+
+test("a note taken back as the other device saves is gone from the account", async () => {
+  const { a, one, two } = await bothHave(matched());
+  assert.equal(await one.out.claim(), "ok");
+  one.set({ ...one.session, grading: { device: "one", at: a.state.grading.at } });
+  await pass(1200, one);
+  await pass(20000, one, two);
+  assert.equal(two.session.grading.device, "one");
+  // The save failed: the note goes, as the other device writes something.
+  a.state = { ...a.state, dismissed: [] };
+  a.revision++;
+  one.set({ ...one.session, grading: null });
+  await pass(20000, one, two);
+  for (const s of [a.state, one.session, two.session]) assert.equal(s.grading, null);
 });
 
 test("a note dated an hour ahead does not hold the class", () => {
