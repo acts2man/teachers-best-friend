@@ -581,8 +581,10 @@ function placeAnswers(text: string, questions: Question[]) {
       (!l.tight ||
         !clear.size ||
         (!taken(l.number) && (!last || !!answerOf(last) || questions.some((q) => q.number === l.number))));
+    // "2." and then "5g." on its own: an amount, not question 5, part g.
+    const amount = !!l?.part && !l.rest.trim() && !!last && !answerOf(last) && last.number !== l.number;
     const sameQuestion = !!l?.part && last?.number === l.number && !last.part;
-    if (!isLabel || (sameQuestion && answerOf(last))) {
+    if (!isLabel || amount || (sameQuestion && answerOf(last))) {
       if (last) last.parts[last.parts.length - 1] += "\n" + line;
     } else if (sameQuestion) {
       // "2." on its own, then "2a. 5".

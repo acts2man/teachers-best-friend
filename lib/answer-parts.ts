@@ -34,7 +34,7 @@ export function partsInOrder(q: { answerParts?: number; text?: string }): boolea
   if (expectedParts(q) < 2) return false;
   const text = q.text ?? "";
   if (
-    /\ba[.)][^]*\bb[.)]|\b(systems?|equations|respectively)\b|\b[a-z],? and (for )?[a-z]\b/i.test(text) ||
+    /\ba[.)][^]*\bb[.)]|\b(systems?|respectively)\b|\b[a-z],? and (for )?[a-z]\b/i.test(text) ||
     // "1) … 2) …", not the brackets of "(x − 1)(x − 2)".
     /(^|[^-−–+*·/=^\s])\s*\b1[.)]\s[^]*[^-−–+*·/=^\s]\s*\b2[.)]\s/.test(text) ||
     // Two equations side by side: "x + y = 0 and x − y = 8", not "x = ___".
@@ -42,8 +42,9 @@ export function partsInOrder(q: { answerParts?: number; text?: string }): boolea
   )
     return true;
   const oneSet =
-    /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|factors|dimensions|any order|both (answers|values)|(what|which) values|between which|two (\w+ )?(integers|numbers|values))\b|\bzero\(s\)/i;
-  return !oneSet.test(text) && /\band\b|\?[^]*\?/i.test(text);
+    /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|(factor|multiple|prime|decimal|fraction|dimension)s|any order|both (answers|values)|(what|which) values|between which|two (\w+ )?(integers|numbers|values))\b|\bzero\(s\)/i;
+  // "between 0.4 and 0.5" joins numbers, not two things to answer.
+  return !oneSet.test(text) && /\band\b|\?[^]*\?/i.test(text.replace(/\d\s+and\s+[\d.]/g, ""));
 }
 
 /**

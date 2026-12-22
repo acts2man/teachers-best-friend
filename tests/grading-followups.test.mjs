@@ -87,9 +87,10 @@ test("GRADE-15: two solutions of one equation match either way round; lettered p
   assert.equal(credited("Solve. (a) x + 1 = 5 (b) x + 9 = 5", "4; -4", "-4; 4"), false);
   assert.equal(credited("Solve the system.", "2; -3", "-3; 2"), false);
   for (const text of ["Find both solutions of x² = 16.", "Give both answers.", "Find the zero(s).", "Solve for a. a² = 16", "Solve x² = 16. x = ___ or x = ___", "Solve (x − 4)(x + 4) = 0.", "Solve (x − 1)(x − 2) = 0", "Solve (x - 1) (x - 2) = 0.", "Find the zeros of y = x² − 16 by setting y = 0.", "What values of x make x² = 16 true?",
-    "Solve each equation by factoring. x² − 16 = 0", "x² − 16 = 0", "Use the quadratic formula: x² − 16 = 0", "Find two whole numbers whose product is −16 and whose sum is 0.", "Name two multiples of 4."])
+    "Solve each equation by factoring. x² − 16 = 0", "x² − 16 = 0", "Use the quadratic formula: x² − 16 = 0", "Find two whole numbers whose product is −16 and whose sum is 0.", "Name two multiples of 4.",
+    "Solve the following equations. x² = 16", "Solve the absolute value equations.", "Name two common multiples of 2 and 3.", "Write a number between 10 and 20."])
     assert.equal(credited(text, "4; -4", "-4; 4"), true, text);
-  for (const text of ["Solve for x and y.", "Solve x + y = 0 and x − y = 8.", "Solve for x and for y.", "Solve the equations.", "What is the mean? What is the median?", "State the domain, range and asymptote.", "Write (a) the opposite of −4 (b) the opposite of 4.", "Solve 1) x + 1 = 5 2) x + 9 = 5"])
+  for (const text of ["Solve for x and y.", "Solve x + y = 0 and x − y = 8.", "Solve for x and for y.", "What is the mean? What is the median?", "State the domain, range and asymptote.", "Write (a) the opposite of −4 (b) the opposite of 4.", "Solve 1) x + 1 = 5 2) x + 9 = 5"])
     assert.equal(credited(text, "4; -4", "-4; 4"), false, text);
   assert.equal(credited("Find the slope and the y-intercept.", "2; -3", "-3; 2"), false);
 });
@@ -156,6 +157,7 @@ test("GRADE-14: lettered parts are the answers to one question, in order", () =>
   assert.deepEqual(keyOf("1. 5\n2a. 2\n2b. -3\n3. 7"), { q1: "5", q2: "2; -3", q3: "7" });
   assert.deepEqual(keyOf("1a) 4\n1b) 6\n1c) 8\n2) x"), { q1: "4; 6; 8", q2: "x" });
   assert.deepEqual(keyOf("1. 5\n2.\n7 a.m.\n3. 9"), { q1: "5", q2: "7 a.m.", q3: "9" });
+  assert.deepEqual(keyOf("1. 5\n2.\n5g.\n3. 9"), { q1: "5", q2: "5g.", q3: "9" });
   assert.deepEqual(keyOf("1. 7\n1a. 4\n1b. 6"), { q1: "7\n1a. 4\n1b. 6" });
   assert.deepEqual(keyOf("1.\n1a. 4\n1b. 6"), { q1: "4; 6" });
   assert.deepEqual(keyOf("1. 3d - 5\n3d - 5\n2. 2a"), { q1: "3d - 5\n3d - 5", q2: "2a" });
