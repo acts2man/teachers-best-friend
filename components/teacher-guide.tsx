@@ -19,6 +19,7 @@ import { WalkthroughReplay } from "./onboarding/onboarding";
 const steps = [
   {
     title: "Set up your classes",
+    video: "classes",
     where: "Classes · the classroom switcher at the top",
     lead: "One class per period or group. Every class keeps its own roster, assessments, evidence, and lesson plans, so the record builds from one assessment to the next.",
     points: [
@@ -34,6 +35,7 @@ const steps = [
   },
   {
     title: "Create an assessment",
+    video: "assessment",
     where: "Assessments → New assessment",
     lead: "Start with what you intend to measure, then let the app read the assessment for you.",
     points: [
@@ -48,6 +50,7 @@ const steps = [
   },
   {
     title: "Confirm the answer key",
+    video: "answer-key",
     where: "Assessment → 2. Answer key",
     lead: "Grading only begins after you confirm the key, so the comparison is always against your answers.",
     points: [
@@ -58,20 +61,23 @@ const steps = [
     actions: [{ label: "Open assessments", href: "/assessments" }],
   },
   {
-    title: "Add one student’s work",
+    title: "Add student work",
+    video: "student-work",
     where: "Assessment → 3. Student work",
-    lead: "Work one student at a time so every answer gets a real look.",
+    lead: "Scan the class, check the names, then grade one question at a time.",
     points: [
-      "Choose the student, then use Upload pages or Take a photo right on the tab. Their answers are compared with your confirmed key.",
-      "Clear answers are those that match the key with high reading confidence. Confirm them together in one click.",
-      "Answers that are missing, uncertain, or different from the key are flagged. Open each one, read the work, and confirm your decision.",
-      "Print the individual report when the review is complete.",
+      "Press Scan student work and photograph each page. Tap Next student between students, and Finished when the class is done.",
+      "Already have photos or a scanned stack? Open More options to choose files or import them.",
+      "The app reads the name on each paper. Check the matches before grading.",
+      "In Grade by question, students who reached the same answer are grouped together, so you decide each group once.",
+      "Missing and uncertain answers wait for you. Print individual reports from Student Reports.",
     ],
     tip: "A flagged answer is a prompt to look, not a verdict. Your confirmation is what becomes evidence.",
     actions: [{ label: "Open assessments", href: "/assessments" }],
   },
   {
     title: "See the whole class",
+    video: "whole-class",
     where: "Classes → open a class",
     lead: "Confirmed answers become dated evidence for each standard, and that evidence carries from assessment to assessment.",
     points: [
@@ -83,6 +89,7 @@ const steps = [
   },
   {
     title: "Plan the reteach lesson",
+    video: "reteach",
     where: "Lesson Planning",
     lead: "Choose a different way to teach the skill, generate a full plan, and keep it where you can find it.",
     points: [
@@ -153,8 +160,8 @@ export default function GuideView() {
           <h2>The whole workflow at a glance</h2>
           <p>
             Choose the standards you’re teaching, upload the assessment, confirm
-            your answer key, add one student’s work at a time, review the
-            answers together, and choose a reteach lesson for the gap you
+            your answer key, scan the class’s work, grade it question by
+            question, and choose a reteach lesson for the gap you
             found. Every confirmed answer becomes evidence that follows the
             student from assessment to assessment.
           </p>
@@ -220,6 +227,18 @@ export default function GuideView() {
                 {step.where}
               </span>
               <p className="lead">{step.lead}</p>
+              {/* Made by scripts/tutorials. Nothing downloads until Play. */}
+              <video
+                className="guide-video"
+                controls
+                playsInline
+                preload="none"
+                poster={"/tutorials/" + step.video + "-poster.jpg"}
+                aria-label={"Video: " + step.title}
+              >
+                <source src={"/tutorials/" + step.video + ".mp4"} type="video/mp4" />
+                <track kind="captions" srcLang="en" label="English" src={"/tutorials/" + step.video + ".vtt"} />
+              </video>
               <ol>
                 {step.points.map((point) => (
                   <li key={point}>{point}</li>

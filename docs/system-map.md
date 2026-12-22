@@ -24,6 +24,9 @@ and the two contradictions in R4 written the same day (merged as `77c3dba`); R4'
 first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers written the same day
 on the same branch, not yet merged.
 
+The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
+class with every `/api` call faked (see its README). A screen change makes its video out of date.
+
 Contents:
 
 1. [The class scan, hop by hop](#1-the-class-scan-hop-by-hop)
