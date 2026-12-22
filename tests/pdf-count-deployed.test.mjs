@@ -11,9 +11,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildSync } from "esbuild";
 
-function pdf(pages) {
+function pdf(pages, says = pages) {
   const kids = Array.from({ length: pages }, (_, i) => `${3 + i} 0 R`).join(" ");
-  const objs = ["", "<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`,
+  const objs = ["", "<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${kids}] /Count ${says} >>`,
     ...Array.from({ length: pages }, () => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>")];
   let out = "%PDF-1.4\n";
   const at = [];
@@ -32,6 +32,7 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
     alias: { "server-only": path.join(process.cwd(), "tests/fixtures/empty-module.cjs") },
   });
   writeFileSync(path.join(dir, "four.pdf"), pdf(4), "latin1");
+  writeFileSync(path.join(dir, "edited.pdf"), pdf(10, 1), "latin1");
   writeFileSync(path.join(dir, "run.mjs"), `
     import { readFileSync } from "node:fs";
     import { countPages } from "./count.mjs";
@@ -39,6 +40,9 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
     const bytes = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
     console.log("PAGES=" + await countPages("application/pdf", bytes));
     console.log("LEFT=" + (bytes.byteLength === b.length));
+    const e = readFileSync("edited.pdf");
+    await countPages("application/pdf", e.buffer.slice(e.byteOffset, e.byteOffset + e.byteLength))
+      .then((n) => console.log("EDITED=" + n), (err) => console.log("EDITED=" + err.status + " " + err.message));
   `);
   // The clock-shifted run sets NODE_OPTIONS to a path in this repo, which the
   // empty folder does not have. A page count does not depend on the date.
@@ -47,4 +51,6 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
   });
   assert.match(out, /PAGES=4/);
   assert.match(out, /LEFT=true/, "counting must not empty the file that is about to be stored");
+  // Ten pages that say they are one: charged one credit until 22 Dec 2026.
+  assert.match(out, /EDITED=400 .*says it has 1 page but holds 10/);
 });

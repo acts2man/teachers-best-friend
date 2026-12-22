@@ -114,7 +114,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   (`lib/page-ledger.ts:105-129`).
 - A page is charged **once per byte-identical content**: `unique (teacher_id, content_sha256)`
   (`supabase/migrations/20260921200253_page_ledger_schema.sql:55-68`).
-- `name_strip`, `catalog` and `key_check` are free (`lib/page-ledger.ts:31`).
+- `name_strip`, `catalog` and `key_check` are free (`lib/page-ledger.ts:31`), within limits (§1.17).
 - A failed run releases only the pages it never graded: `ungradedReservations`
   (`lib/teacher-class-scan.ts:1251-1268`), applied at `components/teacher-class-scan.tsx:830`.
 
@@ -613,7 +613,7 @@ trigger functions (`tests/tenant-isolation-sql.test.mjs`: every attack works bef
   the app writes profiles with a teacher's token (admin screens use the service role).
 - **scans is read-only to teachers.** `scans_own_delete` let a teacher delete their own rows,
   which `spend_gate()` sums, so deleting them reset both their daily cap and the platform's.
-  Scans are opened only by `create_scan()` and updated only with the service role.
+  Scans are opened only by `create_scan()` (called by `open_scan()`, §1.17) and updated only with the service role.
 - **An upload row can only name its owner's file.** The purge edge function and account deletion
   remove whatever `object_path` a `teacher_uploads`/`uploads` row names, with the service role.
   CHECK constraints now hold `teacher_uploads.object_path = owner_id || '/' || id` (as
@@ -729,13 +729,27 @@ Migration `20261222040000_server_records_uploads_and_settings_match_production.s
   cache at 1.25 times the input rate. `billedInput()` (`lib/analyze-shared.ts`) counts such a token
   as 1.25 input tokens, so `scans.cost_usd` and the daily caps follow the invoice. The admin input
   token count is therefore billed tokens, up to a quarter above the raw number.
-- **Still open:** a PDF edited to declare fewer pages than it holds is counted at what it declares
-  (`lib/page-count.ts`, pdf.js `numPages`). Whether the AI provider then reads the extra pages is
-  not known. Counting page objects instead could overcharge ordinary PDFs that keep old pages.
-- **Left open on purpose:** the answer-key check and the extra lesson versions do not check that
-  anything was paid, and the same page sent several times at once starts several AI jobs. Both cost
-  us fractions of a cent and are held by the 20-at-once limit and, except on Beta, the plan's daily
-  dollar cap; everyone is under the platform cap.
+- **Free requests need something paid** (22 Dec 2026, `20261222080000`). Scans are opened by
+  `open_scan()`, which checks this and then calls the unchanged `create_scan()`. The other two
+  versions of a lesson (`lesson_flow`) need the live `gen:<full scan>` charge of the same
+  `lessonRun`, and there are two. The rest are counted against every page the teacher ever paid
+  for: name reads 40 + 10 a page, key checks 3 a page, added questions 20 + 3 a page. The 40 is for
+  essays added to a finished matching, read before they are paid for; the 20 is for lessons from
+  the library, which cost nothing. A job that failed before it cost anything does not count. A
+  refusal is a 402 (`freeCallMessage`, `lib/page-ledger.ts`). `catalog` is not limited here: each
+  list is made once, for everyone.
+- **The same request sent several times at once is one AI job.** `requestKey()`
+  (`lib/analyze-server.ts`) is a SHA-256 of the prompt, pages, settings and parameters, kept in
+  `public.scan_requests` (server only, cleared after a day, deleted with the account). `open_scan()`
+  answers with the running scan (`joined`) if it has the same key and is under 5 minutes old, or
+  under 30 seconds if it has not reached the AI; every sender then polls that scan. If the first
+  one never reaches the AI, a joined request opens its own. Only on the background path
+  (`ANALYZE_ASYNC`), which production uses.
+  **Order matters:** the migration goes on before the code that calls `open_scan`.
+- **A PDF that holds more pages than it states is refused** (`pagesInTree`, `lib/page-count.ts`,
+  with `pdf-lib`). It follows the PDF's own page list and ignores the totals; old pages an ordinary
+  PDF keeps but no longer lists are not counted. **Still open:** some encrypted PDFs' lists cannot
+  be followed, and there the stated number stands.
 
 ---
 
@@ -1280,7 +1294,7 @@ unassigned is always allowed.
   `tests/account-deletion.test.mjs`.
 
 **R11. A page is charged at most once, and no scan exists uncharged.**
-- **Enforced by:** `unique (teacher_id, content_sha256)` and `create_scan` charging in the same
+- **Enforced by:** `unique (teacher_id, content_sha256)` and `create_scan` (via `open_scan`) charging in the same
   transaction (`20260923230158_a_scan_cannot_exist_uncharged.sql:68-139`); `settleCharge` in
   `app/api/analyze/route.ts:223-227`.
 - **Guarded by:** `tests/retry-charges-once.test.mjs` and `tests/page-metering.test.mjs`.
