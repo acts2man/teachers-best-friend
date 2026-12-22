@@ -58,6 +58,8 @@ const TERMINAL_FAILURES = new Set(["failed", "cancelled", "canceled", "incomplet
  * `background`: nobody is there to receive the result, so it is collected only
  * while the scan in progress still waits for it. A save or start-over landing
  * while the provider answers leaves the job as it was: not stored, not charged.
+ * (One landing in the moment after that check, while the result is being
+ * written, is still charged, as it is when a browser is collecting.)
  */
 export async function collectScan(
   user: string,

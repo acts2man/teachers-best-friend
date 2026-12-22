@@ -122,7 +122,7 @@ test("the panel resumes only through planResume and never grades a stack upload 
   // writes are one: record(), which saves the layout with the in-flight job.
   assert.ok(banks.length >= 1, "found the progress writes");
   assert.ok(
-    banks.includes("setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: stillOut })"),
+    banks.includes("setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: stillOut, key })"),
     "the grading run's progress write is record(), with its layout",
   );
   for (const b of banks) assert.match(b, /layout/, `progress saved without its layout: ${b}`);
@@ -258,6 +258,19 @@ test("a saved job that cannot be trusted is ignored, and its students are graded
   assert.deepEqual(covers(partly), [0, 2, 3]);
 });
 
+test("an answer key changed while the browser was closed: nothing marked against the old key is used", () => {
+  const q = (answer, extra = {}) => ({ id: "q1", number: 1, text: "2+2", answer, standard: "s", dok: 1, verified: true, excluded: false, reasoning: "", ...extra });
+  const test_ = (...questions) => ({ id: "a1", title: "T", questions, responses: [] });
+  const before = S.keyStamp(test_(q("B")));
+  const progress = S.parseProgress({ graded: [{ group: 0, responses: [] }], nextBatch: 1, scanId: "j", inFlight: [1], jobs: [{ scanId: "j", groups: [1] }], layout: [["a"], ["b"]], key: before });
+  assert.equal(S.withCurrentKey(progress, S.keyStamp(test_(q("B")))), progress, "unchanged: everything is kept");
+  const changed = S.withCurrentKey(progress, S.keyStamp(test_(q("C"))));
+  assert.deepEqual([changed.graded, S.savedJobs(changed), changed.layout], [[], [], [["a"], ["b"]]], "the students stay, the marks go");
+  assert.notEqual(S.keyStamp(test_(q("B"), q("D", { id: "q2" }))), before, "a question added");
+  const older = { ...progress, key: undefined };
+  assert.equal(S.withCurrentKey(older, "x"), older, "saved before keys were recorded");
+});
+
 test("the panel plans only the ungraded students and never skips by nextBatch", () => {
   const src = readFileSync("components/teacher-class-scan.tsx", "utf8").replace(/\/\/.*$/gm, "");
   const run = src.slice(src.indexOf("async function gradePages("), src.indexOf("function showGraded("));
@@ -266,6 +279,8 @@ test("the panel plans only the ungraded students and never skips by nextBatch", 
   // Every batch looks for its own saved job, matched by the students it was
   // sent for; the first call for a batch waits on it, a retry never does.
   assert.match(run, /const id = batch === batches\[index\] \? waitOn\[index\] : null/);
+  assert.match(run, /const key = keyStamp\(a\)/);
+  assert.match(src, /withCurrentKey\(progress, keyStamp\(a\)\)/);
   assert.match(run, /const stillOut = jobsStillOut\(batches, jobs, banked\);/);
   // With batches three at a time, the job recorded is the first batch not
   // yet back (the only one a resume, planning from the top, can wait on),

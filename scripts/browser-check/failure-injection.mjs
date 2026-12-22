@@ -154,6 +154,7 @@ async function scenario(name, net, act) {
     page,
     log,
     remote,
+    test: a,
     toasts,
     gradeButton: () => page.locator("button").filter({ hasText: /^Grade \d+ page/ }).first(),
     saveButton: () => page.locator("button").filter({ hasText: /^Confirm & save/ }).first(),
@@ -323,44 +324,89 @@ await scenario("Background job fails on the AI side", {
 
 // The teacher closes everything mid-grade, with three jobs out. The database
 // has each one collected (app/api/scans/collect, stood in for here by the poll
-// answering once `closed` is over), and coming back must pick all three up:
-// nothing sent to the AI a second time, every answer on its own student.
-const jobs = new Map();
-await scenario("Browser closed with three jobs out", {
-  students: 8,
-  grade: (r, log, p) => {
-    const id = "job-" + log.grading;
-    jobs.set(id, p.pageGroups.map((g) => g.map((at) => p.uploadIds[at])));
-    return r.fulfill(json({ scanId: id, status: "analyzing" }));
-  },
-  poll: (r, log, graded) => {
-    const piles = jobs.get(r.request().url().split("/").pop());
-    // The middle job comes back before the browser is closed.
-    if ((!log.back && !r.request().url().endsWith("job-2")) || !piles) return r.fulfill(json({ status: "analyzing" }));
-    const { result } = graded({ pageGroups: piles });
-    // Each answer names the page it was read from.
-    result.groups.forEach((g, k) => g.responses.forEach((x) => (x.answer = x.finalAnswer = "read from " + piles[k].join("+"))));
-    return r.fulfill(json({ status: "complete", result }));
-  },
-}, async (ui) => {
-  await ui.gradeEnabled();
-  await ui.gradeButton().click();
-  for (let t = 0; t < 300 && !(jobs.size === 3 && ui.remote.state?.progress?.graded?.length === 3); t++) await sleep(100);
-  const saved = ui.remote.state?.progress?.jobs ?? [];
-  check(saved.length === 2, `closed: one batch is banked and both jobs still out are saved to the account (${JSON.stringify(saved)})`);
-  check(saved.flatMap((j) => j.groups).sort().join() === "0,1,2,6,7", "closed: with the students each was sent for");
-  await ui.page.goto("about:blank");
-  ui.log.back = true;
-  await ui.page.goto(`${BASE}/assessments?id=ela-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
-  const go = ui.page.locator("button").filter({ hasText: /^(Grade \d+ page|Resume|Continue|Pick up)/ }).first();
-  if (await go.waitFor({ timeout: 5000 }).then(() => true, () => false)) await go.click({ timeout: 5000 }).catch(() => {});
-  check(await ui.saveButton().waitFor({ timeout: 60000 }).then(() => true, () => false), "closed: coming back reaches the matching screen");
-  check(ui.log.grading === 3, `closed: nothing was sent to the AI again (${ui.log.grading} requests in all)`);
-  const groups = ui.remote.state?.groups ?? [];
-  const ids = (ui.remote.state?.piles ?? []).flat().map((p) => p.bodyId);
-  const own = groups.filter((g) => g.responses.length && g.responses.every((x) => x.answer === "read from " + g.pageIndexes.map((i) => ids[i]).join("+")));
-  check(groups.length === 8 && own.length === 8, `closed: every student has the answers read from their own page (${own.length} of ${groups.length}) ${own.length ? "" : JSON.stringify(groups[0] ?? null).slice(0, 400)}`);
-});
+// answering for the jobs in `log.ready`), and coming back must pick them all
+// up: nothing sent to the AI again, every answer on its own student.
+const closed = (act) => {
+  const jobs = new Map();
+  return [
+    {
+      students: 8,
+      grade: (r, log, p) => {
+        const id = "job-" + log.grading;
+        jobs.set(id, p.pageGroups.map((g) => g.map((at) => p.uploadIds[at])));
+        return r.fulfill(json({ scanId: id, status: "analyzing" }));
+      },
+      poll: (r, log, graded) => {
+        const id = r.request().url().split("/").pop();
+        const piles = jobs.get(id);
+        if (!piles || !(log.ready === "all" || log.ready?.includes(id))) return r.fulfill(json({ status: "analyzing" }));
+        const { result } = graded({ pageGroups: piles });
+        // Each answer names the job and the page it was read from.
+        result.groups.forEach((g, k) => g.responses.forEach((x) => (x.answer = x.finalAnswer = id + " read " + piles[k].join("+"))));
+        return r.fulfill(json({ status: "complete", result }));
+      },
+    },
+    async (ui) => {
+      const until = async (f) => {
+        for (let t = 0; t < 300; t++) {
+          if (f()) return true;
+          await sleep(100);
+        }
+        return false;
+      };
+      const progress = () => ui.remote.state?.progress;
+      const out = () => (progress()?.jobs ?? []).map((j) => `${j.scanId}:${j.groups}`).sort().join(" ");
+      const reopen = async (change) => {
+        await ui.page.goto("about:blank");
+        change?.();
+        await ui.page.goto(`${BASE}/assessments?id=ela-demo&tab=responses`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      };
+      const finished = async (name) => {
+        check(await ui.saveButton().waitFor({ timeout: 60000 }).then(() => true, () => false), `${name}: coming back reaches the matching screen`);
+        await until(() => ui.remote.state?.groups);
+        const groups = ui.remote.state?.groups ?? [];
+        const ids = (ui.remote.state?.piles ?? []).flat().map((p) => p.bodyId);
+        const own = groups.filter((g) => g.responses.length && g.responses.every((x) => x.answer.endsWith(" read " + g.pageIndexes.map((i) => ids[i]).join("+"))));
+        check(groups.length === 8 && own.length === 8, `${name}: every student has the answers read from their own page (${own.length} of ${groups.length})`);
+        return groups;
+      };
+      await ui.gradeEnabled();
+      await ui.gradeButton().click();
+      await act({ ui, log: ui.log, until, progress, out, reopen, finished });
+    },
+  ];
+};
+const ALL_OUT = "job-1:0,1,2 job-2:3,4,5 job-3:6,7";
+
+await scenario("Browser closed with one batch back", ...closed(async ({ log, until, progress, out, reopen, finished }) => {
+  log.ready = ["job-2"];
+  await until(() => progress()?.graded?.length === 3);
+  check(out() === "job-1:0,1,2 job-3:6,7", `one back: the two still out are saved (${out()})`);
+  await reopen(() => (log.ready = "all"));
+  await finished("one back");
+  check(log.grading === 3, `one back: nothing was sent to the AI again (${log.grading} requests in all)`);
+}));
+
+await scenario("Browser closed before anything is back, then again while resuming", ...closed(async ({ log, until, progress, out, reopen, finished }) => {
+  check(await until(() => out() === ALL_OUT), `closed twice: all three jobs are saved (${out()})`);
+  await reopen(() => (log.ready = ["job-2"]));
+  await until(() => progress()?.graded?.length === 3);
+  check(out() === "job-1:0,1,2 job-3:6,7", `closed twice: the ones it was still waiting on are saved again (${out()})`);
+  await reopen(() => (log.ready = "all"));
+  await finished("closed twice");
+  check(log.grading === 3, `closed twice: nothing was sent to the AI again (${log.grading} requests in all)`);
+}));
+
+await scenario("Answer key changed while the browser was closed", ...closed(async ({ ui, log, until, out, reopen, finished }) => {
+  await until(() => out() === ALL_OUT);
+  await reopen(() => {
+    ui.test.questions.find((q) => !q.excluded).answer = "a corrected answer";
+    log.ready = "all";
+  });
+  const groups = await finished("key changed");
+  check(groups.every((g) => g.responses.every((x) => !/^job-[123] /.test(x.answer))), "key changed: nothing marked against the old key is used");
+  check(!!(await ui.toast(/answer key has changed/i, 5000)), "key changed: the teacher is told why they are graded again");
+}));
 
 await scenario("Grade tapped twice", {}, async (ui) => {
   if (!(await ui.gradeEnabled())) throw new Error("Grade never became available");

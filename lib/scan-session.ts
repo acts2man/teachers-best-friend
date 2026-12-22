@@ -1,4 +1,6 @@
 import type { GradedGroup, ResolvedGroup, SentJob } from "./teacher-class-scan";
+import { questionsForGrading } from "./prompt-payload";
+import type { Assessment } from "./teacher-types";
 
 /**
  * A class scan in progress, as it is saved to the teacher's account so the
@@ -110,7 +112,33 @@ export type ScanProgress = {
    * and the background collector (supabase/migrations/20261222060000) collects
    * only jobs named here or in `scanId`. */
   jobs?: SentJob[];
+  /** The questions and answers the run was marked against (keyStamp). */
+  key?: string;
 };
+
+/** A short fingerprint of what an answer is marked against, so a resume can tell
+ * the teacher has changed it since. Not the standards: those do not decide what
+ * is right. */
+export function keyStamp(a: Assessment): string {
+  const text = JSON.stringify(questionsForGrading(a).map(({ standard: _s, skill: _k, ...marked }) => marked));
+  let x = 0x811c9dc5;
+  let y = 0x1b873593;
+  for (let i = 0; i < text.length; i++) {
+    x = Math.imul(x ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    y = (Math.imul(y, 31) + text.charCodeAt(i)) >>> 0;
+  }
+  return x.toString(36) + "-" + y.toString(36) + "-" + text.length.toString(36);
+}
+
+/** Progress marked against an answer key the teacher has changed since keeps
+ * its students and nothing else: the marks in it, and in the jobs it waits on,
+ * say what was right under the old key. Those papers are graded again (free:
+ * pages are charged once). Progress saved before keys were recorded is used as
+ * it always was. */
+export function withCurrentKey(progress: ScanProgress, stamp: string): ScanProgress {
+  if (!progress.key || progress.key === stamp) return progress;
+  return { graded: [], nextBatch: 0, scanId: null, layout: progress.layout, key: stamp };
+}
 
 /** The jobs a resume may wait on. Progress saved by a tab running the build
  * before `jobs` existed names one, in `scanId` / `inFlight`. */
@@ -179,6 +207,7 @@ export function parseProgress(raw: unknown): ScanProgress | null {
     ...(layout ? { layout } : {}),
     ...(inFlight ? { inFlight } : {}),
     ...(jobs ? { jobs } : {}),
+    ...(typeof p.key === "string" ? { key: p.key } : {}),
   };
 }
 

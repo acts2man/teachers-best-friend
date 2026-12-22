@@ -206,7 +206,10 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     order; the run then uses the **saved** grouping, never one re-derived from the piles,
     keeps each saved job's students together and waits on it, and plans afresh only the
     students no usable job covers (`planResumedBatches`, whole-scan numbering). A job naming a
-    student who is already graded, unknown, or in another job is ignored. A waited-on job that fails is sent again at once. Since 14 Dec 2026
+    student who is already graded, unknown, or in another job is ignored. Progress also carries
+    a fingerprint of the questions and answers it was marked against (`keyStamp`); if the teacher
+    has changed the key since, the saved marks and jobs are dropped, the teacher is told, and those
+    papers are graded again at no charge (`withCurrentKey`); A waited-on job that fails is sent again at once. Since 14 Dec 2026
     (`storedScanReply`, `lib/scan-poll.ts`) that includes a job whose result the 48-hour
     `purge_scan_payloads` cleared: the poll route answers a `complete` row with no result as
     `failed` at once, where it used to answer `analyzing` until the browser's 13-minute
@@ -260,7 +263,8 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     on, and gone the moment its answers are banked, or the class is saved, started over or expires
     (trigger `class_scan_sessions_forget_seen_fits`). `keep_seen_fits` answering "not wanted" also
     stops a background collect that a save or start-over overtook, before it stores or charges
-    anything.
+    anything. (One landing in the moment between that check and the charge is still charged, as
+    it already was with a browser collecting.)
   - **What it does not do.** It does not send the batches that had not been sent yet: the browser
     still does that when the teacher returns. A job sent in the last second before the tab closed
     may not have reached the saved scan (800 ms debounce) and is then sent again, free to the teacher.

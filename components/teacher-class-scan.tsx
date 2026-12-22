@@ -44,7 +44,9 @@ import {
   GRADING_STALE_MS,
   groupLayout,
   pagesWithoutRow,
+  keyStamp,
   savedJobs,
+  withCurrentKey,
   dismissFailed,
   failedElsewhere,
   isEmptySession,
@@ -1651,6 +1653,8 @@ export function ClassScanPanel({
         // What every banked group number below refers to. Saved with the
         // progress so a resume can check it is looking at the same pages.
         const layout = groupLayout(pageGroups, ids);
+        // And the answer key every mark in it was made against.
+        const key = keyStamp(a);
         total = pageGroups.length;
         showStatus();
         const resuming = resume && resumeGroups ? resume : null;
@@ -1675,7 +1679,7 @@ export function ClassScanPanel({
           // resume -- or the background collector, once no browser is open --
           // picks all of them up. A batch already banked needs no job.
           const stillOut = jobsStillOut(batches, jobs, banked);
-          setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: stillOut });
+          setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: stillOut, key });
         };
         return gradeInBatches(
           batches,
@@ -2034,12 +2038,15 @@ export function ClassScanPanel({
       askToRegrade();
       return;
     }
+    const resumed = plan?.kind === "resume" && progress ? withCurrentKey(progress, keyStamp(a)) : null;
+    if (resumed && resumed !== progress)
+      toast.info("The answer key has changed since these papers were graded, so they are being graded again. This uses no extra credits.");
     setScanning(true);
     try {
       await gradePages(
         captured,
         explicit,
-        plan?.kind === "resume" ? progress : null,
+        resumed,
         plan?.kind === "resume" ? plan.pageGroups : null,
         stackPiles,
       );
