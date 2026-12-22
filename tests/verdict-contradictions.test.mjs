@@ -86,3 +86,12 @@ test("a student report leaves out the app's own notes and keeps a real observati
   assert.doesNotMatch(F.studentReport(...w(READ_NOTES.misread)), /Observation/);
   assert.match(F.studentReport(...w("Forgot to regroup.")), /Observation: Forgot to regroup\./);
 });
+
+test("a match on an answer the student took back goes to the teacher, and nothing gains credit", () => {
+  const { verdictAsSeen } = load("lib/analyze-shared.ts");
+  for (const mark of ["rubbed out", "crossed out"]) assert.equal(verdictAsSeen({ verdict: "match", mark }), "unsure", mark);
+  // A reply from before the field existed has no mark.
+  for (const mark of ["normal", "light", "none", undefined, "smudge"]) assert.equal(verdictAsSeen({ verdict: "match", mark }), "match", String(mark));
+  for (const verdict of ["other", "blank", "unsure"])
+    for (const mark of ["rubbed out", "crossed out", "normal", undefined]) assert.equal(verdictAsSeen({ verdict, mark }), verdict);
+});

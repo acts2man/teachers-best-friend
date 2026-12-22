@@ -276,3 +276,22 @@ test("word answers are answers: a typo fix never changes the count, and word par
   const fixed = workflow.applyAnswerKey({ ...assessment, questions: [words] }, { w: "Shift right 2; reflect over the x axis; vertical stretch by two" });
   assert.equal(fixed.questions[0].answerParts, 3);
 });
+
+test("in both grading modes a match on a rubbed-out answer is saved as Unsure, and nothing about the mark is stored", () => {
+  const w = { assessments: [assessment], students: [{ id: "s", classId: "c" }], classes: [], customStandards: [], sharedStandards: [] };
+  const base = { uploadIds: ["p0"], assessmentId: "a", grade: 11, subject: "Math", framework: "California", targetStandards: ["S"] };
+  const item = (mark) => ({ questionId: "q1", answer: "x = 2", mark, verdict: "match", finalAnswer: "2", region: { page: 0, x: 0, y: 0, width: 0, height: 0 }, errorType: "" });
+  const read = (mark) => {
+    const stack = shared.finalizeAnalysis(shared.analyzeInput.parse({ ...base, mode: "class_scan", pageGroups: [[0]] }), { groups: [{ group: 0, responses: [item(mark)] }] }, w, []);
+    const single = shared.finalizeAnalysis(shared.analyzeInput.parse({ ...base, mode: "responses", studentId: "s" }), { responses: [item(mark)] }, w, []);
+    return [stack.groups[0].responses[0], (single.responses ?? single).find((r) => r.questionId === "q1")];
+  };
+  const [scanned, alone] = read("rubbed out");
+  assert.equal(scanned.verdict, "unsure");
+  assert.equal(alone.correct, false);
+  assert.equal(alone.confidence, 0);
+  for (const r of [scanned, alone]) assert.equal("mark" in r, false);
+  const [lightScan, lightAlone] = read("light");
+  assert.equal(lightScan.verdict, "match");
+  assert.equal(lightAlone.correct, true);
+});
