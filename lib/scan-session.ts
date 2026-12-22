@@ -270,6 +270,8 @@ const asStrArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 const asNum = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
+const OPEN_QUESTIONS = ["repeated", "split", "mixed", "long", "unread"] as const;
+
 /**
  * One matching row read back from the server, coerced into a safe ResolvedGroup,
  * or null if it points at no pages. A row written by an older app, or half
@@ -287,7 +289,10 @@ function cleanGroup(raw: unknown): ResolvedGroup | null {
   // A row with no key or no pages can neither be shown nor saved: drop it
   // rather than render an empty, unmatchable row.
   if (!key || !pageUploadIds.length) return null;
-  const unassigned = g.unassigned === "repeated" || g.unassigned === "split" ? g.unassigned : false;
+  // Every value resolveScannedGroups or a split can set. One missing here comes
+  // back from a reload as false, and an open question becomes "a new student".
+  const unassigned = OPEN_QUESTIONS.find((q) => q === g.unassigned) ?? false;
+  const mixedAt = asNum(g.mixedAt);
   return {
     key,
     pageUploadIds,
@@ -306,6 +311,12 @@ function cleanGroup(raw: unknown): ResolvedGroup | null {
     nameUploadId: asStrOrNull(g.nameUploadId),
     nameBox: g.nameBox && typeof g.nameBox === "object" ? (g.nameBox as ResolvedGroup["nameBox"]) : null,
     unassigned,
+    ...(unassigned === "mixed" || unassigned === "long"
+      ? {
+          ...(Number.isInteger(mixedAt) && mixedAt > 0 && mixedAt < pageUploadIds.length ? { mixedAt } : {}),
+          ...(unassigned === "mixed" ? { mixedNames: asStrArr(g.mixedNames) } : {}),
+        }
+      : {}),
   };
 }
 

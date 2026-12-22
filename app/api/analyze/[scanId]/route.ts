@@ -133,6 +133,17 @@ export async function GET(
             return Response.json({ status: "complete", result: fresh.result });
           return Response.json({ status: "failed", error: fresh?.error || message });
         }
+        // Still `analyzing`, but the grading is on the row: an earlier poll
+        // stored it and deleted the provider's copy, and only the write that
+        // flips the row to complete failed (recordScanUsage logs and carries
+        // on). Finished work is delivered, not thrown away as expired.
+        if (fresh.result) {
+          await recordScanUsage(svc, scanId, { ok: true, model, isLesson, usage: undefined, errorMessage: "" });
+          const deliveredNothing = gaveNothing(p.mode, fresh.result as Record<string, unknown>);
+          await settle(svc, user, p, scanId, !deliveredNothing);
+          if (deliveredNothing) await svc.from("scans").update({ billable: false }).eq("id", scanId);
+          return Response.json({ status: "complete", result: fresh.result });
+        }
         // Still analyzing: the provider copy is already gone (that is what the
         // 404/410 means), so skip the DELETE call recordProviderDeleted would
         // make and just record the usage failure, hand the pages back, and stamp
@@ -331,10 +342,7 @@ export async function GET(
     // every billable, complete, charging-mode scan has an attributable charge
     // -- stays true. The result is still returned so the client can keep the
     // upload and say what to check.
-    const deliveredNothing =
-      p.mode === "assignment" &&
-      Array.isArray(output.questions) &&
-      (output.questions as unknown[]).length === 0;
+    const deliveredNothing = gaveNothing(p.mode, output);
     await settle(svc, user, p, scanId, !deliveredNothing);
     if (deliveredNothing)
       await svc.from("scans").update({ billable: false }).eq("id", scanId);
@@ -344,6 +352,11 @@ export async function GET(
   } catch (e) {
     return apiError(e);
   }
+}
+
+/** An assignment read that found no questions: not charged. */
+function gaveNothing(mode: string, output: Record<string, unknown>) {
+  return mode === "assignment" && Array.isArray(output.questions) && output.questions.length === 0;
 }
 
 /**

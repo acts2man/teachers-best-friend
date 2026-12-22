@@ -1,0 +1,186 @@
+// Collecting a background grading job, end to end through the real route
+// (app/api/analyze/[scanId]/route.ts) with a fake OpenAI and a fake database:
+// what the teacher is told, what is charged, and what is kept, when the
+// provider or the database misbehaves. confirm_pages, release_pages and
+// record_scan_usage below follow the SQL on production (read 22 Dec 2026).
+import test from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { build } from "esbuild";
+
+const stubs = {
+  "@/lib/teacher-server": `
+    export { HttpError } from "@/lib/http-error";
+    import { HttpError } from "@/lib/http-error";
+    export const owningTeacherId = async () => globalThis.__t.user;
+    export const aiConfig = async () => ({ key: "test-key" });
+    export const readWorkspace = async () => ({ data: globalThis.__t.workspace });
+    export const apiError = (e) => Response.json({ error: e.message }, { status: e instanceof HttpError ? e.status : 500 });`,
+  "@/lib/supabase/service": `export const createServiceClient = () => globalThis.__t.db;`,
+  "@/lib/supabase/server": `export const hasSupabaseConfig = () => true; export const createClient = () => { throw new Error("unused") };`,
+  "@/lib/platform-alerts": `export const alertOutOfCredit = async () => {}; export const alertTeacherBurst = async () => {};`,
+  "server-only": ``,
+};
+const out = await build({
+  entryPoints: ["app/api/analyze/[scanId]/route.ts"],
+  bundle: true, platform: "node", format: "cjs", write: false, logLevel: "silent",
+  plugins: [{
+    name: "edges",
+    setup(b) {
+      b.onResolve({ filter: /.*/ }, (a) => (a.path in stubs ? { path: a.path, namespace: "stub" } : undefined));
+      b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stubs[a.path], loader: "js", resolveDir: path.resolve(".") }));
+    },
+  }],
+});
+const mod = { exports: {} };
+new Function("module", "exports", "require", out.outputFiles[0].text)(mod, mod.exports, (await import("node:module")).createRequire(path.resolve("x.js")));
+const { GET } = mod.exports;
+
+const uid = (n) => "00000000-0000-4000-8000-00000000000" + n;
+const questions = [1, 2].map((n) => ({ id: "q" + n, number: n, prompt: "2+" + n, answer: String(2 + n), standard: "3.OA.A.1", dok: 1, verified: true, excluded: false, points: 1 }));
+const answer = (group, text) => ({ group, nameSeen: "Ana", responses: questions.map((q) => ({ questionId: q.id, answer: text, finalAnswer: text, verdict: "match" })) });
+const completed = (groups) => ({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: typeof groups === "string" ? groups : JSON.stringify({ groups }) }] }], usage: { input_tokens: 100, output_tokens: 50 } });
+
+/** provider: (n) => [status, body] for the nth GET. fail: { table/rpc name: times }. */
+function setup({ provider, fail = {}, user = "teacher-1", confirmed = false }) {
+  const t = {
+    user, deletes: 0, gets: 0, writes: [],
+    workspace: { students: [], classes: [], customStandards: [], assessments: [{ id: "a1", title: "T", grade: 3, subject: "Math", framework: "California", questions, responses: [], uploadIds: [], studentUploadIds: {} }] },
+    scan: { id: "scan-1", teacher_id: "teacher-1", status: "analyzing", error: null, result: null, provider_response_id: "resp_1", provider_model: "m", completed_at: null,
+      params: { mode: "class_scan", uploadIds: [uid(1), uid(2)], pageGroups: [[0], [1]], onlyQuestionIds: [], grade: 3, subject: "Math", framework: "California", assessmentId: "a1" } },
+    page: { confirmed, released: false },
+  };
+  const failing = (k) => (fail[k] > 0 ? (fail[k]--, { error: { message: "down", code: "08006" } }) : null);
+  const query = (table) => {
+    const where = {};
+    let patch = null;
+    const self = {
+      select: () => self,
+      eq: (k, v) => ((where[k] = v), self),
+      update: (p) => ((patch = p), self),
+      insert: async () => ({ error: null }),
+      maybeSingle: async () => ({ data: Object.entries(where).every(([k, v]) => t.scan[k] === v) ? structuredClone(t.scan) : null, error: null }),
+      then: (ok, no) => {
+        const bad = patch && "result" in patch ? failing("result") : null;
+        if (!bad && patch) Object.assign(t.scan, structuredClone(patch));
+        return Promise.resolve(bad ?? { error: null }).then(ok, no);
+      },
+    };
+    void table;
+    return self;
+  };
+  t.db = {
+    from: query,
+    rpc: async (name, p) => {
+      const bad = failing(name);
+      if (bad) return bad;
+      t.writes.push(name);
+      if (name === "record_scan_usage") Object.assign(t.scan, { status: p.p_status, error: p.p_error, completed_at: new Date().toISOString() });
+      if (name === "confirm_pages" && !t.page.confirmed && !t.page.released) t.page.confirmed = true;
+      if (name === "release_pages" && !t.page.confirmed) t.page.released = true;
+      return { data: 1, error: null };
+    },
+  };
+  globalThis.__t = t;
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === "DELETE") { t.deletes++; return Response.json({}); }
+    const [status, body] = provider(++t.gets, t);
+    return Response.json(body, { status });
+  };
+  t.poll = async () => {
+    const r = await GET(new Request("http://x/api/analyze/scan-1"), { params: Promise.resolve({ scanId: "scan-1" }) });
+    return { http: r.status, ...(await r.json()) };
+  };
+  return t;
+}
+const quiet = (name, fn) => test(name, async (c) => { c.mock.method(console, "error", () => {}); c.mock.method(console, "warn", () => {}); await fn(); });
+const answers = (r) => r.result.groups.map((g) => [g.group, g.responses[0].answer]);
+const good = [answer(0, "3"), answer(1, "4")];
+
+quiet("a finished job is delivered, charged once, and answered the same however often it is polled", async () => {
+  const t = setup({ provider: () => [200, completed(good)] });
+  const rs = await Promise.all([t.poll(), t.poll(), t.poll()]);
+  for (const r of [...rs, await t.poll()]) {
+    assert.equal(r.status, "complete", r.error);
+    assert.deepEqual(answers(r), [[0, "3"], [1, "4"]]);
+  }
+  assert.deepEqual(t.page, { confirmed: true, released: false });
+  assert.equal(JSON.stringify(t.scan.result).includes("Ana"), false, "the name read is not stored");
+  assert.ok(!t.writes.includes("charge_pages"), "a poll never charges");
+});
+
+quiet("still running: nothing is settled", async () => {
+  const t = setup({ provider: () => [200, { status: "in_progress" }] });
+  assert.equal((await t.poll()).status, "analyzing");
+  assert.deepEqual(t.writes, []);
+});
+
+for (const [name, provider] of [
+  ["failed", () => [200, { status: "failed" }]],
+  ["cancelled", () => [200, { status: "cancelled" }]],
+  ["cut off at the output limit", () => [200, { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } }]],
+  ["finished with no text", () => [200, { status: "completed", output: [] }]],
+  ["finished with text that is not the shape asked for", () => [200, completed("I could not read these pages, sorry.")]],
+  ["expired (404)", () => [404, { error: { message: "gone" } }]],
+])
+  quiet(`a job that ${name}: the teacher is told, and the pages are handed back`, async () => {
+    const t = setup({ provider });
+    const r = await t.poll();
+    assert.equal(r.status, "failed");
+    assert.ok(r.error.length > 10);
+    assert.deepEqual(t.page, { confirmed: false, released: true });
+    assert.equal(t.scan.result, null);
+    assert.equal((await t.poll()).status, "failed", "and the next poll says the same");
+  });
+
+quiet("a failure never hands back pages an earlier grading already delivered", async () => {
+  const t = setup({ provider: () => [200, { status: "failed" }], confirmed: true });
+  await t.poll();
+  assert.deepEqual(t.page, { confirmed: true, released: false });
+});
+
+quiet("invented, repeated and out-of-order students in the reply never reach another student", async () => {
+  const t = setup({ provider: () => [200, completed([answer(1, "4"), answer(7, "99"), answer(0, "3"), answer(0, "55")])] });
+  const r = await t.poll();
+  assert.deepEqual(answers(r).sort(), [[0, "3"], [1, "4"]]);
+});
+
+quiet("a reply that leaves a student out delivers the ones it has, under their own numbers", async () => {
+  const t = setup({ provider: () => [200, completed([answer(1, "4")])] });
+  const r = await t.poll();
+  assert.equal(r.status, "complete");
+  assert.deepEqual(answers(r).filter(([, a]) => a), [[1, "4"]]);
+});
+
+quiet("the result cannot be stored: nothing is charged or deleted, and the next poll collects it", async () => {
+  const t = setup({ provider: () => [200, completed(good)], fail: { result: 3 } });
+  assert.equal((await t.poll()).http, 500);
+  assert.equal(t.scan.status, "analyzing");
+  assert.equal(t.deletes, 0);
+  assert.deepEqual(t.page, { confirmed: false, released: false });
+  assert.deepEqual(answers(await t.poll()), [[0, "3"], [1, "4"]]);
+});
+
+quiet("stored but never marked complete, then the provider's copy goes: the grading is still delivered", async () => {
+  const t = setup({ provider: (n) => (n === 1 ? [200, completed(good)] : [404, {}]), fail: { record_scan_usage: 1 } });
+  await t.poll();
+  assert.equal(t.scan.status, "analyzing", "the row was left behind");
+  const r = await t.poll();
+  assert.equal(r.status, "complete");
+  assert.deepEqual(answers(r), [[0, "3"], [1, "4"]]);
+  assert.equal(t.scan.status, "complete");
+  assert.deepEqual(t.page, { confirmed: true, released: false });
+});
+
+quiet("a throttled poll settles nothing, so the job is still there to collect", async () => {
+  const t = setup({ provider: (n) => (n === 1 ? [400, { error: { message: "odd" } }] : [200, completed(good)]) });
+  assert.ok((await t.poll()).http >= 400);
+  assert.equal(t.scan.status, "analyzing");
+  assert.equal((await t.poll()).status, "complete");
+});
+
+quiet("another teacher's job cannot be collected", async () => {
+  const t = setup({ provider: () => [200, completed(good)], user: "teacher-2" });
+  assert.equal((await t.poll()).http, 404);
+  assert.equal(t.gets, 0);
+});

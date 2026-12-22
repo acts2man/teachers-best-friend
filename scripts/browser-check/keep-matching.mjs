@@ -676,8 +676,14 @@ for (const [W, H, mobile, ua] of [
     await sleep(600);
     check(await score.isDisabled(), `${tag} 11 save-wait: Score is disabled while the added page is still uploading`);
     await page.waitForFunction(() => document.querySelectorAll(".class-scan-row.name-match-row").length === 4, null, { timeout: 20000 });
+    // No name was read on it, so it is the teacher's to match first (it used to
+    // be filed as an invented new student, 22 Dec 2026).
+    const added = page.locator(".class-scan-row.name-match-row").nth(3);
+    check(/couldn.t be read/.test(await added.innerText()) && (await score.isDisabled()), `${tag} 11 save-wait: the landed page has no name, so its student is asked`);
+    await added.locator("[role=combobox]").first().click();
+    await page.getByRole("option", { name: "Add as a new student" }).click();
     for (let t = 0; t < 50 && (await score.isDisabled()); t++) await sleep(200);
-    check(!(await score.isDisabled()), `${tag} 11 save-wait: Score is enabled again once the page has landed`);
+    check(!(await score.isDisabled()), `${tag} 11 save-wait: Score is enabled again once the page has landed and is matched`);
     const saved11 = await accountSettles(remote, (r) => r.length === 4);
     check(saved11 && accountPiles(remote).flat().some((id) => !/^u\d$/.test(id)), `${tag} 11 save-wait: the added page reached the account`);
     await ctx.close();
