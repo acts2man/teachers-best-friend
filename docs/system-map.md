@@ -539,6 +539,17 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   not run if it cannot (`lib/admin-audit.ts`), unless the database function writes its own.
 - **On Netlify every page carries** a frame rule (`frame-ancestors 'self'`), `nosniff`, a referrer
   rule and HSTS (`next.config.ts`).
+- **Every `/api` answer goes out `private, no-store, no-transform`.** `proxy.ts` sets it, and what the
+  proxy sets replaces the route's own header: a bare `no-transform` used to strip the
+  `private, no-store` that classrooms and student photos ask for.
+- **Access is stated, not assumed** (`20261222030100_state_the_access_the_app_needs.sql`). A Supabase
+  project made now grants nothing by default, so the older files alone built a database the server
+  could not read. CI rebuilds both ways (`DEFAULT_GRANTS=none`). A new table is now closed to the
+  browser, reading included, until its migration grants something; a new function still needs its own
+  `REVOKE`.
+- **"Last seen" and "active this week"** on the admin pages are the latest of sign-in, session renewal
+  and scan (`20261222030000_admin_last_active.sql`); sign-ins do not expire, so sign-in alone read
+  months old for a teacher using the app that week.
 - **A standards lookup takes no documents** (`/api/analyze`, `catalog`): its answer is saved to the
   library every teacher shares.
 

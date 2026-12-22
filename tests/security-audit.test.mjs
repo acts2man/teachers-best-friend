@@ -165,6 +165,12 @@ test("the real address and a preview are not turned away", async () => {
   assert.equal((await throughProxy("https://deploy-preview-9--teachersbestfriend.netlify.app/admin", { method: "POST", context: "deploy-preview" })).status, 200);
 });
 
+test("every API answer tells the browser and every hop not to keep it", async () => {
+  // The proxy's header replaces the route's own, so it has to say this itself.
+  const r = await throughProxy("https://teachersbestfriend.netlify.app/api/uploads/x");
+  for (const word of ["private", "no-store", "no-transform"]) assert.match(r.headers.get("cache-control"), new RegExp("\\b" + word + "\\b"));
+});
+
 test("on Netlify every page refuses to be framed by another site", async () => {
   const saved = process.env.NETLIFY;
   const config = bundle("next.config.ts").default;
