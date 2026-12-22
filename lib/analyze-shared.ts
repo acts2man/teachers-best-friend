@@ -248,7 +248,7 @@ export const VERDICT_RULES =
 export function gradingExtras(subject: Subject, elaArea?: ElaArea): string {
   const types = suggestableErrorTypes(subject, elaArea);
   return (
-    "For every response also give: finalAnswer, the student's final answer alone in short normalized form -- the final number, choice letter, value or expression, with working, restated question, units and words removed and digit-group commas dropped (\"5,753 + 2,250 + 3,160 = 11,163 people\" becomes \"11163\"; \"x = -4\" becomes \"-4\"; keep every negative sign and keep fractions as a/b; it must be the answer the student wrote, never your own correction of it), or empty when blank; and region, the approximate box around that question's answer area -- where the answer is written, or where it should be when blank or unsure: page is the position of the image it is on, and x, y, width, height are fractions of that image (all zero only if you cannot tell). " +
+    "For every response first give mark: how the student's answer looks on the page, compared with the student's other writing there. \"normal\"; \"light\" for pale writing whose strokes are still whole and clear; \"rubbed out\" for the ghost an eraser leaves, far paler than the student's other writing, often smudged, blurred or broken; \"crossed out\"; or \"none\" when nothing is written. When a new answer stands beside or over an old one, read and describe the new one, not the old. Crossed-out working, choices crossed out to rule them out, and crossing out that the task asks for do not count when an answer still stands: describe that answer. If the answer itself was taken back and only working is left, or any part of an answer with several parts was taken back with no new one, say \"rubbed out\" or \"crossed out\". Describe what you see, whatever the answer says and whether or not it is right. Also give: finalAnswer, the student's final answer alone in short normalized form -- the final number, choice letter, value or expression, with working, restated question, units and words removed and digit-group commas dropped (\"5,753 + 2,250 + 3,160 = 11,163 people\" becomes \"11163\"; \"x = -4\" becomes \"-4\"; keep every negative sign and keep fractions as a/b; it must be the answer the student wrote, never your own correction of it), or empty when blank; and region, the approximate box around that question's answer area -- where the answer is written, or where it should be when blank or unsure: page is the position of the image it is on, and x, y, width, height are fractions of that image (all zero only if you cannot tell). " +
     (types.length
       ? "For an answer whose verdict is \"other\", set errorType to the one of these that best describes the mistake, or empty if none fits: " +
         JSON.stringify(types) +
@@ -273,7 +273,19 @@ const gradedExtras = {
     })
     .optional(),
   errorType: z.string().max(80).optional(),
+  mark: z.string().optional(),
 };
+
+/**
+ * The verdict the app goes by. The AI called rubbed-out answers a match in every
+ * live run (22 Dec 2026), even when told to answer "unsure", so it is asked what
+ * it sees instead and the rule is applied here: an answer the student took back
+ * is the teacher's to decide. Only a match changes; nothing gains credit.
+ */
+export function verdictAsSeen<V extends string>(raw: { verdict: V; mark?: string }): V | "unsure" {
+  return raw.verdict === "match" && (raw.mark === "rubbed out" || raw.mark === "crossed out") ? "unsure" : raw.verdict;
+}
+
 type RawExtras = {
   finalAnswer?: string;
   region?: { page: number; x: number; y: number; width: number; height: number };
@@ -380,10 +392,13 @@ const verdict = { type: "string", enum: ["match", "blank", "other", "unsure"] };
 //     cropped photo of that answer, not a whole page.
 //   errorType -- for a wrong answer, which of the subject's error types it looks
 //     like. A suggestion the teacher approves or changes; never credit.
+//   mark -- how the answer looks (rubbed out, crossed out ...). It comes before the
+//     verdict so the model looks before it judges. Used by verdictAsSeen, not stored.
 const unitBox = { type: "number", minimum: 0, maximum: 1 };
 const gradedItem = obj({
   questionId: str,
   answer: str,
+  mark: { type: "string", enum: ["normal", "light", "rubbed out", "crossed out", "none"] },
   verdict,
   finalAnswer: str,
   region: obj({ page: { type: "integer", minimum: 0 }, x: unitBox, y: unitBox, width: unitBox, height: unitBox }),
@@ -1032,7 +1047,7 @@ export function finalizeAnalysis(
       checked.data.responses.map((r) => ({
         questionId: r.questionId,
         answer: r.answer,
-        verdict: r.verdict,
+        verdict: verdictAsSeen(r),
         ...readGradedExtras(r, p.uploadIds, a.subject, a.elaArea),
       })),
     );
@@ -1115,7 +1130,7 @@ export function finalizeAnalysis(
             return {
               questionId: r.questionId,
               answer: r.answer,
-              verdict: r.verdict,
+              verdict: verdictAsSeen(r),
               ...readGradedExtras(
                 { ...r, region: own ? r.region : undefined },
                 p.uploadIds,
