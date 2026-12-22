@@ -1,4 +1,4 @@
-// Two ways past the limits on AI use (readiness audit, 22 Dec 2026), against
+// Three ways past the limits on AI use (readiness audit, 22 Dec 2026), against
 // the real SQL in a scratch Postgres. Each is shown to WORK on the functions as
 // they were, then to FAIL once the migration is applied. Made-up ids only.
 import test from "node:test";
@@ -76,7 +76,7 @@ const oldEnough = () => sql(`select ${old} < now() - interval '15 minutes'`) ===
 test.before(() => {
   pg = startScratchPg();
   sql(SCHEMA);
-  for (const f of ["period_window", "effective_period", "current_period_scan_count", "charge_pages", "spend_gate"]) sql(definition(f));
+  for (const f of ["period_window", "effective_period", "current_period_scan_count", "charge_pages", "confirm_pages", "release_pages", "spend_gate"]) sql(definition(f));
 });
 test.after(() => pg?.stop());
 
@@ -90,6 +90,10 @@ test("before: jobs nobody collected cost nothing, and a stale reservation is fre
   age();
   assert.ok(charge("b").ok);
   assert.ok(charge("a").ok, "60 pages on a 36-credit plan");
+  reset();
+  pages(1, "a");
+  charge("a"); settle("release", "a"); settle("confirm", "a");
+  assert.equal(used(), 0, "released, graded anyway, and never charged");
   reset();
 });
 
@@ -146,6 +150,23 @@ test("a reservation that aged out is checked against the plan again", () => {
   assert.equal(charge("a", 12).out, "12|0|36|36|0", "what still fits is reserved afresh");
   assert.equal(used(), 36);
   assert.equal(sql("select count(*) from public.page_charges"), "60", "on the same rows, never a second one");
+});
+
+const settle = (what, tag) => sql(`select public.${what}_pages('${T}', (select array_agg(id) from public.teacher_uploads where content_sha256 like '${tag}%'))`);
+test("pages handed back and then graded anyway are charged, once", () => {
+  reset();
+  pages(3, "a");
+  charge("a");
+  assert.equal(settle("release", "a"), "3");
+  assert.equal(used(), 0);
+  assert.equal(settle("confirm", "a"), "3");
+  assert.equal(used(), 3);
+  assert.equal(settle("release", "a"), "0", "graded pages are never handed back");
+  assert.equal(settle("confirm", "a"), "0");
+  // A lesson credit refunded after delivery stays refunded.
+  sql("update public.page_charges set released_at = now()");
+  assert.equal(settle("confirm", "a"), "0");
+  assert.equal(used(), 0);
 });
 
 test("a generated lesson's aged-out charge is checked against the plan again too", () => {

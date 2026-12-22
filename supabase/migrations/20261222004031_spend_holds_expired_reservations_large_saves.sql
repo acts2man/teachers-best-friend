@@ -1,9 +1,9 @@
 set lock_timeout = '5s';
 
--- Readiness audit, 22 Dec 2026 (Phases 10 and 11). Two ways past the limits
+-- Readiness audit, 22 Dec 2026 (Phases 10 and 11). Three ways past the limits
 -- on AI use, each proven against the real app on an isolated database.
 --
--- Both functions are patched in place (pg_get_functiondef, each fragment
+-- The functions are patched in place (pg_get_functiondef, each fragment
 -- required exactly once), so anything changed on the live copy since is kept.
 
 -- 1. The dollar caps could not see a job nobody collected.
@@ -79,7 +79,30 @@ begin
   execute replace(replace(replace(v_def, v_live_old, v_live_new), v_gen_old, v_gen_new), v_set_old, v_set_new);
 end $patch$;
 
--- 3. A large classroom needs longer than 8 seconds.
+-- 3. Work could be delivered after its reservation was handed back.
+--    confirm_pages() skipped a released reservation, so starting a job, calling
+--    /api/scans/release and then collecting it graded pages for no credit; so
+--    did two overlapping runs of one page when the first failed. Delivery now
+--    charges the page whether or not its reservation had been released. A page
+--    that was graded and then refunded (a lesson) already has confirmed_at and
+--    is not touched.
+do $patch$
+declare
+  v_def text := pg_get_functiondef('public.confirm_pages(uuid, uuid[], text)'::regprocedure);
+  v_set_old text := 'set confirmed_at = now()';
+  v_set_new text := E'set confirmed_at = now(),\n         released_at = null';
+  v_if_old text := E'and c.confirmed_at is null\n     and c.released_at is null';
+  v_if_new text := 'and c.confirmed_at is null';
+begin
+  if position('released_at = null' in v_def) > 0 then return; end if;
+  if (length(v_def) - length(replace(v_def, v_set_old, ''))) / length(v_set_old) <> 1
+     or (length(v_def) - length(replace(v_def, v_if_old, ''))) / length(v_if_old) <> 1 then
+    raise exception 'confirm_pages: the live body is not the one this patch expects';
+  end if;
+  execute replace(replace(v_def, v_set_old, v_set_new), v_if_old, v_if_new);
+end $patch$;
+
+-- 4. A large classroom needs longer than 8 seconds.
 --    Every save writes the whole classroom, so its time grows with the year's
 --    tests: measured on an isolated copy, 7M characters take about 3 seconds
 --    and 14M about 7. The API's connection stops any statement at 8 seconds,
