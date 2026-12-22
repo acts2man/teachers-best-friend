@@ -94,5 +94,9 @@ test("nothing else in the project uses the server key without sending it", () =>
   const users = ["app", "lib", "components", "scripts", "supabase/functions"].flatMap(files)
     .filter((f) => /SERVICE_ROLE_KEY/.test(readFileSync(f, "utf8")) && /createClient\(|\/rest\/v1/.test(readFileSync(f, "utf8")));
   assert.ok(users.length >= 5, users.join(", "));
-  for (const f of users) assert.match(readFileSync(f, "utf8"), /x-app-release|releaseHeaders/, f);
+  const { APP_RELEASE } = load("lib/app-release.ts");
+  for (const f of users) {
+    const text = readFileSync(f, "utf8");
+    if (!/headers: releaseHeaders/.test(text)) assert.ok(text.includes(`"x-app-release": "${APP_RELEASE}"`), f);
+  }
 });

@@ -14,6 +14,7 @@
 -- To undo at once:
 --   alter role authenticator reset pgrst.db_pre_request;
 --   notify pgrst, 'reload config';
+-- That lets every old copy read the admin views again as well.
 
 set lock_timeout = '3s';
 

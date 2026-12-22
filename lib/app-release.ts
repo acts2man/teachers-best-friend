@@ -8,7 +8,8 @@
  * (require_current_app_release, 20261222130000).
  *
  * To shut out every copy older than today's: raise the number here and in the
- * edge function, let both go live, then raise the minimum in the database.
+ * edge function and scripts (the test names them), let the app and the function
+ * go live, then raise the minimum in the database.
  * In that order, or the live app is refused too.
  *
  * The number is not a secret. It keeps old servers out, not people: nobody can
