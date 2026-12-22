@@ -10,7 +10,7 @@ module.exports = make('student-work', 4, 'Add student work', 'Scan the class, ma
   S(['GradeLume reads the name on each paper.', 'You check the matches before anything is graded.'], async (T) => { await T.hover('text=Match names'); }),
   S(['Then grade by question.', 'Students who reached the same answer are grouped together, so you decide each group once.'], async (T, cue) => {
     await T.reveal('h2:has-text("Grade by question"), h3:has-text("Grade by question")', 'start'); await cue(1); await T.page.mouse.wheel(0, 350); await T.wait(1500); await T.page.mouse.wheel(0, 350); }),
-  S(['Answers are suggestions until you confirm them.', 'Missing or unclear answers wait for your eyes, and you always have the last word.'], async (T, cue) => {
+  S(['Check the results, then confirm them.', 'Missing or unclear answers wait for your eyes, and you always have the last word.'], async (T, cue) => {
     await T.page.mouse.wheel(0, -350); await cue(1); await T.hoverIf(btn('Look again')); }),
   S(['Finally, open Student Reports, pick a student, and print their report.'], async (T) => { await T.click('a:has-text("Student Reports")'); await T.wait(900); await T.click('[role=combobox] >> nth=-1'); await T.wait(500); await T.click('[role=option]:has-text("Amelia")'); }),
 ]);
