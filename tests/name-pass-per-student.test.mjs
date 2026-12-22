@@ -45,7 +45,12 @@ test("reproduces the 2-of-3 set: the saved reads, through the old twelve-per-req
   ] };
   const names = mergeNameReads(6, slices, [saved]);
   const rows = resolveScannedGroups(piles, names, [], pages, roster, strips);
-  assert.deepEqual(rows.map((r) => r.studentId), ["s0", "s1", null], "2 of 3, the third left unnamed -- as reported");
+  // As reported, the third student was left unnamed, and Casey's name sat on
+  // Blake's pile. That pile was pre-filled as Blake; since 22 Dec 2026 a pile
+  // with two students' names on it is asked about instead.
+  assert.deepEqual(rows.map((r) => r.studentId), ["s0", null, null]);
+  assert.deepEqual(rows.map((r) => r.unassigned ?? false), [false, "mixed", "unread"]);
+  assert.deepEqual(rows[1].mixedNames, ["Blake Rivera", "Casey Morgan"]);
 });
 
 // A stand-in for the model that does what the saved results show: it finds the

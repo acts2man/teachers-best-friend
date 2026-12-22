@@ -121,7 +121,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(JSON.stringify(sent.classScans) === JSON.stringify([[2], [1, 1]]), `${tag} a: graded once as one, then once more as two (${JSON.stringify(sent.classScans)})`);
     check((await rows(page).count()) === 2, `${tag} a: two rows after the split`);
     check(await save(page).isDisabled(), `${tag} a: nothing saves until the second is matched`);
-    check((await rows(page).nth(1).innerText()).includes("You split this paper off from the one above"), `${tag} a: the second row says it was split off (not the repeated-name text)`);
+    check((await rows(page).nth(1).innerText()).includes("You split this paper from another one"), `${tag} a: the second row says it was split off (not the repeated-name text)`);
     await rows(page).first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(OUT, `name-split-after-${W}.png`) });
     // The second row: "Add as a new student".

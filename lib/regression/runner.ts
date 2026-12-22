@@ -31,6 +31,7 @@ import "server-only";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
   analyzeInput,
+  billedInput,
   buildPrompt,
   finalizeAnalysis,
   parseModelOutput,
@@ -188,8 +189,7 @@ export function callCost(
   price: { input_per_mtok: unknown; cached_input_per_mtok: unknown; output_per_mtok: unknown } | undefined,
 ): number {
   if (!usage || !price) return 0;
-  const cached = usage.input_tokens_details?.cached_tokens ?? 0;
-  const fresh = (usage.input_tokens ?? 0) - cached;
+  const { fresh, cached } = billedInput(usage);
   const cost =
     (fresh * Number(price.input_per_mtok) + cached * Number(price.cached_input_per_mtok) + (usage.output_tokens ?? 0) * Number(price.output_per_mtok)) /
     1_000_000;
