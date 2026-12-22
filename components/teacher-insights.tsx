@@ -1325,7 +1325,7 @@ export function StudentsView() {
     const next = distinct.map((name, i) => ({
       id: crypto.randomUUID(),
       classId: classroom.id,
-      name: name.slice(0, 80),
+      name: name.slice(0, STUDENT_NAME_MAX).trim(),
       color: classroomColors[(students.length + i) % 6],
       evidence: [],
       notes: "",

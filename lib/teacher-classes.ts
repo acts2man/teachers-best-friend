@@ -260,8 +260,9 @@ export function namesFromText(text: string) {
   return names;
 }
 
-/** The longest name a student can be renamed to (adding students also cuts names at 80). */
-export const STUDENT_NAME_MAX = 80;
+/** The longest name a student can have: the database refuses more
+ * (students_display_label_check), which used to fail the whole save. */
+export const STUDENT_NAME_MAX = 60;
 
 /**
  * Gives one student a new name -- the fix for a typo in a roster.
