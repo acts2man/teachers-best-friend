@@ -5,7 +5,7 @@
 //     test does so only in the sample class;
 //   - the steps fit the screen and the class, and a remembered step that no
 //     longer applies moves on to one that does;
-//   - finishing moves a new teacher into their own class, and an existing one
+//   - finishing or skipping moves a new teacher into their own class, and an existing one
 //     nowhere;
 //   - the set-up list counts only the teacher's own classes and tests.
 // The tapping itself: scripts/browser-check/onboarding.mjs.
@@ -33,26 +33,27 @@ test("only a brand-new account starts as new", () => {
   assert.match(route, /async function firstWorkspace[\s\S]*?withOnboarding\(createDemoWorkspace\(\), "new"\)/);
   assert.equal(createDemoWorkspace().settings.onboarding, undefined, "the sample itself carries no status");
   const screen = readFileSync("components/onboarding/onboarding.tsx", "utf8");
-  assert.match(screen, /readOnly \|\| w\.settings\.onboarding\?\.status !== "new"\) return null/);
+  assert.match(screen, /if \(readOnly\) return null;[\s\S]*?w\.settings\.onboarding\?\.status !== "new"\) return null/);
 });
 
 test("every step's target is in the app", () => {
-  // The menu's links are named from their ids; the credits meter falls back to its class.
+  // The menu's links are named from their ids.
   const menu = [...readFileSync("components/teacher-app.tsx", "utf8").matchAll(/\{ id: "(\w+)", label: "[^"]+", icon/g)].map((m) => "nav-" + m[1]);
   for (const s of O.TOUR_STEPS) {
     if (!s.target) continue;
-    const there = menu.includes(s.target) || new RegExp(`(data-tour|tour)=("${s.target}"|\\{[^}]*"${s.target}")`).test(sources) || (s.target === "credits" && /className="quota-meter"|data-tour="credits"/.test(sources));
+    const there = menu.includes(s.target) || new RegExp(`(data-tour|tour)=("${s.target}"|\\{[^}]*"${s.target}")`).test(sources);
     assert.ok(there, `${s.id} lights ${s.target}, which nothing carries`);
   }
   assert.equal(new Set(O.TOUR_STEPS.map((s) => s.id)).size, O.TOUR_STEPS.length);
 });
 
 test("a test is opened only in the sample class", () => {
-  const steps = (c) => O.stepsFor({ sample: true, phone: false, students: 24, assessments: 2, ...c }).map((s) => s.id);
+  const steps = (c) => O.stepsFor({ sample: true, phone: false, students: 24, test: true, ...c }).map((s) => s.id);
   const inside = ["go-test", "test-tabs", "go-key", "go-work", "work-steps"];
   for (const id of inside) {
     assert.ok(steps({}).includes(id), id);
     assert.ok(!steps({ sample: false }).includes(id), id + " in a teacher's own class");
+    assert.ok(!steps({ test: false }).includes(id), id + " with no sample test to open");
   }
   assert.match(sources, /x\.source === "sample" && preparationGaps\(x\)\.ready/);
   assert.ok(steps({ phone: true }).includes("menu") && !steps({}).includes("menu"));
@@ -60,21 +61,25 @@ test("a test is opened only in the sample class", () => {
 });
 
 test("a remembered step that no longer applies moves on", () => {
-  const steps = O.stepsFor({ sample: false, phone: false, students: 0, assessments: 0 });
+  const steps = O.stepsFor({ sample: false, phone: false, students: 0, test: false });
   assert.equal(O.resolveStep(steps, "go-key").id, "go-lessons");
   assert.equal(O.resolveStep(steps, "grid").id, "grid");
   assert.equal(O.resolveStep(steps, "gone-from-the-app").id, "start");
+  const part = O.stepsFor({ sample: true, phone: false, students: 24, test: true }, "Lesson Planning");
+  assert.deepEqual(part.map((s) => s.id), ["go-lessons", "grid", "plan"], "one part on its own stops at its end");
 });
 
-test("finishing moves a new teacher to their own class, and an existing one nowhere", () => {
+test("finishing or skipping moves a new teacher to their own class, and an existing one nowhere", () => {
   const w = createDemoWorkspace();
   const fresh = O.withOnboarding({ ...w, classes: [...w.classes, own] }, "started", now);
-  const done = O.finishWalkthrough(fresh, now);
+  const done = O.endOnboarding(fresh, "done", now);
   assert.equal(done.activeClassId, "mine");
   assert.equal(done.settings.onboarding.status, "done");
   assert.deepEqual(done.students, w.students);
-  assert.equal(O.finishWalkthrough(O.withOnboarding(w, "started", now), now).activeClassId, "demo", "no class of their own yet");
-  const old = O.finishWalkthrough({ ...w, classes: [...w.classes, own] }, now);
+  const skipped = O.endOnboarding(fresh, "skipped", now);
+  assert.deepEqual([skipped.activeClassId, skipped.settings.onboarding.status], ["mine", "skipped"]);
+  assert.equal(O.endOnboarding(O.withOnboarding(w, "started", now), "done", now).activeClassId, "demo", "no class of their own yet");
+  const old = O.endOnboarding({ ...w, classes: [...w.classes, own] }, "done", now);
   assert.equal(old.activeClassId, "demo");
   assert.equal(O.showsSetup(old), false, "and gets no set-up list");
 });

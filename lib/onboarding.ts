@@ -116,7 +116,7 @@ const inSample = (c: TourContext) => c.sample && c.test;
 export const TOUR_STEPS: TourStep[] = [
   { id: "start", part: "Overview", path: "/app", target: "start-work", title: "Start here each day", text: "Overview is your home screen. Start a new test here, or go back to student work that is waiting for you." },
   { id: "class", part: "Overview", target: "class-switch", title: "The class you’re in", text: "Everything on screen belongs to the class named here. Change classes here at any time." },
-  { id: "credits", part: "Overview", target: "credits", optional: true, title: "Your credits", text: "This is what you have left. Each page the app reads for you uses a credit, and so does writing a lesson plan. Looking around, reviewing and printing are free, and so is this walkthrough." },
+  { id: "credits", part: "Overview", target: "credits", optional: true, title: "Your credits", text: "This is what you have left. Tap it any time to see your plan. Each page the app reads for you uses a credit, and so does writing a lesson plan. Looking around, reviewing and printing are free, and so is this walkthrough." },
   { id: "menu", part: "Overview", target: "menu", when: (c) => c.phone, title: "Your menu", text: "Every part of the app is in here.", tap: "Tap the menu button" },
 
   { id: "go-classes", part: "Classes", target: "nav-classes", menu: true, title: "Classes", text: "Your rosters live here, along with how each student is doing.", tap: "Tap Classes" },

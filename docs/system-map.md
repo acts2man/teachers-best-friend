@@ -117,6 +117,18 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - `name_strip`, `catalog` and `key_check` are free (`lib/page-ledger.ts:31`), within limits (§1.17).
 - A failed run releases only the pages it never graded: `ungradedReservations`
   (`lib/teacher-class-scan.ts:1251-1268`), applied at `components/teacher-class-scan.tsx:830`.
+- **What the teacher sees** (22 Dec 2026, built, not yet live). `components/credits-meter.tsx` shows the
+  balance at the top of the sidebar and, under 768px, in the top bar. It is the server's number:
+  `/api/quota` calls `scan_quota_status()`, which counts with `current_period_scan_count()`, the same
+  function `charge_pages` refuses on, so pages held for a running scan are already off it. It asks for
+  the account being viewed, not `my_scan_quota()`, which answered for the app manager during "view as".
+  It is read again on `announceScanComplete()` (held, released, finished or failed), on coming back to the
+  tab, and once more after a failed read; a failed read keeps the last number. Both elements carry
+  `data-tour="credits"`, and the plan card `data-tour="plan"`, for the guided walkthrough.
+- `/billing` ("Plan and credits") adds held credits, the renewal date and a breakdown from
+  `credit_summary()` (`20261222090000`, server only). It picks rows with the same conditions as
+  `current_period_scan_count()`. **Change one and change the other**; `tests/credit-summary-sql.test.mjs`
+  fails if they add up differently. Beta accounts have a real allowance (5,000) and see it like anyone else.
 
 ### 1.4 Name pass (`name_strip`, AI)
 
@@ -1561,13 +1573,18 @@ Where a small change has the widest effect, roughly in order.
   `firstWorkspace` (`app/api/workspace/route.ts`) writes `new`. No value means an account from
   before this: it is offered the walkthrough on Overview and How to use, never sent through it.
 - **Welcome** (`components/onboarding/onboarding.tsx`): name and school, a first class, then the
-  offer of a walkthrough. The class is saved while the sample class stays open;
-  `finishWalkthrough` moves the teacher to their own at the end.
+  offer of a walkthrough. The class is saved while the sample class stays open; `endOnboarding` moves
+  the teacher to their own however it ends: declined, ended part-way or finished.
+- **Never while viewing another teacher's account:** `readOnly` hides the welcome, the list and every
+  start button, and drops a walkthrough left running in that tab.
 - **Walkthrough** (`walkthrough.tsx`; steps in `lib/onboarding.ts`): lights the element carrying the
   step's `data-tour`. **Rename or remove a `data-tour` and its step goes with it.** Everything else
   is covered, so only the lit thing can be tapped.
   - It makes no AI request and changes no class. That is why it opens a test only in the sample
     class: opening a teacher's own can start a question read or a `key_check`.
+  - The rest of the page is `inert` while it runs (`isolate`), so a screen reader cannot reach what
+    the cover hides.
+  - One part started from How to use ends with that part and records nothing.
   - The step showing is in `sessionStorage` (`tour-store.ts`), not on the account.
   - On a phone the menu drawer is non-modal while it runs (`guided` in `components/ui/sidebar.tsx`),
     or the drawer would close on, and take focus from, the walkthrough's card.

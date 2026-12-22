@@ -23,11 +23,8 @@ const LOST_MS = 7000;
 /** Nobody waits longer than this without a way out on the screen. */
 const SLOW_MS = 1600;
 
-/** The credits meter's old class name, until its own data-tour is in. */
-const FALLBACK: Record<string, string> = { credits: ".quota-meter" };
-
 function find(target: string): HTMLElement | null {
-  const all = document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]${FALLBACK[target] ? "," + FALLBACK[target] : ""}`);
+  const all = document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]`);
   for (const el of all) {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth && getComputedStyle(el).visibility !== "hidden") return el;

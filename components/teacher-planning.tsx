@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { describeFailure } from "@/lib/connection";
 import { useTeacher } from "./teacher-context";
+import { CreditsSettingsCard } from "./credits-meter";
 import {
   PageTitle,
   SectionTitle,
@@ -2949,7 +2950,7 @@ export function ResourcesView() {
 }
 
 export function SettingsView() {
-  const { w, save, busy, aiReady, readOnly, reload, go } = useTeacher();
+  const { w, save, busy, aiReady, readOnly, reload, go, quota } = useTeacher();
   const [teacher, setTeacher] = useState(w.settings.teacherName),
     [school, setSchool] = useState(w.settings.school),
     [erase, setErase] = useState(false),
@@ -3087,6 +3088,7 @@ export function SettingsView() {
           </div>
         </section>
         <aside>
+          <CreditsSettingsCard quota={quota} />
           <section className="panel settings-card ai-settings">
             <div className="section-heading">
               <span className="soft-icon">

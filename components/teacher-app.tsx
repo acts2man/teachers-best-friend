@@ -67,12 +67,8 @@ import { StudentReportsView } from "./student-reports";
 import { ClassGradingModeField } from "./grading-mode-choice";
 import type { GradingMode } from "@/lib/grading-mode";
 import { BillingView } from "./teacher-billing";
-import {
-  fetchQuota,
-  quotaLevel,
-  SCAN_COMPLETE_EVENT,
-  type Quota,
-} from "@/lib/quota-client";
+import { announceScanComplete } from "@/lib/quota-client";
+import { CreditsChip, CreditsMeter, useCredits } from "./credits-meter";
 import { BrandLogo } from "@/components/brand-logo";
 import { Onboarding } from "@/components/onboarding/onboarding";
 import { useTouring } from "@/components/onboarding/tour-store";
@@ -190,7 +186,6 @@ export default function TeacherApp({ view }: { view: string }) {
   const [pending, setPending] = useState<{ from: string; to: string } | null>(
     null,
   );
-  const [quota, setQuota] = useState<Quota | null>(null);
   const [leaving, setLeaving] = useState(false);
   // A lesson generate is running (the planner tells us via a window event).
   // While it is, the classroom switcher is locked: switching classes
@@ -314,24 +309,10 @@ export default function TeacherApp({ view }: { view: string }) {
       cancelled = true;
     };
   }, [authProvider]);
-  // The scan meter. Plans only exist on the Supabase deployment, so the
-  // ChatGPT Sites host simply never shows one. Re-read after every analysis
-  // (analyzeRequest announces it) so the count a teacher sees is the count
-  // the server would enforce.
-  useEffect(() => {
-    if (authProvider !== "supabase") return;
-    let cancelled = false;
-    const read = async () => {
-      const next = await fetchQuota();
-      if (!cancelled) setQuota(next);
-    };
-    read();
-    window.addEventListener(SCAN_COMPLETE_EVENT, read);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(SCAN_COMPLETE_EVENT, read);
-    };
-  }, [authProvider]);
+  // The credits meter. Plans only exist on the Supabase deployment, so the
+  // ChatGPT Sites host simply never shows one.
+  const hasPlans = authProvider === "supabase";
+  const quota = useCredits(hasPlans, impersonating?.teacherEmail ?? null);
   useEffect(() => {
     document.documentElement.classList.toggle(
       "reduce-motion",
@@ -539,8 +520,7 @@ export default function TeacherApp({ view }: { view: string }) {
     // would only fail: the server refuses every write for the whole session.
     readOnly: Boolean(impersonating),
     quota,
-    refreshQuota: () =>
-      window.dispatchEvent(new Event(SCAN_COMPLETE_EVENT)),
+    refreshQuota: announceScanComplete,
     save,
     saveWriting,
     latestSaved,
@@ -572,7 +552,7 @@ export default function TeacherApp({ view }: { view: string }) {
       { id: "scan", label: "New assessment" },
       { id: "assessments", label: "Assessments" },
       { id: "students", label: "Roster" },
-      { id: "billing", label: "Plan and billing" },
+      { id: "billing", label: "Plan and credits" },
       { id: "settings", label: "Settings" },
       { id: "support", label: "Support" },
       { id: "resources", label: "Teaching resources" },
@@ -635,12 +615,12 @@ export default function TeacherApp({ view }: { view: string }) {
             </Link>
           </SidebarHeader>
           <SidebarContent className="side-content">
+            {hasPlans && <CreditsMeter quota={quota} />}
             <button className="new-scan" data-tour="nav-scan" onClick={() => router.push("/scan")}>
               <ScanLine size={18} />
               New assessment
               <Plus size={16} />
             </button>
-            <QuotaMeter quota={quota} />
             <div className="nav-label">YOUR WORKSPACE</div>
             <SidebarMenu>
               {nav.map((n) => (
@@ -763,6 +743,7 @@ export default function TeacherApp({ view }: { view: string }) {
               <strong>{title}</strong>
             </div>
             <div className="topbar-right">
+              {hasPlans && <CreditsChip quota={quota} />}
               {loaded && (
                 <span className="save-indicator">
                   {busy ? (
@@ -1003,45 +984,6 @@ function EmptyWorkspace({
           </div>
         </div>
       </section>
-    </div>
-  );
-}
-
-/**
- * Credits left this period, in the sidebar under "New assessment".
- *
- * The meter existed server-side from the start (/api/quota, my_scan_quota)
- * but nothing rendered it, so the first a teacher heard about their limit was
- * a refusal part-way through an upload. Renders nothing at all when there is
- * no meter to show — the ChatGPT Sites host has no plans.
- */
-function QuotaMeter({ quota }: { quota: Quota | null }) {
-  if (!quota || quota.quota <= 0) return null;
-  const level = quotaLevel(quota);
-  const pct = Math.min(100, Math.round((quota.used / quota.quota) * 100));
-  return (
-    <div className="quota-meter" data-level={level}>
-      <div className="quota-line">
-        <span className="quota-count">
-          {level === "out" ? "No credits left" : `${quota.remaining} credits left`}
-        </span>
-        <span className="quota-of">of {quota.quota}</span>
-      </div>
-      <div className="quota-track" role="img"
-        aria-label={`${quota.used} of ${quota.quota} credits used this period`}>
-        <span style={{ width: `${pct}%` }} />
-      </div>
-      {level !== "ok" && (
-        <p className="quota-note">
-          {level === "out"
-            ? "Your plan’s credits are used up for this period."
-            : "You’re close to this period’s limit."}{" "}
-          {/* Into the app's own billing page, not a contact form. A teacher
-              who is out of scans wants to see what a bigger plan costs, and
-              until now the only route was writing to us and waiting. */}
-          <Link href="/billing">See plans</Link>
-        </p>
-      )}
     </div>
   );
 }
