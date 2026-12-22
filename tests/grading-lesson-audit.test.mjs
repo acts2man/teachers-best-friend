@@ -2,7 +2,7 @@
 // Every case here went wrong on main at 18ec97f; each names what a teacher saw.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { startScratchPg } from "./helpers/scratch-pg.mjs";
@@ -212,10 +212,15 @@ test("re-saving a taught lesson keeps it taught, and re-making a writing test cl
 test("the database keeps 1% as 1% and still repairs a fraction", () => {
   const pg = startScratchPg();
   try {
-    pg.file(path.join(ROOT, "supabase/migrations/20261222010000_one_percent_is_not_a_fraction.sql"));
+    pg.file(path.join(ROOT, "supabase/migrations/20261222025000_one_percent_is_not_a_fraction.sql"));
     const r = pg.sql("select percent_scale(1), percent_scale(0.92), percent_scale(0), percent_scale(100), percent_scale(66.67), percent_scale(null) is null;");
     assert.equal(r.out, "1|92|0|100|66.67|t", r.err);
   } finally {
     pg.stop();
   }
+});
+
+test("no two migrations share a version: production records one row per version, so the second would never be recorded", () => {
+  const versions = readdirSync(path.join(ROOT, "supabase/migrations")).filter((f) => f.endsWith(".sql")).map((f) => f.slice(0, 14));
+  assert.deepEqual(versions.filter((v, i) => versions.indexOf(v) !== i), []);
 });

@@ -1137,7 +1137,7 @@ page, and matched to a student on our side.
   - Credit is a whole percent, so 2 of 3 is stored as 67. `pointsOf` (`lib/teacher-workflow.ts`)
     turns it back into the half point the teacher gave (2, not 2.01) wherever points are shown or
     added up. `percent_scale()` treats only values BELOW 1 as fractions (migration
-    `20261222010000`), so a 1% credit is no longer saved as 100%.
+    `20261222025000`), so a 1% credit is no longer saved as 100%.
   - `assessments.points_possible` is `numeric` and written with `safe_numeric`, only when it
     is above 0 and at most 1,000,000 (`20261023211236`, applied on
     production: `assessments.points_possible` is `numeric`, checked 2026-12-14). It was `integer` via `safe_int`, which dropped a 2.5 total on save; the bound
