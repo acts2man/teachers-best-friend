@@ -559,12 +559,14 @@ export type RecognizedResponse = {
 function readText(text: string | undefined, key: string): "nothing" | "unreadable" | "answer" {
   const t = (text ?? "").trim().toLowerCase();
   if (!t || /^[_\s;]+$/.test(t)) return "nothing";
-  if (t === key.trim().toLowerCase()) return "answer";
+  if (t.replace(/\.$/, "") === key.trim().toLowerCase().replace(/\.$/, "")) return "answer";
   const words = t.replace(/^[[(<{]+|[\])>}.]+$/g, "").trim();
   // Every part of a multi-part answer blank is a blank: "(blank); (blank)".
+  // Blank or unreadable throughout is no answer either: "(blank); ?".
   if (t.includes(";")) {
     const parts = t.split(";").filter((p) => p.trim()).map((p) => readText(p, ""));
     if (parts.every((p) => p === "nothing")) return "nothing";
+    if (!parts.includes("answer")) return "unreadable";
   }
   if (/^(?:(?:left |is )?blank|empty|unanswered|nothing(?: written)?|no (?:answer|response|work)(?: given| written| shown)?|not (?:answered|attempted))$/.test(words))
     return "nothing";

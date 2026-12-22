@@ -316,7 +316,9 @@ export function ReteachView() {
     [edited, setEdited] = useState(false),
     [editing, setEditing] = useState(false),
     // The lesson on screen was generated since the saved plan was opened or saved.
-    [regenerated, setRegenerated] = useState(false),
+    // Holds that lesson (or an empty marker), so a save that finishes after a
+    // newer one has arrived does not clear it.
+    [regenerated, setRegenerated] = useState<object | null>(null),
     [notes, setNotes] = useState(""),
     // The editable "Focus" line (review of #219 round 2): the gap the lesson
     // targets -- the observed misconception, a writing trait's rubric wording,
@@ -524,7 +526,7 @@ export function ReteachView() {
         setCustom(p.custom);
         setSavedId(p.id);
         setEdited(p.origin === "edited");
-        setRegenerated(false);
+        setRegenerated(null);
         setEditing(false);
       }
     } else if (st) {
@@ -646,9 +648,13 @@ export function ReteachView() {
       // mistake for the focus (review of #219 round 2). No new Lesson field.
       notes: focusText.trim(),
       date,
-      // Correcting a lesson that was already taught does not un-teach it. A
-      // newly generated lesson, or a new date, is a lesson still to teach.
-      completed: !!savedCopy?.completed && !regenerated && savedCopy.date === date,
+      // Correcting a lesson that was already taught does not un-teach it. A newly
+      // generated lesson, a new date or other students is one still to teach.
+      completed:
+        !!savedCopy?.completed &&
+        !regenerated &&
+        savedCopy.date === date &&
+        savedCopy.studentIds.join() === group.map((s) => s.id).join(),
       studentIds: group.map((s) => s.id),
       origin: custom ? (edited ? "edited" : "ai") : "template",
       ...(custom ? { custom } : {}),
@@ -665,7 +671,7 @@ export function ReteachView() {
       )
     ) {
       setSavedId(lesson.id);
-      setRegenerated(false);
+      setRegenerated((now) => (now === regenerated ? null : now));
       setTab("plan");
     }
   }
@@ -803,7 +809,7 @@ export function ReteachView() {
         return;
       }
       setGenerateMs(ms);
-      setRegenerated(true);
+      setRegenerated(outcome.lesson);
       setCustom(outcome.lesson);
       setEdited(false);
       setEditing(false);
@@ -1365,7 +1371,7 @@ export function ReteachView() {
                         variant="secondary small"
                         disabled={aiBusy}
                         onClick={() => {
-                          setRegenerated(true);
+                          setRegenerated({});
                           setCustom(undefined);
                           setEdited(false);
                           setEditing(false);

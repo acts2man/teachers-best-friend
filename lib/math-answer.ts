@@ -55,6 +55,11 @@ function fromLatex(raw: string): string {
   return s.replace(/\\[,;:! ]/g, "");
 }
 
+const SUPERSCRIPTS = "\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079";
+/** "10\u00B9\u00B2" as "10^12", "x\u207B\u00B2" as "x^-2": a run of superscripts is one power. */
+const powers = (s: string) =>
+  s.replace(/(\u207B?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+)/g, (_, minus, run) => "^" + (minus ? "-" : "") + [...run].map((c) => SUPERSCRIPTS.indexOf(c)).join(""));
+
 /** "1½" as "1 ½". NFKC alone turns it into "11/2", an answer nobody wrote. */
 const spaceFractions = (s: string) => s.replace(/(\d)\s*([\u00BC-\u00BE\u2150-\u215E])/g, "$1 $2");
 
@@ -76,14 +81,8 @@ const mixedNumbers = (s: string) =>
 /** Characters people and models use that mean the same thing. */
 function canonical(raw: string): string {
   return (
-    spaceFractions(fromLatex(raw))
-      // Superscripts first: NFKC below would turn x² into "x2".
-      .replace(/\u00B2/g, "^2")
-      .replace(/\u00B3/g, "^3")
-      .replace(/\u00B9/g, "^1")
-      .replace(/\u2070/g, "^0")
-      .replace(/[\u2074-\u2079]/g, (d) => "^" + (d.charCodeAt(0) - 0x2070))
-      .replace(/\u207B/g, "^-")
+    // Superscripts first: NFKC below would turn x² into "x2".
+    powers(spaceFractions(fromLatex(raw)))
       .normalize("NFKC")
       .replace(/[\u2212\u2012\u2013\u2014\u2010\uFE63\uFF0D]/g, "-") // minus signs and dashes
       .replace(/[\u00D7\u22C5\u00B7]/g, "*") // times signs and dots
@@ -533,13 +532,11 @@ function provablyDifferentSingle(a: string, b: string): boolean {
 
 /** Plain text: Unicode minus and dashes as "-", superscripts as ^2/^3, lower case. */
 function plain(raw: string): string {
-  return spaceFractions(fromLatex(raw))
+  return powers(spaceFractions(fromLatex(raw)))
     .replace(/\\pm(?![a-zA-Z])/g, "±")
     .replace(/\^\s*\\circ|\\circ|\\degree/g, "°")
     .replace(/\\%/g, "%")
     .replace(/\\\$/g, "$")
-    .replace(/²/g, "^2")
-    .replace(/³/g, "^3")
     .normalize("NFKC")
     .replace(/\u2044/g, "/")
     .replace(/[−‒–—‐﹣－]/g, "-")
@@ -636,7 +633,8 @@ function numberValue(text: string): number {
   return d === undefined ? Number(n) : Number(n) / Number(d);
 }
 
-type Quantity = { value: number; unit: string };
+/** `alt`: the other way to read it -- "4!" is 24, or an excited 4. */
+type Quantity = { value: number; unit: string; alt?: number };
 
 /**
  * A lone number with what is written round it: "-12 cm³", "$4.50", "-50%",
@@ -657,21 +655,32 @@ function quantity(raw: string): Quantity | null {
   // cannot compare once a unit is written on one side only.
   let size = numberValue(num);
   let after = rest;
+  let alt: number | undefined;
   if (/^\s*[\^!]/.test(rest)) {
-    const power = rest.match(/^\s*(?:\^\s*\(?(-?\d+)\)?|(!))(?![\d^!.])\s*(.*)$/);
+    const power = rest.match(/^\s*(?:\^\s*\(?(-?\d+)\)?|(!+))(?![\d^.])\s*(.*)$/);
     if (!power || !/^[\d.,]+$/.test(num)) return null;
-    if (power[2] && !(Number.isInteger(size) && size <= 20)) return null;
-    size = power[2] ? Array.from({ length: size }, (_, i) => i + 1).reduce((x, y) => x * y, 1) : Math.pow(size, Number(power[1]));
+    if (power[1]) size = Math.pow(size, Number(power[1]));
+    else if (power[2] === "!" && Number.isInteger(size) && size <= 20)
+      alt = Array.from({ length: size }, (_, i) => i + 1).reduce((x, y) => x * y, 1);
     after = power[3];
+  }
+  // "16π cm" is a number too, and not 16.
+  const pi = after.match(/^\s*\*?\s*(?:π|pi(?![a-z]))\s*(.*)$/);
+  if (pi) {
+    if (/^\s*\^/.test(pi[1])) return null;
+    size *= Math.PI;
+    after = pi[1];
   }
   // Words only after the number: no digits, operators or brackets.
   if (/[\d=<>+*()[\]±,;:]|(^|\s)-/.test(after.replace(/\^\s*[23]\b/g, "")) || NOT_A_QUANTITY.test(after)) return null;
   // "5x", "5ab": a variable, not a unit.
-  if (/^[a-z]{1,2}$/.test(after) && !unitWord(after)) return null;
-  const value = (sign1 === "-" || sign2 === "-" ? -1 : 1) * size;
+  const letters = after.match(/^([a-z]{1,2})(?:\s*\^.*)?$/);
+  if (letters && !unitWord(letters[1])) return null;
+  const sign = sign1 === "-" || sign2 === "-" ? -1 : 1;
+  const value = sign * size;
   if (!Number.isFinite(value)) return null;
   const unit = dollar ? "$" : symbol ? (UNIT_WORDS[symbol] ?? symbol) : unitOf(after);
-  return { value, unit };
+  return { value, unit, ...(alt === undefined ? {} : { alt: sign * alt }) };
 }
 
 const near = (x: number, y: number) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
@@ -689,7 +698,7 @@ const unitsConflict = (u: string, v: string) =>
  */
 function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
   if (unitsConflict(qa.unit, qb.unit)) return true;
-  if (near(qa.value, qb.value)) return false;
+  if ([qa.value, qa.alt ?? qa.value].some((x) => [qb.value, qb.alt ?? qb.value].some((y) => near(x, y)))) return false;
   const pct = (p: Quantity, o: Quantity) => p.unit === "%" && o.unit !== "%" && near(p.value / 100, o.value);
   return !pct(qa, qb) && !pct(qb, qa);
 }

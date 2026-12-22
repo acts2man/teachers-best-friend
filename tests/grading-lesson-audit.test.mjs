@@ -46,7 +46,7 @@ const grade = (key, response) => {
   return { r, a: { ...a, responses: [r] } };
 };
 
-for (const answer of ["", "  ", "?", "[unreadable]", "(blank)", "[unreadable — teacher review needed]", "____"])
+for (const answer of ["", "  ", "?", "[unreadable]", "(blank)", "(blank); ?", "[unreadable — teacher review needed]", "____"])
   test(`a "match" that read ${JSON.stringify(answer)} is for the teacher, never full credit`, () => {
     const { r, a } = grade("3/4", { answer, verdict: "match", finalAnswer: answer });
     assert.equal(r.correct, false);
@@ -99,9 +99,9 @@ test("a mixed number is not the digits run together", () => {
 });
 
 test("a power is compared by its value, not its base", () => {
-  for (const [a, b] of [["10", "10^2"], ["2^2", "2^3"], ["5", "5³"], ["10^3", "10^2"], ["9", "2^3"], ["10^2", "-10^2 m"], ["9^2", "10^2 cm"], ["5", "2^3 units"], ["13!", "12"], ["10^2 m", "10 m"]])
+  for (const [a, b] of [["10", "10^2"], ["2^2", "2^3"], ["5", "5³"], ["10^3", "10^2"], ["9", "2^3"], ["10^2", "-10^2 m"], ["9^2", "10^2 cm"], ["5", "2^3 units"], ["13!", "12"], ["5!!", "120"], ["4^2", "16π"], ["16", "4²π"], ["16", "16π cm²"], ["5²", "25π"], ["1 1/2", "1.5π"], ["3^2x^2", "9x^3"], ["2^5", "2⁶"], ["10^2", "10¹²"], ["10^2 m", "10 m"]])
     assert.equal(M.provablyDifferent(a, b), true, `${a} vs ${b}`);
-  for (const [a, b] of [["2^3", "8"], ["100", "10²"], ["3^2 cm", "9 cm"], ["4!", "24"], ["8", "2^3 cookies"], ["100", "10^2 cm"], ["0.01", "10^-2"], ["12 cm^2", "12 square centimeters"], ["12 cm²", "12"]])
+  for (const [a, b] of [["2^3", "8"], ["100", "10²"], ["3^2 cm", "9 cm"], ["4!", "24"], ["8!", "8"], ["2^5", "2⁵"], ["10⁴", "10^4"], ["10¹²", "10^12"], ["3⁴ cm", "3^4 cm"], ["10⁻²", "0.01"], ["16π cm", "16 pi"], ["16π", "16π cm²"], ["8", "2^3 cookies"], ["100", "10^2 cm"], ["0.01", "10^-2"], ["12 cm^2", "12 square centimeters"], ["12 cm²", "12"]])
     assert.equal(M.provablyDifferent(a, b), false, `${a} vs ${b}`);
 });
 
@@ -203,7 +203,7 @@ test("the student report only says Confirmed when the teacher confirmed every an
 
 test("re-saving a taught lesson keeps it taught, and re-making a writing test clears its old progress", () => {
   // Not when the lesson was generated again or moved to a new date: that one is still to teach.
-  assert.match(read("components/teacher-planning.tsx"), /completed: !!savedCopy\?\.completed && !regenerated && savedCopy\.date === date,/);
+  assert.match(read("components/teacher-planning.tsx"), /completed:\s+!!savedCopy\?\.completed &&\s+!regenerated &&\s+savedCopy\.date === date &&/);
   const scan = read("components/teacher-scan.tsx");
   const body = scan.slice(scan.indexOf("async function createWriting"), scan.indexOf("async function saveStudentManually"));
   assert.match(body, /students: editing \? reconcileEvidence\(w\.students, a\) : w\.students/);
