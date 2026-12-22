@@ -515,7 +515,9 @@ by `tests/spend-limits-sql.test.mjs` (each gap shown to work before it, and to f
   graded page stays paid for good.
 - **`confirm_pages()` charges delivered work even if its reservation was released.** Before,
   starting a job, releasing its pages and then collecting it graded them for no credit. A
-  refunded lesson has `confirmed_at` already, so its refund stands.
+  refunded lesson has `confirmed_at` already, so its refund stands (unless the refund lands in the
+  moment between a job finishing and its confirm). Delivery does not re-check the plan, so pages
+  released and collected anyway can take usage past it; they count, and the next charge is refused.
 - **`sync_workspace_if_revision` and `get_workspace_json` may run for 30 seconds** instead of the
   API login's 8 (PostgREST applies a function's own `statement_timeout`). A save writes the whole
   classroom: about 7 seconds at 14 MB on an isolated copy. A later migration that restates either
