@@ -40,4 +40,4 @@
 .walkthrough-replay h2{margin:0}
 .walkthrough-replay p{margin:4px 0 14px;font-size:15px}
 .walkthrough-parts{display:flex;flex-wrap:wrap;gap:8px}
-@media(max-width:520px){.setup-list,.walkthrough-replay{padding:20px 18px}.setup-list li{flex-wrap:wrap}.setup-list li .action{margin-left:38px}.walkthrough-replay .soft-icon{display:none}}
+@media(max-width:520px){.setup-list,.walkthrough-replay{padding:20px 18px}.setup-list li{flex-wrap:wrap}.setup-list li>div{flex-basis:calc(100% - 38px)}.setup-list li .action{margin-left:38px}.walkthrough-replay .soft-icon{display:none}}
