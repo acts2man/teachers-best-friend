@@ -63,6 +63,7 @@ import {
 import { ROSTER_FILE_ACCEPT, RosterFileError, rowsFromFile } from "@/lib/roster-file";
 import { safePdfText } from "@/lib/pdf-text";
 import type { Classroom, Standard } from "@/lib/teacher-types";
+import { useSharedStandards } from "./shared-standards";
 
 const gradeOptions = Array.from({ length: 13 }, (_, i) => ({
   value: String(i),
@@ -198,6 +199,7 @@ export function ClassesView() {
             <section
               className={"panel class-card " + (active ? "active" : "")}
               key={c.id}
+              data-tour={active ? "class-card" : undefined}
             >
               <header>
                 <span className="soft-icon">
@@ -251,6 +253,7 @@ export function ClassesView() {
               </div>
               <footer>
                 <Action
+                  tour={active ? "open-roster" : undefined}
                   variant={active ? "secondary small" : "small"}
                   disabled={busy}
                   onClick={() => open(c)}
@@ -731,6 +734,7 @@ export function StandardsLoader({
 }) {
   const { w, save, aiReady, busy } = useTeacher();
   const [loading, setLoading] = useState(false);
+  const fetching = useSharedStandards(framework, grade) === "loading";
   const state = stateFor(framework);
   const subjects = subject && subject !== "Mixed" ? [subject] : ["Math", "ELA"];
   const gradeLabel = grade === 0 ? "Kindergarten" : "Grade " + grade;
@@ -767,6 +771,9 @@ export function StandardsLoader({
       setLoading(false);
     }
   }
+  // Someone may have looked these up already: check before offering to
+  // (SharedStandardsNotice, beside this, says it is loading).
+  if (fetching) return null;
   return (
     <div className="state-loader">
       <span className="soft-icon">

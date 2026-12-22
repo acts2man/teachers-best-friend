@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Toaster, toast } from "sonner";
 import { catalogFor } from "@/lib/teacher-catalog";
+import { setCoveredScopes, useSharedStandards, useWithFetchedStandards } from "./shared-standards";
 import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
 import { assessmentInClass } from "@/lib/teacher-classes";
 import { withLastWorkedOn } from "@/lib/last-worked-on";
@@ -67,13 +68,11 @@ import { StudentReportsView } from "./student-reports";
 import { ClassGradingModeField } from "./grading-mode-choice";
 import type { GradingMode } from "@/lib/grading-mode";
 import { BillingView } from "./teacher-billing";
-import {
-  fetchQuota,
-  quotaLevel,
-  SCAN_COMPLETE_EVENT,
-  type Quota,
-} from "@/lib/quota-client";
+import { announceScanComplete } from "@/lib/quota-client";
+import { CreditsChip, CreditsMeter, useCredits } from "./credits-meter";
 import { BrandLogo } from "@/components/brand-logo";
+import { Onboarding } from "@/components/onboarding/onboarding";
+import { useTouring } from "@/components/onboarding/tour-store";
 // Ricky's menu (23 Oct 2026): New Assessment on top (the button above this
 // list), then these, in this order. Every page that left the menu stays one
 // tap away: All assessments from Overview and the Assessment Library, the
@@ -156,9 +155,13 @@ export default function TeacherApp({ view }: { view: string }) {
   // behaviour the old `useRef(workspaceSnapshot).current` was reaching for --
   // without reading a ref during render, which React 19 does not guarantee is
   // stable and which the compiler flags.
-  const [w, setW] = useState<Workspace | null>(
+  const [stored, setW] = useState<Workspace | null>(
     () => workspaceSnapshot?.workspace ?? null,
   );
+  const w = useWithFetchedStandards(stored);
+  // A class in a grade the classroom had not used when it was loaded.
+  const open = w?.classes.find((c) => c.id === w.activeClassId) ?? w?.classes[0];
+  useSharedStandards(open?.framework ?? "California", open?.grade ?? 4);
   const [revision, setRevision] = useState(() => workspaceSnapshot?.revision ?? 0);
   const [loaded, setLoaded] = useState(() => Boolean(workspaceSnapshot));
   const [busy, setBusy] = useState(false);
@@ -188,13 +191,13 @@ export default function TeacherApp({ view }: { view: string }) {
   const [pending, setPending] = useState<{ from: string; to: string } | null>(
     null,
   );
-  const [quota, setQuota] = useState<Quota | null>(null);
   const [leaving, setLeaving] = useState(false);
   // A lesson generate is running (the planner tells us via a window event).
   // While it is, the classroom switcher is locked: switching classes
   // mid-generate spent the credit and dropped the lesson (Ricky, 7 Nov 2026).
   const [lessonGenerating, setLessonGenerating] = useState(false);
   const router = useRouter();
+  const touring = useTouring();
 
   /**
    * Leave a "view as" session.
@@ -239,6 +242,7 @@ export default function TeacherApp({ view }: { view: string }) {
         impersonating: d.impersonating ?? null,
       };
       workspaceSnapshot = nextSnapshot;
+      setCoveredScopes(d.standardScopes);
       setW(nextSnapshot.workspace);
       setRevision(nextSnapshot.revision);
       setAiReady(nextSnapshot.aiReady);
@@ -311,24 +315,10 @@ export default function TeacherApp({ view }: { view: string }) {
       cancelled = true;
     };
   }, [authProvider]);
-  // The scan meter. Plans only exist on the Supabase deployment, so the
-  // ChatGPT Sites host simply never shows one. Re-read after every analysis
-  // (analyzeRequest announces it) so the count a teacher sees is the count
-  // the server would enforce.
-  useEffect(() => {
-    if (authProvider !== "supabase") return;
-    let cancelled = false;
-    const read = async () => {
-      const next = await fetchQuota();
-      if (!cancelled) setQuota(next);
-    };
-    read();
-    window.addEventListener(SCAN_COMPLETE_EVENT, read);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(SCAN_COMPLETE_EVENT, read);
-    };
-  }, [authProvider]);
+  // The credits meter. Plans only exist on the Supabase deployment, so the
+  // ChatGPT Sites host simply never shows one.
+  const hasPlans = authProvider === "supabase";
+  const quota = useCredits(hasPlans, impersonating?.teacherEmail ?? null);
   useEffect(() => {
     document.documentElement.classList.toggle(
       "reduce-motion",
@@ -536,8 +526,7 @@ export default function TeacherApp({ view }: { view: string }) {
     // would only fail: the server refuses every write for the whole session.
     readOnly: Boolean(impersonating),
     quota,
-    refreshQuota: () =>
-      window.dispatchEvent(new Event(SCAN_COMPLETE_EVENT)),
+    refreshQuota: announceScanComplete,
     save,
     saveWriting,
     latestSaved,
@@ -569,7 +558,7 @@ export default function TeacherApp({ view }: { view: string }) {
       { id: "scan", label: "New assessment" },
       { id: "assessments", label: "Assessments" },
       { id: "students", label: "Roster" },
-      { id: "billing", label: "Plan and billing" },
+      { id: "billing", label: "Plan and credits" },
       { id: "settings", label: "Settings" },
       { id: "support", label: "Support" },
       { id: "resources", label: "Teaching resources" },
@@ -624,19 +613,20 @@ export default function TeacherApp({ view }: { view: string }) {
         className={w.settings.reduceMotion ? "reduce-motion" : ""}
       >
         <CloseMobileMenuOnNavigate />
-        <Sidebar className="app-sidebar">
+        <Onboarding />
+        <Sidebar className="app-sidebar" guided={touring}>
           <SidebarHeader className="brand-area">
             <Link href="/app" className="brand">
               <BrandLogo plate />
             </Link>
           </SidebarHeader>
           <SidebarContent className="side-content">
-            <button className="new-scan" onClick={() => router.push("/scan")}>
+            {hasPlans && <CreditsMeter quota={quota} />}
+            <button className="new-scan" data-tour="nav-scan" onClick={() => router.push("/scan")}>
               <ScanLine size={18} />
               New assessment
               <Plus size={16} />
             </button>
-            <QuotaMeter quota={quota} />
             <div className="nav-label">YOUR WORKSPACE</div>
             <SidebarMenu>
               {nav.map((n) => (
@@ -648,6 +638,7 @@ export default function TeacherApp({ view }: { view: string }) {
                   >
                     <Link
                       href={n.id === "home" ? "/app" : "/" + n.id}
+                      data-tour={"nav-" + n.id}
                       onClick={(e) => {
                         setPending({ from: view, to: n.id });
                         // A plain Lesson Planning menu tap must start fresh, not
@@ -696,7 +687,7 @@ export default function TeacherApp({ view }: { view: string }) {
                     isActive={shownView === n.id}
                     className="nav-link"
                   >
-                    <Link href={"/" + n.id} onClick={() => setPending({ from: view, to: n.id })}>
+                    <Link href={"/" + n.id} data-tour={"nav-" + n.id} onClick={() => setPending({ from: view, to: n.id })}>
                       <n.icon size={18} />
                       <span>{n.label}</span>
                     </Link>
@@ -752,12 +743,13 @@ export default function TeacherApp({ view }: { view: string }) {
         <div className="app-main">
           <header className="topbar">
             <div className="breadcrumb">
-              <SidebarTrigger className="mobile-menu" />
+              <SidebarTrigger className="mobile-menu" data-tour="menu" />
               <span>My classroom</span>
               <span className="breadcrumb-slash">/</span>
               <strong>{title}</strong>
             </div>
             <div className="topbar-right">
+              {hasPlans && <CreditsChip quota={quota} />}
               {loaded && (
                 <span className="save-indicator">
                   {busy ? (
@@ -768,7 +760,7 @@ export default function TeacherApp({ view }: { view: string }) {
                   <span>{busy ? "Saving" : "Saved"}</span>
                 </span>
               )}
-              <div className="class-switch">
+              <div className="class-switch" data-tour="class-switch">
                 <span className="switch-label-text">Classroom</span>
                 <Pick
                   label="Switch classroom"
@@ -998,45 +990,6 @@ function EmptyWorkspace({
           </div>
         </div>
       </section>
-    </div>
-  );
-}
-
-/**
- * Credits left this period, in the sidebar under "New assessment".
- *
- * The meter existed server-side from the start (/api/quota, my_scan_quota)
- * but nothing rendered it, so the first a teacher heard about their limit was
- * a refusal part-way through an upload. Renders nothing at all when there is
- * no meter to show — the ChatGPT Sites host has no plans.
- */
-function QuotaMeter({ quota }: { quota: Quota | null }) {
-  if (!quota || quota.quota <= 0) return null;
-  const level = quotaLevel(quota);
-  const pct = Math.min(100, Math.round((quota.used / quota.quota) * 100));
-  return (
-    <div className="quota-meter" data-level={level}>
-      <div className="quota-line">
-        <span className="quota-count">
-          {level === "out" ? "No credits left" : `${quota.remaining} credits left`}
-        </span>
-        <span className="quota-of">of {quota.quota}</span>
-      </div>
-      <div className="quota-track" role="img"
-        aria-label={`${quota.used} of ${quota.quota} credits used this period`}>
-        <span style={{ width: `${pct}%` }} />
-      </div>
-      {level !== "ok" && (
-        <p className="quota-note">
-          {level === "out"
-            ? "Your plan’s credits are used up for this period."
-            : "You’re close to this period’s limit."}{" "}
-          {/* Into the app's own billing page, not a contact form. A teacher
-              who is out of scans wants to see what a bigger plan costs, and
-              until now the only route was writing to us and waiting. */}
-          <Link href="/billing">See plans</Link>
-        </p>
-      )}
     </div>
   );
 }

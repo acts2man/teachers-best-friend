@@ -157,8 +157,12 @@ function Sidebar({
   collapsible = "offcanvas",
   className,
   children,
+  guided = false,
   ...props
 }: React.ComponentProps<"div"> & {
+  /** The walkthrough is running. The phone drawer stops trapping focus and
+   * closing on an outside tap, so its card can be read and used over it. */
+  guided?: boolean
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
@@ -182,11 +186,12 @@ function Sidebar({
 
   if (isMobile) {
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
+      <Sheet open={openMobile} onOpenChange={setOpenMobile} modal={!guided} {...props}>
         <SheetContent
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          onInteractOutside={(event) => guided && event.preventDefault()}
           className={cn(
             "w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden",
             className

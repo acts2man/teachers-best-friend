@@ -171,7 +171,7 @@ export function studentReportHtml(
           ? "No evidence yet"
           : head.kind === "sbg"
             ? head.text + " / 4 · " + head.level
-            : head.percent + "% (latest three)" + (head.mixed ? " · 0–4 tests counted as score × 25" : "");
+            : head.percent + "% (latest three)" + (head.mixed ? " · 0–4 tests counted as score × 25" : "") + (head.rubric ? " · writing counted at its rubric level (2 = 60%, 3 = 80%, 4 = 100%)" : "");
       // Only a built-in catalog title prints; a custom standard shows its code
       // alone (its title is teacher-typed -- privacy review of #209).
       const title2 = builtinTitle.get(code);

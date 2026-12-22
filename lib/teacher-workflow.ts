@@ -3,6 +3,7 @@ import { withFirstWorkDated } from "./school-year";
 import { plainCell } from "./csv-safe";
 import { isSecondChoice, withoutStandardNote } from "./standard-match";
 import { shownErrorType } from "./error-types";
+import { averageScores, latestThree, recordScore, rubricScore4, standardScore, type EvidenceTests, type StandardScore } from "./rubric-evidence";
 import { masteryLevel4, masteryPercent, type MasteryLevel as MasteryLevelName } from "./mastery-levels";
 import type {
   AnswerRegion,
@@ -15,9 +16,9 @@ import type {
   StudentResponse,
   Workspace,
 } from "./teacher-types";
-import { provablyDifferent } from "./math-answer";
-import { READ_NOTES } from "./read-notes";
-import { expectedParts, partsAfterKeyEdit, partsRead, withParts } from "./answer-parts";
+import { compareAnswers, partsDiffer, provablyDifferent, wrongUnit } from "./math-answer";
+import { READ_NOTES, studentObservation } from "./read-notes";
+import { expectedParts, partsAfterKeyEdit, partsInOrder, partsRead, withParts } from "./answer-parts";
 import {
   cognitiveReportLines,
   costaBreakdown,
@@ -537,18 +538,85 @@ export function applyAnswerKey(
   };
 }
 
-export function parseAnswerKey(text: string, questions: Question[]) {
+/** Question numbers more than one question uses (sections that start again at 1). */
+export function repeatedNumbers(questions: Question[]): number[] {
+  const numbers = questions.map((q) => q.number);
+  return [...new Set(numbers.filter((n, i) => numbers.indexOf(n) !== i))];
+}
+
+/**
+ * Numbered answers as typed or pasted: "1. 238", "Q2: 15", "3a. 5" and "3b. 7"
+ * (one question, two parts). Text on the next line belongs to the answer above.
+ */
+export function parseAnswerKey(text: string, questions: Question[]): Record<string, string> {
+  return placeAnswers(text, questions).answers;
+}
+
+/** Numbers several questions share that were typed but not once for each, so
+ * their answers were placed nowhere. */
+export function unplacedNumbers(text: string, questions: Question[]): number[] {
+  return placeAnswers(text, questions).unplaced;
+}
+
+function placeAnswers(text: string, questions: Question[]) {
+  const lines = text.split(/\r\n?|\n/);
+  const labels = lines.map((line) => {
+    const m = line.match(/^\s*(?:Q(?:uestion)?\s*)?(\d+)(?:([.):-])|([a-h])[.):](?!m\b))\s*(.*)$/i);
+    if (!m) return null;
+    // "3.14" and "3-4" can be question 3 without a space, or an answer.
+    const tight = !!m[2] && m[2] !== ")" && /^\s*\d+[.:-]\d/.test(line);
+    return { number: Number(m[1]), part: (m[3] ?? "").toLowerCase(), rest: m[4], tight };
+  });
+  const entries: { number: number; part: string; parts: string[] }[] = [];
+  const answerOf = (e: { parts: string[] }) => e.parts.map((p) => p.trim()).join("; ");
+  const clear = new Set(labels.flatMap((l) => (l && !l.tight ? [l.number] : [])));
+  lines.forEach((line, i) => {
+    const last = entries[entries.length - 1];
+    const l = labels[i];
+    const taken = (n: number) => clear.has(n) || entries.some((e) => e.number === n);
+    // Among lines written clearly, a tight one is a question unless its number
+    // is written elsewhere ("2." then "3.14", with a "3." further down) or the
+    // question above still waits for an answer and no question has the number.
+    const isLabel =
+      !!l &&
+      (!l.tight ||
+        !clear.size ||
+        (!taken(l.number) && (!last || !!answerOf(last) || questions.some((q) => q.number === l.number))));
+    // "5g." or "5g. of salt" under question 2 is an amount, not question 5 part
+    // g: a new question's lettered parts begin at a.
+    const amount = !!l?.part && !!last && l.number !== last.number && l.part !== "a";
+    const sameQuestion = !!l?.part && last?.number === l.number && !last.part;
+    if (!isLabel || amount || (sameQuestion && answerOf(last))) {
+      if (last) last.parts[last.parts.length - 1] += "\n" + line;
+    } else if (sameQuestion) {
+      // "2." on its own, then "2a. 5".
+      last.part = l.part;
+      last.parts = [l.rest];
+    } else if (l.part && last?.number === l.number && last.part && last.part < l.part) {
+      // "2b" after "2a" is the next answer to question 2, not a new question.
+      last.part = l.part;
+      last.parts.push(l.rest);
+    } else entries.push({ number: l.number, part: l.part, parts: [l.rest] });
+  });
   const answers: Record<string, string> = {};
-  const entries = text.split(/\n(?=\s*(?:Q(?:uestion)?\s*)?\d+[.):\-]\s*)/i);
-  for (const entry of entries) {
-    const match = entry
-      .trim()
-      .match(/^(?:Q(?:uestion)?\s*)?(\d+)[.):\-]\s*([\s\S]+)$/i);
-    if (!match) continue;
-    const question = questions.find((q) => q.number === Number(match[1]));
-    if (question && match[2].trim()) answers[question.id] = match[2].trim();
+  const unplaced: number[] = [];
+  for (const number of new Set(entries.map((e) => e.number))) {
+    const written = entries.filter((e) => e.number === number);
+    const given = written.filter((e) => e.parts.some((p) => p.trim()));
+    const asked = questions.filter((q) => q.number === number);
+    if (!given.length || !asked.length) continue;
+    if (asked.length === 1) {
+      answers[asked[0].id] = answerOf(given[given.length - 1]);
+      continue;
+    }
+    // Several questions share this number: matched in order when there is an
+    // answer for each ("2a" and "2b" for two question 2s), and left for the
+    // teacher otherwise.
+    const each = written.length === 1 ? written[0].parts.map((p) => p.trim()) : written.map(answerOf);
+    if (each.length === asked.length) asked.forEach((q, i) => each[i] && (answers[q.id] = each[i]));
+    else unplaced.push(number);
   }
-  return answers;
+  return { answers, unplaced };
 }
 
 /**
@@ -592,6 +660,41 @@ function readText(text: string | undefined, key: string): "nothing" | "unreadabl
   return "answer";
 }
 
+/** The AI copied one answer twice with different digits: "4x + 7" as written,
+ * "2x+7" as the final answer. Both must have the same shape, so working, units,
+ * a rewritten form ("0.33" for 1/3) or an extra value beside it never count. */
+function misreadFinal(written: string, final: string, key: string): boolean {
+  const plain = (t: string) =>
+    t.trim().replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/^[a-z]\s*=\s*/i, "").replace(/^-\s*/, "");
+  const shape = (t: string) => plain(t).replace(/\d*\.?\d+/g, "9").replace(/\s+/g, "").toLowerCase();
+  // A choice letter: "C" on the page, "B" as the final answer.
+  const choices = [written, final, key].map((t) => t.trim().toUpperCase());
+  if (choices.every((t) => /^[A-K]$/.test(t))) return choices[0] !== choices[1] && choices[0] !== choices[2];
+  return /\d/.test(final) && shape(written) === shape(final) && provablyDifferent(written, final) && provablyDifferent(written, key);
+}
+
+/** The same slip in forms misreadFinal leaves alone: a sign ("−x + 3" given as
+ * "x+3"), a mixed number ("3/4" as "3 3/4"), or a unit left out of the final
+ * answer. The unit has to be the key's own, because "120 minutes" may well be 2
+ * hours, and a fraction beside a decimal may be a rounding, so neither counts.
+ * One decimal rounded to another ("12.57 cm" given as "12.6") is still held, as
+ * misreadFinal already does without the unit. */
+function misreadForm(written: string, final: string, key: string): boolean {
+  const plain = (t: string) =>
+    t.trim().replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/^[a-z]\s*=\s*/i, "");
+  const NUMBER = /(?:\d+ )?\d+\/\d+|\d*\.\d+|\d+/g;
+  const numbers = (t: string) => plain(t).match(NUMBER) ?? [];
+  const rest = (t: string) => plain(t).replace(NUMBER, "9").replace(/[\s+-]+/g, "").toLowerCase();
+  if (!numbers(final).length || (/\//.test(written) && /\./.test(final)) || (/\./.test(written) && /\//.test(final))) return false;
+  if (rest(written) === rest(final)) return provablyDifferent(written, final) && provablyDifferent(written, key);
+  if (rest(final) !== "9" || rest(written) !== rest(key)) return false;
+  const [w, ...more] = numbers(written);
+  return !!w && !more.length && provablyDifferent(w, numbers(final)[0] ?? "") && provablyDifferent(w, numbers(key)[0] ?? "");
+}
+
+/** A number on its own: "1.25", "5/4", "1 1/4", "-3". */
+const PLAIN_NUMBER = /^[-−]?(?:\d+ \d+\/\d+|\d+\/\d+|\d{1,3}(?:,\d{3})+|\d*\.?\d+)$/;
+
 /**
  * Maps the AI's verdicts onto StudentResponses.
  *
@@ -613,9 +716,31 @@ export function normalizeRecognizedResponses(
     const final = response?.finalAnswer?.trim() || response?.answer || "";
     // Ricky's rule: never marked correct when it is wrong. A "match" whose
     // final answer provably differs from the key by value -- a sign, a missing
-    // variable -- is not trusted; it goes to the teacher as unsure.
+    // variable -- is not trusted; it goes to the teacher as unsure. So does one
+    // with its parts swapped, or with the wrong unit in what was written.
     const contradictsKey =
-      response?.verdict === "match" && !!final && provablyDifferent(final, q.answer);
+      response?.verdict === "match" &&
+      ((!!final &&
+        (partsInOrder(q) ? partsDiffer(final, q.answer, response.answer ?? "") : provablyDifferent(final, q.answer))) || !!wrongUnit(response.answer, q.answer));
+    // The AI copies the answer twice: as written, and on its own. Once it copied
+    // "4x + 7" correctly, gave "2x+7" as the final answer and called that a match
+    // (accuracy run, 22 Dec 2026). See misreadFinal for what is held to this.
+    const written = response?.answer?.trim() ?? "";
+    const key = q.answer?.trim() ?? "";
+    const misread =
+      response?.verdict === "match" &&
+      expectedParts(q) <= 1 &&
+      (misreadFinal(written, final, key) ||
+        misreadForm(written, final, key) ||
+        // A choice letter that is not the key's, called a match all the same.
+        ([final, key].every((t) => /^[A-K]$/i.test(t)) && final.toUpperCase() !== key.toUpperCase()));
+    // The other way round: "1.25" for a key of 5/4 came back as not matching in
+    // some runs. The form may matter ("in simplest form"), so it stays the
+    // teacher's to decide; only the mistake suggested for a right value goes.
+    const sameValue =
+      response?.verdict === "other" &&
+      [written, final, key].every((t) => PLAIN_NUMBER.test(t)) &&
+      [written, final].every((t) => compareAnswers(t, key) === "same");
     // And never marked blank when the page shows work. A question the model
     // left out, reported twice, or was not sure about is UNSURE -- for the
     // teacher, not scored zero. (A model skipping questions in a long batch is
@@ -633,8 +758,8 @@ export function normalizeRecognizedResponses(
     const emptyMatch = response?.verdict === "match" && !texts.includes("answer");
     const writtenBlank = response?.verdict === "blank" && texts.some((t) => t !== "nothing");
     const unsure =
-      !response || response.verdict === "unsure" || contradictsKey || partsShort || emptyMatch || writtenBlank;
-    const isMatch = response?.verdict === "match" && !contradictsKey && !partsShort && !emptyMatch;
+      !response || response.verdict === "unsure" || contradictsKey || misread || partsShort || emptyMatch || writtenBlank;
+    const isMatch = response?.verdict === "match" && !contradictsKey && !misread && !partsShort && !emptyMatch;
     const isBlank = !unsure && response?.verdict === "blank";
     return {
       id: crypto.randomUUID(),
@@ -659,7 +784,9 @@ export function normalizeRecognizedResponses(
                 ? READ_NOTES.writtenBlank
                 : contradictsKey
                   ? READ_NOTES.contradictsKey
-                  : "",
+                  : misread
+                    ? READ_NOTES.misread
+                    : "",
       // Confidence is binary: 100 when the model read and judged the answer,
       // 0 when the teacher has to look (the Unsure group in Grade by question).
       confidence: unsure ? 0 : 100,
@@ -668,7 +795,7 @@ export function normalizeRecognizedResponses(
         ? { finalAnswer: response.finalAnswer.trim() }
         : {}),
       ...(response?.answerRegion ? { answerRegion: response.answerRegion } : {}),
-      ...(!isBlank && !isMatch && response?.suggestedErrorType
+      ...(!isBlank && !isMatch && !sameValue && response?.suggestedErrorType
         ? { suggestedErrorType: response.suggestedErrorType }
         : {}),
     };
@@ -1190,7 +1317,7 @@ export function studentReport(a: Assessment, student: Student) {
             : r.correct
               ? "Correct"
               : "Needs support") +
-          (r?.misconception ? "\nObservation: " + r.misconception : "")
+          (studentObservation(r?.misconception) ? "\nObservation: " + studentObservation(r?.misconception) : "")
         );
       })
       .join("\n\n") +
@@ -1294,6 +1421,10 @@ export function answerKey(answer: string) {
     .trim();
 }
 
+/** How a wrong-unit group reads: "12 m³". Several parts show what was written. */
+const unitLabel = (final: string, unit: string, written: string) =>
+  unit.includes(";") || final.includes(";") ? written : /[a-z°$%¢]/i.test(final) ? final : final + " " + unit.replace("^2", "²").replace("^3", "³");
+
 /**
  * Every distinct answer given to one question, with the students who gave it.
  *
@@ -1356,7 +1487,12 @@ export function groupAnswers(
     // must never land in the "(blank)" group (Ricky's question 8).
     const normalized = answerKey(final);
     const written = (r.answer.trim() || final.trim()).toLowerCase();
-    const answerPart = normalized || (written ? WRITTEN_PREFIX + written : "");
+    // "12 m³" and "12 cm³" both read as "12": the wrong unit is its own answer,
+    // or full credit for the group would cover it.
+    const offUnit = normalized && question ? wrongUnit(r.answer, question.answer) : "";
+    const answerPart = offUnit
+      ? WRITTEN_PREFIX + normalized + " " + offUnit
+      : normalized || (written ? WRITTEN_PREFIX + written : "");
     // Not yet decided and the model was unsure (or skipped it): one Unsure
     // group per question, whatever was written, for the teacher to look at.
     const unsure = !r.verified && r.confidence < 50;
@@ -1396,7 +1532,7 @@ export function groupAnswers(
     }
     groups.set(key, {
       key,
-      answer: normalized ? final : final.trim() || r.answer.trim(),
+      answer: offUnit ? unitLabel(final.trim(), offUnit, r.answer.trim()) : normalized ? final : final.trim() || r.answer.trim(),
       responseIds: [r.id],
       studentIds: [r.studentId],
       correct: r.correct,
@@ -1597,10 +1733,10 @@ function csvField(value: unknown) {
  * able to get them out is the difference between saving an evening and adding
  * one. It costs nothing: this is arithmetic over answers already graded.
  *
- * Only confirmed answers count toward the score, matching what the class
- * analysis does and what the teacher was told: a grade they have not looked at
- * is not a grade yet. `Reviewed` says how far along each student is, so a
- * half-checked class is obvious in the file rather than quietly understated.
+ * Confirmed answers and clean AI matches count toward the score, as on screen
+ * (countsAsGraded). `Graded` says how many of the questions that is, so a
+ * half-graded class is obvious in the file. It does not say the teacher has
+ * looked at each one, which is why it is not called "Reviewed".
  */
 /** An answer's stored credit, 0–100. */
 function creditOf(r: StudentResponse): number {
@@ -1623,14 +1759,17 @@ export function standardAverage4(a: Assessment, responses: StudentResponse[], co
  * A record from a Standards-Based test reads 0–4, from that test's confirmed
  * answers on the standard -- not from the stored whole percent, which can
  * cross a 0–4 cut when rounded (3.45 is stored as 86, which reads 3.4) --
- * falling back to the stored percent over 25 if the test is gone. Everything
- * else reads as the percent it always did.
+ * falling back to the stored percent over 25 if the test is gone. A writing
+ * test's record reads as its 0–4 rubric score, in either mode (Troy, 22 Dec
+ * 2026). Everything else reads as the percent it always did.
  */
 export function evidenceShown(
   w: Pick<Workspace, "assessments">,
   studentId: string,
   e: Pick<Evidence, "score" | "standard" | "assessmentId">,
 ): { sbg: false; percent: number } | { sbg: true; score4: number; text: string } {
+  const rubric = rubricScore4(w.assessments, studentId, e);
+  if (rubric !== null) return { sbg: true, score4: rubric, text: score4Text(rubric) + " / 4" };
   const a = e.assessmentId ? w.assessments.find((x) => x.id === e.assessmentId) : undefined;
   if (!a || !isSbg(a)) return { sbg: false, percent: e.score };
   const confirmed = a.responses.filter((r) => r.studentId === studentId && r.verified);
@@ -1645,7 +1784,9 @@ export function evidenceShown(
  * one of them is from a Standards-Based test it reads 0–4 -- the mean of the
  * rows' own 0–4 values -- with the 0–4 level. Otherwise it stays a percentage,
  * and `mixed` says some of those records are 0–4 tests counted as score × 25,
- * which the screen says out loud. A level needs three records, as before.
+ * `rubric` that some are writing scores counted at the same place in their
+ * level (rubricPercent); the screen says either out loud. A level needs three
+ * records, as before.
  */
 export function standardHeadline(
   w: Pick<Workspace, "assessments">,
@@ -1654,9 +1795,9 @@ export function standardHeadline(
 ):
   | { kind: "none" }
   | { kind: "sbg"; score4: number; text: string; level: MasteryLevelName | "Building evidence" }
-  | { kind: "percent"; percent: number; mixed: boolean } {
+  | { kind: "percent"; percent: number; mixed: boolean; rubric: boolean } {
   const all = student.evidence.filter((e) => e.standard === code);
-  const latest = [...all].sort((a, b) => a.date.localeCompare(b.date)).slice(-3);
+  const latest = latestThree(student, code);
   if (!latest.length) return { kind: "none" };
   const shown = latest.map((e) => evidenceShown(w, student.id, e));
   if (shown.every((s) => s.sbg)) {
@@ -1670,8 +1811,9 @@ export function standardHeadline(
   }
   return {
     kind: "percent",
-    percent: masteryPercent(latest.reduce((sum, e) => sum + e.score, 0) / latest.length),
-    mixed: shown.some((s) => s.sbg),
+    percent: masteryPercent(standardScore(student, code, w.assessments)!.percent),
+    mixed: latest.some((e, i) => shown[i].sbg && rubricScore4(w.assessments, student.id, e) === null),
+    rubric: latest.some((e) => rubricScore4(w.assessments, student.id, e) !== null),
   };
 }
 
@@ -1686,7 +1828,7 @@ export function gradebookCsv(a: Assessment, students: Student[]) {
     ...questions.map((q) => "Q" + q.number + " (" + pointsText(questionPoints(a, q)) + " pts)"),
     "Points (of " + pointsText(total) + ")",
     "Score %",
-    "Reviewed",
+    "Graded",
     "Needs grading",
   ];
   const rows = students.map((student) => {
@@ -1729,7 +1871,7 @@ function gradebookCsv4(a: Assessment, students: Student[]) {
     ...questions.map((q) => "Q" + q.number + " (0–4)"),
     "Average (0–4)",
     "Level",
-    "Reviewed",
+    "Graded",
     "Needs grading",
   ];
   const rows = students.map((student) => {
@@ -1807,6 +1949,8 @@ export type ProgressPoint = {
   score: number;
   records: number;
   standards: string[];
+  /** The day holds a writing score, counted at its rubric level. */
+  writing: boolean;
 };
 
 /**
@@ -1825,22 +1969,24 @@ export type ProgressPoint = {
  * Costs nothing. Every record here was written when a teacher confirmed
  * grading they had already paid for.
  */
-export function progressOverTime(student: Student): ProgressPoint[] {
-  const byDate = new Map<string, { total: number; records: number; standards: Set<string> }>();
+export function progressOverTime(student: Student, tests: EvidenceTests): ProgressPoint[] {
+  const byDate = new Map<string, { scores: StandardScore[]; standards: Set<string> }>();
   for (const e of student.evidence) {
     if (!e.date) continue;
-    const day = byDate.get(e.date) || { total: 0, records: 0, standards: new Set<string>() };
-    day.total += e.score;
-    day.records += 1;
+    const day = byDate.get(e.date) || { scores: [], standards: new Set<string>() };
+    day.scores.push(recordScore(tests, student.id, e));
     if (e.standard) day.standards.add(e.standard);
     byDate.set(e.date, day);
   }
   return [...byDate.entries()]
     .map(([date, day]) => ({
       date,
-      score: Math.round(day.total / day.records),
-      records: day.records,
+      // Averaged as Overall is, then one percentage line so that days compare:
+      // a day of writing alone is its 0–4 average at that rubric level.
+      score: Math.round(averageScores(day.scores)!.percent),
+      records: day.scores.length,
       standards: [...day.standards].sort(),
+      writing: day.scores.some((s) => s.score4 !== null),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

@@ -55,6 +55,7 @@ import {
   Pick,
   Pill,
   MasteryScore,
+  ScorePill,
   Meter,
   Avatar,
   AvatarStack,
@@ -89,34 +90,41 @@ import {
   STUDENT_NAME_MAX,
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
+import { SharedStandardsNotice, useSharedStandards } from "./shared-standards";
 import { MAX_PER_ADD } from "@/lib/roster-import";
 import { localDateString } from "@/lib/school-year";
 import {
   performanceBands,
   sharedGapGroups,
-  studentOverall,
+  overallScore,
 } from "@/lib/teacher-metrics";
 import {
   standards,
   classroomColors,
   mastery,
   masteryStatus,
-  classMastery,
+  classScore,
   skillsAtStandard,
   priorities,
 } from "@/lib/teacher-data";
 import {
   MASTERY_LEVELS,
   MASTERY_LEVELS_NOTE,
+  RUBRIC_LEVELS_NOTE,
   exceedingOnAllAssessed,
   levelClass,
   needsReteach,
 } from "@/lib/mastery-levels";
+import { recordScore, scoreText, standardScore, type StandardScore } from "@/lib/rubric-evidence";
 import type { Standard, Student, Group } from "@/lib/teacher-types";
 
 /** A student's status on a standard is a level (three records or more), or
  * one of the not-yet states. */
 const isLevel = (status: string) => MASTERY_LEVELS.some((l) => l.level === status);
+
+/** A heat-map cell's score, for a screen reader. */
+const spokenScore = (s: StandardScore | null) =>
+  s ? scoreText(s).replace(" / 4", " out of 4").replace("%", " percent") : "no score";
 
 export function StandardsView() {
   const { w, classroom, save, busy, go } = useTeacher();
@@ -148,11 +156,17 @@ export function StandardsView() {
       setPick({ for: classKey, framework: value, grade }),
     setGrade = (value: string) =>
       setPick({ for: classKey, framework, grade: value });
+  const fetching = useSharedStandards(framework, Number(grade)) === "loading";
   const all = allStandards(w),
+    // Each standard once: a grade can be both built in and in the shared library.
+    // By subject too, since some states number Math and ELA the same way.
+    shown = new Set<string>(),
     filtered = all.filter(
       (s) =>
         s.framework === framework &&
         s.grade === Number(grade) &&
+        !shown.has(s.subject + s.code) &&
+        Boolean(shown.add(s.subject + s.code)) &&
         (subject === "All subjects" || s.subject === subject) &&
         (s.code + " " + s.title + " " + s.summary + " " + (s.skills ?? []).join(" "))
           .toLowerCase()
@@ -293,11 +307,12 @@ export function StandardsView() {
             </span>
           </div>
         )}
+      <SharedStandardsNotice framework={framework} grade={Number(grade)} />
       <div className="standards-grid">
         {filtered.map((s) => (
           <button
             className="panel standard-card"
-            key={s.framework + s.code}
+            key={s.framework + s.subject + s.code}
             onClick={() => setDetail(s)}
           >
             <div>
@@ -327,7 +342,7 @@ export function StandardsView() {
           subject={subject === "All subjects" ? undefined : subject}
         />
       )}
-      {!filtered.length && (
+      {!filtered.length && !fetching && (
         <EmptyState
           title={
             query
@@ -547,7 +562,7 @@ export function DiagnosticsView() {
   const { w, students, assessments, catalog, classroom, save, busy, go } =
     useTeacher();
   const params = useSearchParams(),
-    ranked = priorities(students, catalog);
+    ranked = priorities(students, catalog, w.assessments);
   const [focus, setFocus] = useState(
       ranked[0]?.standard.code || catalog[0]?.code || "",
     ),
@@ -581,15 +596,15 @@ export function DiagnosticsView() {
     ),
     example = incorrect[responseIndex] || incorrect[0];
   const cross = students.filter((st) => {
-    const m = mastery(st, "4.OA.A.3"),
-      r = mastery(st, "RI.4.2");
+    const m = mastery(st, "4.OA.A.3", w.assessments),
+      r = mastery(st, "RI.4.2", w.assessments);
     return needsReteach(m) && needsReteach(r);
   });
   async function generateGroups() {
     const map = new Map<string, string[]>();
     for (const st of students) {
       const ordered = catalog
-        .map((s) => ({ s, m: mastery(st, s.code) }))
+        .map((s) => ({ s, m: mastery(st, s.code, w.assessments) }))
         .filter((x): x is { s: Standard; m: number } => x.m !== null)
         .sort((a, b) => a.m - b.m);
       const weakest = ordered[0];
@@ -597,7 +612,7 @@ export function DiagnosticsView() {
         weakest && needsReteach(weakest.m)
           ? weakest.s.code
           : catalog.length &&
-              exceedingOnAllAssessed(catalog.map((s) => masteryStatus(st, s.code)))
+              exceedingOnAllAssessed(catalog.map((s) => masteryStatus(st, s.code, w.assessments)))
             ? "Enrichment"
             : "Additional Practice";
       map.set(key, [...(map.get(key) || []), st.id]);
@@ -799,7 +814,7 @@ export function DiagnosticsView() {
                       >
                         <Avatar student={st} size="small" />
                         <span>{st.name}</span>
-                        <MasteryScore value={mastery(st, focus)} />
+                        <ScorePill score={standardScore(st, focus, w.assessments)} />
                       </button>
                     ))}
                   </div>
@@ -898,7 +913,7 @@ export function DiagnosticsView() {
                     <TableCell>Class average</TableCell>
                     {catalog.map((s) => (
                       <TableCell key={s.code}>
-                        <MasteryScore value={classMastery(students, s.code)} />
+                        <ScorePill score={classScore(students, s.code, w.assessments)} />
                       </TableCell>
                     ))}
                   </TableRow>
@@ -927,11 +942,10 @@ export function DiagnosticsView() {
                               ", " +
                               s.title +
                               ", " +
-                              (mastery(st, s.code) ?? "no") +
-                              " percent"
+                              spokenScore(standardScore(st, s.code, w.assessments))
                             }
                           >
-                            <MasteryScore value={mastery(st, s.code)} />
+                            <ScorePill score={standardScore(st, s.code, w.assessments)} />
                           </button>
                         </TableCell>
                       ))}
@@ -947,7 +961,7 @@ export function DiagnosticsView() {
             )}
             <p className="method-note">
               Scores average the three most recent evidence records, rounded
-              to the nearest whole percent. {MASTERY_LEVELS_NOTE} A student&apos;s level on a standard
+              to the nearest whole percent. {MASTERY_LEVELS_NOTE} {RUBRIC_LEVELS_NOTE} A student&apos;s level on a standard
               shows once there are at least three records.
             </p>
           </div>
@@ -1176,7 +1190,8 @@ export function DiagnosticsView() {
  * grading they had already paid for.
  */
 function OverallProgress({ student }: { student: Student }) {
-  const points = progressOverTime(student);
+  const { w } = useTeacher();
+  const points = progressOverTime(student, w.assessments);
   if (points.length < 2) return null;
   const shown = points.slice(-8);
   const first = shown[0].score;
@@ -1216,6 +1231,8 @@ function OverallProgress({ student }: { student: Student }) {
       <p className="method-note">
         Each bar is one day&rsquo;s work averaged across {shown.length === 1 ? "that" : "the"}{" "}
         standards assessed that day.
+        {shown.some((p) => p.writing) &&
+          " A writing score counts at its rubric level: a 2 as 60%, a 3 as 80%, a 4 as 100%."}
       </p>
     </div>
   );
@@ -1287,13 +1304,13 @@ export function StudentsView() {
       s.name.toLowerCase().includes(query.toLowerCase()) &&
       (filter === "All students" ||
         (filter === "Needs support" &&
-          catalog.some((c) => needsReteach(mastery(s, c.code)))) ||
+          catalog.some((c) => needsReteach(mastery(s, c.code, w.assessments)))) ||
         (filter === "Ready for enrichment" &&
           catalog.length &&
-          exceedingOnAllAssessed(catalog.map((c) => masteryStatus(s, c.code))))),
+          exceedingOnAllAssessed(catalog.map((c) => masteryStatus(s, c.code, w.assessments))))),
   );
-  const bands = performanceBands(students, catalog);
-  const gapGroups = sharedGapGroups(students, catalog);
+  const bands = performanceBands(students, catalog, w.assessments);
+  const gapGroups = sharedGapGroups(students, catalog, w.assessments);
   /**
    * Saves names that have already been through the review list.
    *
@@ -1378,6 +1395,42 @@ export function StudentsView() {
       setScore("");
     }
   }
+  // Standards this student has records on that the class's list does not have,
+  // such as a rubric trait on W.4.2.B where the list has W.4.2. Without a row
+  // their history could not be opened.
+  const listed = new Set(catalog.map((s) => s.code));
+  const unlisted = [
+    ...new Set((student?.evidence ?? []).map((e) => e.standard).filter((code) => code && !listed.has(code))),
+  ].sort();
+  const standardRow = (s: Pick<Standard, "code" | "title">) =>
+    student && (
+      <button
+        key={s.code}
+        className={
+          "mastery-standard " +
+          (focus === s.code ? "active" : "")
+        }
+        onClick={() => setFocus(s.code)}
+      >
+        <div>
+          <strong>{s.title}</strong>
+          <span>
+            {s.code} ·{" "}
+            {
+              student.evidence.filter(
+                (e) => e.standard === s.code,
+              ).length
+            }{" "}
+            evidence records
+          </span>
+        </div>
+        <ScorePill score={standardScore(student, s.code, w.assessments)} />
+        <span className="mastery-status">
+          {masteryStatus(student, s.code, w.assessments)}
+        </span>
+        <ArrowUpRight size={16} />
+      </button>
+    );
   const history =
     student?.evidence
       .filter((e) => e.standard === focus)
@@ -1447,38 +1500,15 @@ export function StudentsView() {
                       ? "MATHEMATICS"
                       : "ENGLISH LANGUAGE ARTS"}
                   </span>
-                  {catalog
-                    .filter((s) => s.subject === subject)
-                    .map((s) => (
-                      <button
-                        key={s.code}
-                        className={
-                          "mastery-standard " +
-                          (focus === s.code ? "active" : "")
-                        }
-                        onClick={() => setFocus(s.code)}
-                      >
-                        <div>
-                          <strong>{s.title}</strong>
-                          <span>
-                            {s.code} ·{" "}
-                            {
-                              student.evidence.filter(
-                                (e) => e.standard === s.code,
-                              ).length
-                            }{" "}
-                            evidence records
-                          </span>
-                        </div>
-                        <MasteryScore value={mastery(student, s.code)} />
-                        <span className="mastery-status">
-                          {masteryStatus(student, s.code)}
-                        </span>
-                        <ArrowUpRight size={16} />
-                      </button>
-                    ))}
+                  {catalog.filter((s) => s.subject === subject).map(standardRow)}
                 </div>
               ))}
+              {unlisted.length > 0 && (
+                <div className="profile-subject">
+                  <span className="eyebrow">OTHER STANDARDS IN THEIR WORK</span>
+                  {unlisted.map((code) => standardRow({ code, title: code }))}
+                </div>
+              )}
             </section>
             <section className="panel trajectory-panel">
               <SectionTitle
@@ -1506,19 +1536,26 @@ export function StudentsView() {
                   <>
                     <div className="trajectory-stat">
                       <strong>
-                        {mastery(student, focus) ?? "—"}
+                        {mastery(student, focus, w.assessments) ?? "—"}
                         <span>%</span>
                       </strong>
                       <Pill
                         tone={
-                          isLevel(masteryStatus(student, focus))
-                            ? levelClass(mastery(student, focus))
+                          isLevel(masteryStatus(student, focus, w.assessments))
+                            ? levelClass(mastery(student, focus, w.assessments))
                             : "neutral"
                         }
                       >
-                        {masteryStatus(student, focus)}
+                        {masteryStatus(student, focus, w.assessments)}
                       </Pill>
                     </div>
+                    {head.kind === "percent" && head.rubric && (
+                      <p className="cell-meta tracker-mixed-note">
+                        Shown as a percentage because these records mix writing with other
+                        scores. A writing score counts at its rubric level here: a 2 as 60%, a
+                        3 as 80%, a 4 as 100%.
+                      </p>
+                    )}
                     {head.kind === "percent" && head.mixed && (
                       <p className="cell-meta tracker-mixed-note">
                         Shown as a percentage because these records mix percentage and
@@ -1551,7 +1588,7 @@ export function StudentsView() {
                           })()}
                         </span>
                         <i
-                          style={{ height: Math.max(8, e.score * 1.2) + "px" }}
+                          style={{ height: Math.max(8, recordScore(w.assessments, student.id, e).percent * 1.2) + "px" }}
                         />
                         <small>
                           {new Date(e.date + "T12:00:00").toLocaleDateString(
@@ -1599,7 +1636,7 @@ export function StudentsView() {
               )}
               <p className="method-note">
                 The level uses the average of the three latest records (it shows
-                once there are three or more). {MASTERY_LEVELS_NOTE}
+                once there are three or more). {MASTERY_LEVELS_NOTE} {RUBRIC_LEVELS_NOTE}
               </p>
             </section>
           </div>
@@ -1748,7 +1785,7 @@ export function StudentsView() {
               (students.length === 1 ? " student" : " students")
             }
           >
-            <Action onClick={() => setAdd(true)}>
+            <Action tour="add-students" onClick={() => setAdd(true)}>
               <Plus size={17} />
               Add students
             </Action>
@@ -1808,6 +1845,7 @@ export function StudentsView() {
           </AlertDialog>
           <div
             className="student-view-switch"
+            data-tour="student-views"
             role="group"
             aria-label="Student mastery view"
           >
@@ -1864,7 +1902,9 @@ export function StudentsView() {
                               plainCell(s.name).replace(/"/g, '""') +
                               '",' +
                               catalog
-                                .map((c) => mastery(s, c.code) ?? "")
+                                // Percentages, for a gradebook: a writing score is its
+                                // share of the rubric's points, as recorded.
+                                .map((c) => mastery(s, c.code, []) ?? "")
                                 .join(","),
                           )
                           .join("\n"),
@@ -1880,7 +1920,7 @@ export function StudentsView() {
                 {filtered.map((s) => {
                   const atStandard = skillsAtStandard(s, catalog);
                   const weak = catalog
-                    .map((c) => ({ s: c, m: mastery(s, c.code) }))
+                    .map((c) => ({ s: c, m: mastery(s, c.code, w.assessments) }))
                     .filter(
                       (x): x is { s: Standard; m: number } => x.m !== null,
                     )
@@ -1889,6 +1929,7 @@ export function StudentsView() {
                     <button
                       className="panel student-card"
                       key={s.id}
+                      data-tour={s.id === filtered[0].id ? "student-card" : undefined}
                       onClick={() => go("/students?id=" + s.id)}
                     >
                       <div>
@@ -1901,14 +1942,14 @@ export function StudentsView() {
                         className="mastery-blocks"
                         role="img"
                         aria-label={catalog
-                          .map((c) => c.code + ": " + masteryStatus(s, c.code))
+                          .map((c) => c.code + ": " + masteryStatus(s, c.code, w.assessments))
                           .join(", ")}
                       >
                         {catalog.map((c) => (
                           <span
                             key={c.code}
-                            title={c.title + ": " + masteryStatus(s, c.code)}
-                            className={levelClass(mastery(s, c.code))}
+                            title={c.title + ": " + masteryStatus(s, c.code, w.assessments)}
+                            className={levelClass(mastery(s, c.code, w.assessments))}
                           />
                         ))}
                       </div>
@@ -1967,7 +2008,7 @@ export function StudentsView() {
                       >
                         <Avatar student={member} size="small" />
                         <span>{member.name}</span>
-                        <MasteryScore value={studentOverall(member, catalog)} />
+                        <ScorePill score={overallScore(member, catalog, w.assessments)} />
                       </button>
                     ))}
                     {!band.students.length && (
@@ -2009,7 +2050,7 @@ export function StudentsView() {
                     </header>
                     <h2>{group.standard.title}</h2>
                     <p>
-                      {group.standard.code} · {group.average}% group average
+                      {group.standard.code} · {group.averageScore ? scoreText(group.averageScore) : "0%"} group average
                     </p>
                     <div className="group-members">
                       {group.students.map((member) => (
@@ -2026,7 +2067,7 @@ export function StudentsView() {
                         >
                           <Avatar student={member} size="small" />
                           <span>{member.name}</span>
-                          <MasteryScore value={mastery(member, group.standard.code)} />
+                          <ScorePill score={standardScore(member, group.standard.code, w.assessments)} />
                         </button>
                       ))}
                     </div>
@@ -2105,10 +2146,11 @@ export function StudentsView() {
               label="Evidence standard"
               value={focus}
               onChange={setFocus}
-              options={catalog.map((s) => ({
-                value: s.code,
-                label: s.code + " · " + s.title,
-              }))}
+              options={[
+                ...catalog.map((s) => ({ value: s.code, label: s.code + " · " + s.title })),
+                // The one that is open can be outside the class's list.
+                ...(focus && !listed.has(focus) ? [{ value: focus, label: focus }] : []),
+              ]}
             />
           </label>
           <label>

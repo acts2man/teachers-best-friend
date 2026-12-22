@@ -14,3 +14,23 @@ test("no marketing page shows a bracketed placeholder", () => {
     assert.doesNotMatch(text, /\[(?:[A-Z][A-Z ,/’'—-]{4,}|Placeholder)[^\]]*\]/, f);
   }
 });
+
+// The home page showed the AI writing out why a student missed a question. The
+// grading prompt tells it not to: it returns a verdict, groups matching answers
+// and suggests an error type from a fixed list, which the teacher confirms.
+test("the marketing pages do not say the AI explains a student's misconception", () => {
+  const prompt = readFileSync("lib/analyze-shared.ts", "utf8");
+  // Once for one student, once for a class scan.
+  assert.equal(prompt.match(/Do not diagnose misconceptions/g)?.length, 2, "the prompts changed: re-check what these pages may claim");
+  const root = "app/(marketing)";
+  const pages = readdirSync(root, { recursive: true }).map(String).filter((f) => f.endsWith(".tsx")).map((f) => root + "/" + f);
+  const parts = readdirSync("components/marketing").filter((f) => f.endsWith(".tsx")).map((f) => "components/marketing/" + f);
+  for (const f of [...pages, ...parts]) {
+    const text = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    assert.doesNotMatch(text, /misconception|diagnos|why\s+(they|(a|the|each)\s+students?)\s+missed/i, f);
+  }
+  const hero = readFileSync("components/marketing/live-scan-hero.tsx", "utf8");
+  const shown = hero.match(/Suggested error type: ([^.]+)\./)?.[1];
+  const types = readFileSync("lib/error-types.ts", "utf8").match(/MATH_ERROR_TYPES[^=]*=\s*\[([\s\S]*?)\]/)?.[1] ?? "";
+  assert.ok(shown && types.includes(`"${shown}"`), "the hero shows an error type the math list does not have");
+});

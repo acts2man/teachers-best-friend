@@ -65,6 +65,8 @@ function measure() {
   };
   // Leaf-ish text carriers and controls.
   const nodes = [...document.querySelectorAll("body *")].filter((el) => {
+    // Hidden the way .sr-only is, for screen readers only: never drawn.
+    if (getComputedStyle(el).clipPath === "inset(50%)") return false;
     if (!visible(el) || el.closest("[aria-hidden='true'], .sr-only, svg, [data-sonner-toaster]")) return false;
     // Inside a closed <details> (other than its summary) nothing is drawn,
     // though Chromium still gives it a layout box.

@@ -77,8 +77,8 @@ export default async function LandingPage() {
         <div className="hero-copy">
           <Reveal as="p" className="lede" delay={0.12}>
             Point your phone at a stack of student work. A few seconds later you know
-            which standard each question hits, who missed it, why they missed it, and
-            what to do about it on Monday.
+            which standard each question hits, who missed it, who gave the same wrong
+            answer, and what to reteach on Monday.
           </Reveal>
           <Reveal className="hero-actions" delay={0.2}>
             <Link href="/signup" className="btn btn-mark">Grade a whole class free — 36 pages</Link>
@@ -178,9 +178,9 @@ export default async function LandingPage() {
               <RevealItem as="li">
                 <h3>Reteach</h3>
                 <p>
-                  For each wrong answer, you get the likely misconception and material aimed
-                  at it — grouped so you can see that six students need the same ten
-                  minutes.
+                  Matching wrong answers are grouped, usually with a suggested error type
+                  you confirm or change — so you can see that six students need the same ten
+                  minutes, and get a lesson for that standard.
                 </p>
               </RevealItem>
             </RevealGroup>

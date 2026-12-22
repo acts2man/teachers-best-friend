@@ -17,10 +17,12 @@ import {
   deleteAllDocuments,
 } from "@/lib/teacher-server";
 import { createDemoWorkspace } from "@/lib/teacher-data";
+import { withOnboarding } from "@/lib/onboarding";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Workspace } from "@/lib/teacher-types";
 import { alertClassroomSize } from "@/lib/platform-alerts";
 import { nearSizeLimit } from "@/lib/workspace-size";
+import { scopesInUse, sharedStandardsInUse } from "@/lib/shared-standards";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { validSchoolYear } from "@/lib/school-year";
 import {
@@ -101,7 +103,9 @@ const dataSchema = z.object({
 /** A new teacher's workspace: the demo, in the school year they chose at
  * sign-up (stored on the account as school_year; lib/school-year.ts). */
 async function firstWorkspace(id: string): Promise<Workspace> {
-  const workspace = createDemoWorkspace();
+  // "new" is what opens the welcome (lib/onboarding.ts). Set only here, so a
+  // teacher who already had an account is never sent through it.
+  const workspace = withOnboarding(createDemoWorkspace(), "new");
   if (!hasSupabaseConfig()) return workspace;
   try {
     const { data } = await supabaseAdmin().auth.admin.getUserById(id);
@@ -126,6 +130,10 @@ export async function GET() {
       impersonating = { teacherEmail: data?.user?.email ?? "this account" };
     }
     const aiReady = Boolean((await aiConfig()).key);
+    // Only the shared standards this classroom uses, and which framework and
+    // grade sets that covers (lib/shared-standards.ts).
+    const workspace = { ...saved.data, sharedStandards: sharedStandardsInUse(saved.data) };
+    const standardScopes = scopesInUse(saved.data);
     // A "view as" session that ran out: this answer is the manager's own
     // classroom and replaces the teacher's on screen, so the cookie that was
     // holding writes off has done its job. Last, once nothing
@@ -133,7 +141,8 @@ export async function GET() {
     if (identity.lapsed) (await cookies()).delete(IMPERSONATION_COOKIE);
     return Response.json(
       {
-        workspace: saved.data,
+        workspace,
+        standardScopes,
         revision: saved.revision,
         aiReady,
         authProvider: authProvider(),

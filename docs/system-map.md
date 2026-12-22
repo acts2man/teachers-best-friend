@@ -17,7 +17,11 @@ same day `main` at `0d7195d` was confirmed serving by the Deployed version workf
 (run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) the scan-session save notice (§1.11) and the camera's lost-photo notices (§1.1) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged. Section 3 item 9 re-checked 2026-12-22 on Next 16.5.3 with its browser checks (PR #252).
 
 R4, G13, the writing rubric editor, points and the reteach Focus line re-checked 2026-12-22 against
-the readiness-audit branch `claude/project-thread-1b2606`, not yet merged.
+the readiness audit (merged as `bc1c313`, live the same day). R4's part order and written units,
+the pasted answer key and the gradebook's "Graded" column written the same day on
+`claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
+and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
+first, and rubbed-out answers, written the same day on the same branch, not yet merged.
 
 The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
 class with every `/api` call faked (see its README). A screen change makes its video out of date.
@@ -117,9 +121,21 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   (`lib/page-ledger.ts:105-129`).
 - A page is charged **once per byte-identical content**: `unique (teacher_id, content_sha256)`
   (`supabase/migrations/20260921200253_page_ledger_schema.sql:55-68`).
-- `name_strip`, `catalog` and `key_check` are free (`lib/page-ledger.ts:31`).
+- `name_strip`, `catalog` and `key_check` are free (`lib/page-ledger.ts:31`), within limits (§1.17).
 - A failed run releases only the pages it never graded: `ungradedReservations`
   (`lib/teacher-class-scan.ts:1251-1268`), applied at `components/teacher-class-scan.tsx:830`.
+- **What the teacher sees** (22 Dec 2026, live since 22 Dec). `components/credits-meter.tsx` shows the
+  balance at the top of the sidebar and, under 768px, in the top bar. It is the server's number:
+  `/api/quota` calls `scan_quota_status()`, which counts with `current_period_scan_count()`, the same
+  function `charge_pages` refuses on, so pages held for a running scan are already off it. It asks for
+  the account being viewed, not `my_scan_quota()`, which answered for the app manager during "view as".
+  It is read again on `announceScanComplete()` (held, released, finished or failed), on coming back to the
+  tab, and once more after a failed read; a failed read keeps the last number. Both elements carry
+  `data-tour="credits"`, and the plan card `data-tour="plan"`, for the guided walkthrough.
+- `/billing` ("Plan and credits") adds held credits, the renewal date and a breakdown from
+  `credit_summary()` (`20261222090000`, server only). It picks rows with the same conditions as
+  `current_period_scan_count()`. **Change one and change the other**; `tests/credit-summary-sql.test.mjs`
+  fails if they add up differently. Beta accounts have a real allowance (5,000) and see it like anyone else.
 
 ### 1.4 Name pass (`name_strip`, AI)
 
@@ -369,8 +385,17 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    latest three records by date, so stamping today moved an old test to the front when a
    teacher only changed a question's points or one answer (found 22 Dec 2026). The first work on a test sets its date given
    (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
-   date recorded keeps the date each record already has. A test shared by several classes has ONE
-   date given for all of them.
+   date recorded keeps the date each record already has; a student's FIRST record on it takes the
+   date their own class's records carry when they all agree, else the day the test was created. A test
+   shared by several classes has ONE date given for all of them.
+   Evidence is always stored as a whole percentage. **A writing test's record is READ BACK at its
+   rubric score** (Troy, 22 Dec 2026: "Match the rubric everywhere"; `lib/rubric-evidence.ts`), so
+   2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the
+   class card. Rubric scores average as 0–4. Averaged with percentages, each counts at the same
+   place in its level (2 = 60%, 3 = 80%, 3.5 = 90%, 4 = 100%). Every reader must be passed the
+   assessments: without them a writing record is its bare percentage. Three places want exactly that:
+   the "skills at or above 70% standard score" count, the student-mastery CSV and the account export. A
+   Standards-Based test's records are still read as percentages there (Question A1, open).
 4. `save()` (`components/teacher-app.tsx:313-362`) PUTs `{workspace, revision}`:
    - a save already in flight makes the next one **return `false` with no message**
      (`lock`, `:330`), gap G7;
@@ -457,8 +482,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   classroom files a `classroom_size` alert, once a month per teacher; a refused save files one a
   day (`lib/workspace-size.ts`, `alertClassroomSize`). A graded class set (28 students, 10
   questions) is about 0.13 MB. **Known limit:** until saves send only what changed, a teacher
-  with five classes and a weekly test meets 18 MB in about 27 weeks. (22 Dec 2026, built, not
-  yet live.)
+  with five classes and a weekly test meets 18 MB in about 27 weeks. (Live since 22 Dec 2026.)
 
 ### 1.9 Reload
 
@@ -473,6 +497,13 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   production with 264 shared standards, and past the 8 s statement limit at 8,000 on a lab copy,
   which would stop every classroom from opening. `standards_code_lookup_idx (code, framework,
   grade)` serves it and the save's "resolve standard links" updates.
+- **The browser gets only the shared standards the classroom uses** (22 Dec 2026, LOAD-4;
+  `lib/shared-standards.ts`): every framework and grade a class, test or lesson is in
+  (`standardScopes` in the answer names them), plus any single standard whose code the classroom
+  mentions, because reports look titles up by code alone. The server's own reads, grading
+  included, still see the whole library. A screen that shows another grade must call
+  `useSharedStandards(framework, grade)` (`components/shared-standards.tsx`), which fetches that
+  set from `GET /api/standards` and keeps it for the tab; without the call the grade looks empty.
 - `normalizeWorkspace` (`lib/teacher-server.ts:411-444`) and `withAssessmentDefaults`
   (`lib/workspace-safety.ts:24-32`) put back the defaults a stripped key loses.
 - The client copy is refreshed when it is older than 2 minutes or the tab becomes visible
@@ -569,7 +600,7 @@ computer can share one scan. They are separate from the workspace.
 | AI request/response payloads | — | `scans.params/result` (48 hours) |
 | "Grade on their own" | — | `student_responses.graded_alone` (since `20261013120000`) |
 
-### 1.14 Production monitoring (live since 2026-12-14; no-secret database checks 2026-12-22, built, not yet live)
+### 1.14 Production monitoring (live since 2026-12-14; no-secret database checks live since 2026-12-22)
 
 Nothing alerted anyone when production broke before this. `.github/workflows/production-monitor.yml`
 asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network
@@ -577,7 +608,7 @@ asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from Gi
 
 - **Site up and current:** `GET /api/version` answers with a commit, and that commit is `main`
   once `main` is 30 minutes old (`checkSite`).
-- **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
+- **Smoke** (a check that cannot tell prints `UNPROVEN` and is not counted as passed): `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
   version" runs after a push).
 - **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`). With no
   Authorization header it answers check names and pass/fail only (`publicHealth`), remembered for
@@ -589,7 +620,7 @@ asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from Gi
   `analyzing` 1h-7d after they started (lesson ones are listed but never alert; the three
   October name-pass orphans are older and ignored), and 10+ non-`forced_test` `app_events` in
   the last 24h, and unacknowledged `platform_alerts` that stop teachers working (`URGENT_ALERTS`:
-  out of credit, daily spend ceiling, classroom size). These look at outcomes, not at `cron.job_run_details`, because the photo purge
+  out of credit, daily spend ceiling, spending check failed, classroom size). These look at outcomes, not at `cron.job_run_details`, because the photo purge
   is a pg_net call and cron records it as succeeded whatever the edge function does. A count
   that comes back missing (supabase-js reports a HEAD on an unknown table as 204, no error) is
   a failed check, not a 0. The monitor publishes only the
@@ -616,7 +647,7 @@ trigger functions (`tests/tenant-isolation-sql.test.mjs`: every attack works bef
   the app writes profiles with a teacher's token (admin screens use the service role).
 - **scans is read-only to teachers.** `scans_own_delete` let a teacher delete their own rows,
   which `spend_gate()` sums, so deleting them reset both their daily cap and the platform's.
-  Scans are opened only by `create_scan()` and updated only with the service role.
+  Scans are opened only by `create_scan()` (called by `open_scan()`, §1.17) and updated only with the service role.
 - **An upload row can only name its owner's file.** The purge edge function and account deletion
   remove whatever `object_path` a `teacher_uploads`/`uploads` row names, with the service role.
   CHECK constraints now hold `teacher_uploads.object_path = owner_id || '/' || id` (as
@@ -667,6 +698,10 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   `components/canonical-redirect.tsx`), except `/reset-password` and except while that browser holds
   an unfinished scan (`lib/unfinished-here.ts`): storage and sign-in belong to one address and do not
   follow. Changing it again: the runbook in `README.md`.
+- **A change to an account that does not exist is refused** (`NO_SUCH_ACCOUNT`) and leaves no audit line:
+  status, plan, admin and app-manager role (`20261222100000_missing_accounts_and_long_support_messages.sql`).
+  The same file caps a support message at 10,000 characters; the form stops there too
+  (`MAX_MESSAGE`, `lib/support-client.ts`).
 - **Every admin action that changes or reads out something writes its audit line first** and does
   not run if it cannot (`lib/admin-audit.ts`), unless the database function writes its own.
 - **On Netlify every page carries** a frame rule (`frame-ancestors 'self'`), `nosniff`, a referrer
@@ -697,6 +732,12 @@ by `tests/spend-limits-sql.test.mjs` (each gap shown to work before it, and to f
   provider reported failed counts nothing; one that expired before collection counts $0.01,
   recognised by the poll route's own message ("This took too long to collect"). `scans.cost_usd`
   is never estimated: it stays a measured number.
+- **No answer from `spend_gate()` means no run** (`checkSpendGate`, `lib/spend-gate.ts`; 22 Dec
+  2026, built, not yet live). It is tried three times within about 1.2 s (no more tries once 4 s
+  have passed), then the run is refused with a 503 before any page is charged, and one
+  `spend_check_failed` alert an hour is filed, which also turns the monitor red. Before, an error
+  let the run through, so with this one function broken no daily cap held for anyone. A full
+  database outage already stopped runs, at `create_scan`.
 - **`charge_pages()` treats an ungraded reservation older than 2 hours as unpaid**, the same rule
   `current_period_scan_count()` uses. Before, it read as paid while no longer counting, so 60 pages
   could be graded on a 36-credit plan. The row is reserved afresh inside the same quota check. A
@@ -732,13 +773,32 @@ Migration `20261222040000_server_records_uploads_and_settings_match_production.s
   cache at 1.25 times the input rate. `billedInput()` (`lib/analyze-shared.ts`) counts such a token
   as 1.25 input tokens, so `scans.cost_usd` and the daily caps follow the invoice. The admin input
   token count is therefore billed tokens, up to a quarter above the raw number.
-- **Still open:** a PDF edited to declare fewer pages than it holds is counted at what it declares
-  (`lib/page-count.ts`, pdf.js `numPages`). Whether the AI provider then reads the extra pages is
-  not known. Counting page objects instead could overcharge ordinary PDFs that keep old pages.
-- **Left open on purpose:** the answer-key check and the extra lesson versions do not check that
-  anything was paid, and the same page sent several times at once starts several AI jobs. Both cost
-  us fractions of a cent and are held by the 20-at-once limit and, except on Beta, the plan's daily
-  dollar cap; everyone is under the platform cap.
+- **Free requests need something paid** (22 Dec 2026, `20261222080000`). Scans are opened by
+  `open_scan()`, which checks this and then calls the unchanged `create_scan()`. The other two
+  versions of a lesson (`lesson_flow`) need the live `gen:<full scan>` charge of the same
+  `lessonRun`, and there are two. The rest are counted against every page the teacher ever paid
+  for: name reads 40 + 10 a page, key checks 20 + 3 a page (none until something is paid), added questions 20 + 3 a page. The 40 is for
+  essays added to a finished matching, read before they are paid for; the 20 on
+  questions is for lessons from the library, which cost nothing; the 20 on key checks is for the key
+  screen, which asks again each time it opens while an answer is unchecked. A job that failed before it cost anything does not count. A
+  refusal is a 402 (`freeCallMessage`, `lib/page-ledger.ts`). Not limited here, only by the
+  dollar caps: `catalog` (each list is made once, for everyone), and an assignment read that finds no
+  questions, which gives its pages back.
+- **The same request sent several times at once is one AI job.** `requestKey()`
+  (`lib/analyze-server.ts`) is a SHA-256 of the prompt, pages, settings and parameters, kept in
+  `public.scan_requests` (server only, cleared within two hours by the cron job `forget-request-fingerprints`,
+  deleted with the account). `open_scan()`
+  answers with the running scan (`joined`) if it has the same key and is under 5 minutes old, or
+  under 30 seconds if it has not reached the AI; every sender then polls that scan. If the first
+  one has not reached the AI after about 6 seconds, a joined request opens its own. Only on the background path
+  (`ANALYZE_ASYNC`), which production uses.
+  **Order matters:** the migration goes on before the code that calls `open_scan`.
+- **A PDF that holds more pages than it states is refused** (`pagesInTree`, `lib/page-count.ts`,
+  with `pdf-lib`). It follows the PDF's own page list and ignores the totals; old pages an ordinary
+  PDF keeps but no longer lists are not counted. A file whose lists unpack to more
+  than 16 MB is refused too. **Still open:** this stops the simple edit, not a determined forger. Some
+  encrypted PDFs' lists cannot be followed, and a file can carry two copies of its page list; there
+  the stated number stands.
 
 ---
 
@@ -841,8 +901,28 @@ unassigned is always allowed.
     different number of values (± counts as two) or "x is 5" vs "x is 6" is.
     A mixed number is the whole plus the fraction ("1 1/2" and "1½" are 3/2, never 11/2),
     and a power is its value ("10" is not "10^2") -- since the 22 Dec 2026 audit.
+    On a question whose wording asks for several things the order counts ("-3; 2" is not "2; -3"), except
+    for solutions that share a letter ("x = 2; x = -3") or answer one question
+    ("solve", "name two"; `partsInOrder`); the second solve of a key compares
+    the same way. The unit is also read from everything the student wrote (`wrongUnit`),
+    because the model is asked to leave units out of `finalAnswer`; an answer with a wrong
+    unit gets its own group, so credit for "12 cm³" never reaches "12 m³".
+    Pasted keys and typed student answers share one reader (`parseAnswerKey`). When a test
+    uses a number twice and the text does not give one answer for each, none is placed and
+    the screen says so (`unplacedNumbers`).
   - A `match` that read no answer ("", "?", "[unreadable]") and a `blank` that came with an
     answer both contradict themselves, so both are Unsure, with the text kept (`readText`).
+  - Two more contradictions the real AI made in the live accuracy run (22 Dec 2026). A `match`
+    whose written answer has the same shape as its final answer but other numbers or signs, and
+    differs from the key ("4x + 7" given as "2x+7", or "24 cm²" given as "42", `misreadFinal`,
+    `misreadForm`), is Unsure; so is
+    a choice letter that is not the key's. Multi-part answers are not checked this way. An `other` that is a plain number
+    equal to the key ("1.25" for 5/4) stays "other", uncredited, but
+    no mistake is suggested for it.
+  - The prompt (`VERDICT_RULES`) asks for Unsure on an answer that was rubbed out or crossed out
+    with no new one, even when it can be read and is right. Only the prompt does this: the app
+    cannot see the page, so it cannot enforce it. Light pencil and a new answer beside an old one
+    count as usual.
   - A question that is missing, reported twice, or short of parts becomes Unsure
     (`teacher-workflow.ts:518-520`).
   - The verdict rules are in `lib/analyze-shared.ts:187-188`.
@@ -852,6 +932,8 @@ unassigned is always allowed.
   - `tests/invariants/never-correct-when-wrong.test.mjs`: a fuzz over integers, decimals,
     fractions, LaTeX `\frac`/`\dfrac`/mixed numbers, Unicode minus and `x =` prefixes, plus a
     check that skipped answers go to Unsure;
+  - `tests/grading-followups.test.mjs`: swapped parts and wrong units;
+  - `tests/verdict-contradictions.test.mjs`: the two contradictions from the live run;
   - `tests/grading-lesson-audit.test.mjs`: empty matches, written "blanks", mixed numbers,
     powers, points, rubrics above 4 points;
   - `tests/sign-flip-latex.test.mjs`, `tests/grading-verdicts.test.mjs`,
@@ -1283,7 +1365,7 @@ unassigned is always allowed.
   `tests/account-deletion.test.mjs`.
 
 **R11. A page is charged at most once, and no scan exists uncharged.**
-- **Enforced by:** `unique (teacher_id, content_sha256)` and `create_scan` charging in the same
+- **Enforced by:** `unique (teacher_id, content_sha256)` and `create_scan` (via `open_scan`) charging in the same
   transaction (`20260923230158_a_scan_cannot_exist_uncharged.sql:68-139`); `settleCharge` in
   `app/api/analyze/route.ts:223-227`.
 - **Guarded by:** `tests/retry-charges-once.test.mjs` and `tests/page-metering.test.mjs`.
@@ -1427,6 +1509,14 @@ Where a small change has the widest effect, roughly in order.
 
 ## Lesson Planning: data-driven follow-ups (Ricky, 7 and 13 Nov 2026; merged to `main` in #219)
 
+- **A wrong answer to a bare sum gets a note.** `lib/lesson-check.ts` works out practice and
+  exit-ticket questions that are only a sum ("What is 6 × 7?") in the browser (no AI, nothing
+  sent, nothing stored): "Check this answer: 6 × 7 is 42, not 48." beside the answer key, and a
+  line above the tabs. Word problems and sums inside worked answers are not judged: a rounded
+  step or a wrong sum printed on purpose looks the same as a slip, and a false alarm is worse
+  than a miss. No note is not a sign that an answer was checked. Tests:
+  `tests/lesson-check.test.mjs`, `scripts/browser-check/lesson-slips.mjs`.
+
 - **The page is the class's data, then two ways to act on it.** `/lessons` opens on the class
   super grid, then a green **Data-Driven Lesson Planning** block: **Reteach a Standard** (starts on
   the weakest graded standard, `weakestStandard`), **Plan your Next Unit**, and **Saved lesson
@@ -1464,6 +1554,13 @@ Where a small change has the widest effect, roughly in order.
   teacher can edit it, as on main. A saved plan's single `notes` field **stores the focus** (no new
   Lesson field); reopening loads it into the Focus line and leaves the theme empty, so a plan with
   long notes regenerates without overflowing the 200-char theme cap (the BLOCKER). See section 4.
+- **Class analysis names a standard it leaves out.** Its cards come from the class's standards list,
+  so questions on a code that list does not have are not in them; `standardsNotListed` says which,
+  on the page and in the report. The student page lists such records under "Other standards in
+  their work" (a rubric trait on W.4.2.B, where the list has W.4.2).
+- **A grid box's name starts with the words on it** (WCAG 2.5.3, voice control), then the standard or
+  trait and level as `.sr-only` text: never an `aria-label` in other words. `.dok-cell-dok` ("DOK 1")
+  is visually hidden on a computer, not `display:none`, so the name keeps it.
 - **Mastery-level colours (Ricky, 1 Dec 2026 — intentional switch of blue and green): Beginning
   red, Approaching yellow, Proficient GREEN, Exceeding BLUE**, set once in `lib/mastery-levels.ts`
   (`tone`) and painted through `levelClass`/`.tone` + the `level-*` CSS everywhere (grids, legends,
@@ -1516,6 +1613,34 @@ Where a small change has the widest effect, roughly in order.
   off a paper that starts with `=`, `+`, `-` or `@` stays text instead of running as a formula.
 - The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
   the legal drafts in `content/legal/` still do.
+
+## First-login onboarding and the walkthrough (written 2026-12-22 against `claude/project-thread-ybckku`, not yet live)
+
+- **Where a teacher is with it** is `settings.onboarding` (`new`, `started`, `skipped`, `done`, plus
+  `hideSteps` and `home`), stored whole with the other settings, so there is no migration. Only
+  `firstWorkspace` (`app/api/workspace/route.ts`) writes `new`. No value means an account from
+  before this: it is offered the walkthrough on Overview and How to use, never sent through it.
+- **Welcome** (`components/onboarding/onboarding.tsx`): name and school, a first class, then the
+  offer of a walkthrough. The class is saved while the sample class stays open; `endOnboarding` moves
+  the teacher to their own however it ends: declined, ended part-way or finished, or the tab closed on it
+  (put right the next time the app is opened). Shown around again, they go into the sample class and
+  back to the class they came from.
+- **Never while viewing another teacher's account:** `readOnly` hides the welcome, the list and every
+  start button, and drops a walkthrough left running in that tab.
+- **Walkthrough** (`walkthrough.tsx`; steps in `lib/onboarding.ts`): lights the element carrying the
+  step's `data-tour`. **Rename or remove a `data-tour` and its step goes with it.** Everything else
+  is covered, so only the lit thing can be tapped.
+  - It makes no AI request and changes no class. That is why it opens a test only in the sample
+    class: opening a teacher's own can start a question read or a `key_check`.
+  - The rest of the page is `inert` while it runs (`isolate`), so a screen reader cannot reach what
+    the cover hides.
+  - One part started from How to use ends with that part and records nothing.
+  - The step showing is in `sessionStorage` (`tour-store.ts`), not on the account.
+  - On a phone the menu drawer is non-modal while it runs (`guided` in `components/ui/sidebar.tsx`),
+    or the drawer would close on, and take focus from, the walkthrough's card.
+- **Set-up list** on Overview: read from the teacher's own classes and tests each time; nothing stored
+  but `hideSteps`.
+- **Guarded by:** `tests/onboarding.test.mjs` and `scripts/browser-check/onboarding.mjs`.
 
 ## The logo and the name (written 2026-12-22 against `claude/project-thread-7kp3xc`; logo merged as `00db4ab`, name change built, not yet live)
 

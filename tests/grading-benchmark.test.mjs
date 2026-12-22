@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { SLIPS, build } from "../scripts/grading-benchmark/cases.mjs";
 import { careful, gradeWith, live, load, paperOf, sameAnswer, saysBlank, saysMatch, scoreOutputs, scoreRun, simulated, truth } from "../scripts/grading-benchmark/run.mjs";
 import { consistency } from "../scripts/grading-benchmark/score.mjs";
 
@@ -34,10 +35,10 @@ test("a model that calls everything a match: every blank and every provable diff
   const s = scoreRun(gradeWith(saysMatch));
   assert.equal(s.passed, false);
   assert.equal(s.missedCorrect, 0, "no right answer is held back");
-  // The 11 left are words, choices, "any number between", swapped parts and a wrong unit, which the app
+  // The 7 left are words, "any number between" and an unsolved equation, which the app
   // cannot prove wrong. A rise means a guard was lost; a fall means one was gained
   // (lower this number).
-  assert.equal(s.falseCorrect, 11);
+  assert.equal(s.falseCorrect, 7);
   assert.ok(!s.misses.some((m) => m.truth === "blank" && m.settled === "correct"));
 });
 
@@ -130,4 +131,12 @@ test("a live run keeps what was paid for when a request fails, and says so", asy
   assert.equal(replies.length, 12);
   assert.equal(replies.filter((r) => r.error).length, 2);
   assert.ok(said.some((l) => /INCOMPLETE/.test(l)));
+});
+
+test("the near-miss papers: 84 answers whose truth fits their keys", () => {
+  const t = SLIPS.map(build).flatMap((x) => x.truth);
+  const n = (v) => t.filter((x) => x.truth === v).length;
+  assert.deepEqual([t.length, n("correct"), n("wrong"), n("blank")], [84, 26, 49, 9]);
+  for (const x of t.filter((y) => y.truth === "correct")) assert.equal(provablyDifferent(x.final, x.key), false, `${x.final} for ${x.key}`);
+  for (const x of t.filter((y) => y.truth === "wrong" && y.final)) assert.equal(sameAnswer(x.final, x.key), false, `${x.final} for ${x.key}`);
 });

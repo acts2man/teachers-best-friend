@@ -698,47 +698,61 @@ html[data-theme="slate"]{--th:65deg;--ts:.18}
   .impersonation-banner span{flex-basis:100%}
 }
 
-/* Scan meter in the app sidebar. Quiet at a glance, louder as it runs out. */
-.quota-meter {
-  margin: -0.35rem 0 0.9rem;
-  padding: 0 0.15rem;
-  display: grid;
-  gap: 0.35rem;
+/* Credits, at the top of the app sidebar. Drawn from the sidebar's own theme
+   variables, so it follows all ten themes. */
+.quota-meter{margin:0 4px 12px}
+.quota-link{display:flex;align-items:center;gap:9px;min-height:44px;padding:9px 12px;border:1px solid var(--sidebar-border);border-radius:11px;background:hsl(calc(166deg + var(--th)) calc(27% * var(--ts)) 14%);color:var(--sidebar-foreground);transition:border-color .2s}
+.quota-link:hover{border-color:var(--sidebar-primary)}
+.quota-link>svg{flex:0 0 auto;color:var(--sidebar-primary)}
+.quota-count{flex:0 0 auto;font-size:13px;white-space:nowrap}
+.quota-count strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
+.quota-track{flex:1 1 0;min-width:24px;height:5px;border-radius:3px;background:rgb(255 255 255 / .18);overflow:hidden}
+.quota-track>span{display:block;height:100%;border-radius:3px;background:var(--sidebar-primary);transition:width .3s ease}
+.quota-meter[data-level="low"] .quota-link{border-color:#f3c969}
+.quota-meter[data-level="low"] :is(.quota-link>svg,.quota-count strong){color:#f3c969}
+.quota-meter[data-level="low"] .quota-track>span{background:#f3c969}
+.quota-meter[data-level="out"] .quota-link{border-color:#ffb4a8}
+.quota-meter[data-level="out"] :is(.quota-link>svg,.quota-count strong){color:#ffb4a8}
+.quota-note{margin:7px 4px 0;font-size:12px;line-height:1.4;color:var(--sidebar-foreground)}
+.quota-note a{color:var(--sidebar-primary);text-decoration:underline;text-underline-offset:2px}
+/* The same number in the top bar while the sidebar is a closed menu. */
+.credits-chip{display:none}
+@media(max-width:767px){
+  .topbar-right{gap:8px;max-width:62%}
+  .credits-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-height:36px;padding:0 10px;border:1px solid var(--border);border-radius:18px;background:var(--card);color:var(--primary);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+  .credits-chip[data-level="low"]{border-color:#c9a227;color:#6f5708}
+  .credits-chip[data-level="out"]{border-color:var(--correct-red);color:var(--correct-red)}
 }
-.quota-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.78rem;
-}
-.quota-count { font-weight: 600; color: var(--ink-soft); }
-.quota-of { color: var(--ink-faint, var(--ink-soft)); opacity: 0.75; }
-.quota-track {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--rule-faint);
-  overflow: hidden;
-}
-.quota-track > span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--mark);
-  transition: width 0.3s ease;
-}
-.reduce-motion .quota-track > span { transition: none; }
-.quota-meter[data-level="low"] .quota-count { color: #866a0b; }
-.quota-meter[data-level="low"] .quota-track > span { background: #c9a227; }
-.quota-meter[data-level="out"] .quota-count { color: var(--correct-red); }
-.quota-meter[data-level="out"] .quota-track > span { background: var(--correct-red); }
-.quota-note {
-  margin: 0;
-  font-size: 0.72rem;
-  line-height: 1.4;
-  color: var(--ink-soft);
-}
-.quota-note a { color: var(--mark-deep); }
+/* Plan and credits page, and its card in Settings. */
+.credits-bar{display:block;height:10px;border-radius:5px;background:var(--muted);overflow:hidden}
+.credits-bar>span{display:block;height:100%;border-radius:5px;background:var(--primary);transition:width .3s ease}
+.credits-bar[data-level="low"]>span{background:#c9a227}
+.reduce-motion :is(.credits-bar>span,.quota-track>span){transition:none}
+.credits-card .credits-bar{margin:12px 0 16px}
+.billing-current{padding:22px 24px}
+.billing-current-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.billing-current-head h2{margin:2px 0 0;font-size:24px}
+.billing-plan-note{margin:4px 0 0;font-size:14px;color:var(--muted-foreground)}
+.billing-left{margin:18px 0 10px;font-size:16px}
+.billing-left strong{font-size:34px;line-height:1.1}
+.billing-facts{display:flex;flex-wrap:wrap;gap:14px 36px;margin:18px 0 0}
+.billing-facts dt{font-size:13px;color:var(--muted-foreground)}
+.billing-facts dd{margin:2px 0 0;font-size:16px;font-weight:600}
+.billing-uses-title{margin:22px 0 6px;font-size:16px}
+.billing-uses{list-style:none;margin:0;padding:0;max-width:520px}
+.billing-uses li{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px}
+.billing-small{margin:12px 0 0;font-size:13px;line-height:1.55;color:var(--muted-foreground)}
+.billing-small a{color:var(--primary);text-decoration:underline;text-underline-offset:2px}
+.billing-small a svg{display:inline;vertical-align:-2px}
+.billing-note{margin:16px 0 0;font-size:14px}
+.billing-soon{margin:22px 0 14px;font-size:14px}
+.billing-plans{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.billing-plan{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:18px 20px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.billing-plan.is-wanted,.billing-plan.is-current{border-color:var(--primary)}
+.billing-plan-name{font-weight:600}
+.billing-plan-price{font-size:26px;font-weight:700}
+.billing-plan-price small{font-size:14px;font-weight:400;color:var(--muted-foreground)}
+.billing-plan-quota{margin-bottom:6px;font-size:14px}
 
 /* A notice that reports a limit rather than an explanation reads warmer. */
 .review-notice[data-tone="warn"] {
@@ -1030,6 +1044,8 @@ html[data-theme="slate"]{--th:65deg;--ts:.18}
 .key-check-ok{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:hsl(calc(150deg + var(--th)) calc(35% * var(--ts)) 32%)}
 .key-check-differs{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:10px 12px;border-radius:10px;background:hsl(calc(20deg + var(--th)) calc(85% * var(--ts)) 95%);border:1px solid hsl(calc(20deg + var(--th)) calc(70% * var(--ts)) 82%)}
 .key-check-differs p{font-size:13px}
+.slip-note{margin-top:8px;padding:8px 12px;border-radius:10px;font-size:13px;background:hsl(calc(20deg + var(--th)) calc(85% * var(--ts)) 95%);border:1px solid hsl(calc(20deg + var(--th)) calc(70% * var(--ts)) 82%)}
+.lesson-slips{margin:0 0 14px}
 .answer-key-list label.key-disagrees{outline:2px solid hsl(calc(20deg + var(--th)) calc(70% * var(--ts)) 70%);outline-offset:4px;border-radius:10px}
 .math-keys{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;padding:8px 0;background:var(--background)}
 .math-key{min-width:40px;min-height:40px;padding:4px 10px;border:1px solid hsl(calc(137deg + var(--th)) calc(12% * var(--ts)) 82%);border-radius:8px;background:#fff;color:var(--ink);font-size:16px;font-weight:600}
@@ -1067,8 +1083,8 @@ html[data-theme="slate"]{--th:65deg;--ts:.18}
 .dok-grid-head,.dok-grid-row{display:grid;grid-template-columns:minmax(150px,1.5fr) repeat(4,minmax(0,1fr));gap:6px;align-items:stretch}
 .dok-grid-head span{display:flex;flex-direction:column;font-size:12px;color:#4f5a55}.dok-grid-head strong{font-size:13px;color:var(--ink)}
 .dok-grid-standard{display:flex;flex-direction:column;justify-content:center;min-width:0}.dok-grid-standard strong{font-size:13.5px}.dok-grid-standard span{font-size:12px;color:#4f5a55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.dok-cell{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;min-height:76px;padding:8px 10px;border:1px solid transparent;border-radius:9px;overflow-wrap:normal;word-break:normal;hyphens:none}
-.dok-cell strong{font-size:18px;line-height:1.1}.dok-cell-advice{font-size:11.5px;font-weight:600;line-height:1.25}.dok-cell small{font-size:11px}.dok-cell-empty{font-size:12px}.dok-cell-dok{display:none;font-size:11px;font-weight:700}.dok-cell-advice .advice-short{display:none}
+.dok-cell{position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;min-height:76px;padding:8px 10px;border:1px solid transparent;border-radius:9px;overflow-wrap:normal;word-break:normal;hyphens:none}
+.dok-cell strong{font-size:18px;line-height:1.1}.dok-cell-advice{font-size:11.5px;font-weight:600;line-height:1.25}.dok-cell small{font-size:11px}.dok-cell-empty{font-size:12px}.dok-cell-dok{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;font-size:11px;font-weight:700}.dok-cell-advice .advice-short{display:none}
 .dok-cell.level-red{color:#a3261f;background:#fdecea;border-color:#f7d4d0}.dok-cell.level-yellow{color:#7a5a00;background:#fff5cc;border-color:#f3e3a1}.dok-cell.level-blue{color:#1d4f91;background:#e6f0fb;border-color:#c9dcf3}.dok-cell.level-green{color:#25642b;background:#e5f4e6;border-color:#c8e6ca}
 .dok-cell.level-none,.dok-grid-legend .level-none{color:#5d6561;background:#f1f2f0;border-color:#e2e5e2}
 /* A scored DOK cell opens its panel (components/dok-cell-panel.tsx). */
@@ -1083,7 +1099,7 @@ html[data-theme="slate"]{--th:65deg;--ts:.18}
 .writing-trait-grid .dok-cell.level-disabled{background:#f1f3f1;color:#687069;cursor:default;box-shadow:none}
 .trait-cell-students{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .trait-cell-students li{display:flex;align-items:center;gap:9px;font-size:14px}
-@media(max-width:699px),(min-width:768px) and (max-width:1023px){.dok-grid-head{display:none}.dok-grid{gap:10px}.dok-grid-row{grid-template-columns:repeat(4,minmax(0,1fr));padding:10px;border:1px solid #e2e5e2;border-radius:12px}.dok-grid-standard{grid-column:1/-1}.dok-cell{min-height:0;padding:6px 5px}.dok-cell-dok{display:block}.dok-cell strong{font-size:16px}.dok-cell-advice{font-size:10.5px}.dok-cell-advice .advice-full{display:none}.dok-cell-advice .advice-short{display:inline}
+@media(max-width:699px),(min-width:768px) and (max-width:1023px){.dok-grid-head{display:none}.dok-grid{gap:10px}.dok-grid-row{grid-template-columns:repeat(4,minmax(0,1fr));padding:10px;border:1px solid #e2e5e2;border-radius:12px}.dok-grid-standard{grid-column:1/-1}.dok-cell{min-height:0;padding:6px 5px}.dok-cell-dok{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;display:block}.dok-cell strong{font-size:16px}.dok-cell-advice{font-size:10.5px}.dok-cell-advice .advice-full{display:none}.dok-cell-advice .advice-short{display:inline}
 /* The writing grid's own column rule is more specific than .dok-grid-row above, so
    it must restore equal level columns on phone too: trait label on its own row
    (grid-column:1/-1), every level column equal, no 130px first column clipping (#217). */

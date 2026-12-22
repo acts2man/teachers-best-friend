@@ -29,8 +29,11 @@ const PROBLEMS = [
   { n: 4, a: ["3", "8"], b: ["1", "8"], answer: ["4", "8"], correct: true },
 ];
 
+// What the app really returns: the answer against the key, who else gave it, and
+// an error type from a fixed list. The grading prompt (lib/analyze-shared.ts)
+// tells the AI not to diagnose misconceptions, so never show it doing that here.
 const FINDING =
-  "Added the denominators. The student treats ½ + ¼ as (1+1)/(2+4). Numerators were handled correctly in every other item, so this is a denominator concept, not an addition error.";
+  "Answered 2/6. Your key says 3/4. Suggested error type: Conceptual Gap. You confirm it or change it.";
 const RETEACH =
   "Start with a physical model: fold one strip into halves, another into quarters, lay them side by side. Ask what one half is worth in quarters before adding anything.";
 
@@ -258,7 +261,7 @@ function AnimatedScan({ reduce }: { reduce: boolean }) {
         </motion.div>
         <motion.div className="scan-foot" variants={pop}>
           <span className="scan-chip">
-            Same misconception: <ChipCount to={6} delay={T.panel + 0.12 + 0.16 * 3} reduce={reduce} /> of 28 students
+            Same answer: <ChipCount to={6} delay={T.panel + 0.12 + 0.16 * 3} reduce={reduce} /> of 28 students
           </span>
         </motion.div>
       </motion.div>

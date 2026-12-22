@@ -18,7 +18,7 @@ test("an empty box is a button that opens its explanation", () => {
   const empty = grid.slice(grid.indexOf("if (!cell.questions)"), grid.indexOf("if (cell.percent === null"));
   assert.match(empty, /role="button"/);
   assert.match(empty, /onClick=\{onOpen\}/);
-  assert.match(empty, /aria-label=\{`\$\{code\}, DOK \$\{cell\.dok\}: not tested`\}/);
+  assert.match(empty, /Not Tested<\/span>\s+<span className="sr-only">, \{code\}<\/span>/);
   assert.match(grid, /opened && !opened\.cell\.questions && \(\s*<NotTestedPanel/);
 });
 
