@@ -3,6 +3,8 @@
 -- rebuild-from-migrations.sh (CI job `migrations`). Made-up teachers only;
 -- everything is rolled back. Any failure raises and stops the job.
 begin;
+-- Not UTC, so a time read in the wrong zone shows.
+set local time zone 'America/Los_Angeles';
 -- The storage pieces production has and the stand-ins leave out: the API roles
 -- can reach the table (row rules decide), and SQL may not delete a file.
 grant select, insert, update, delete on storage.objects to anon, authenticated;
@@ -162,6 +164,62 @@ do $$ declare f text; begin
      and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'));
   if f is not null then raise exception 'privileged functions a browser can call: %', f; end if;
 end $$;
+
+-- The server can use every table and function, and a table made tomorrow opens
+-- to the server and not to the browser.
+do $$ declare f text; begin
+  select string_agg(x, ', ') into f from (
+    select relname::text x from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v')
+       and not (has_table_privilege('service_role', oid, 'select') and has_table_privilege('service_role', oid, 'insert')
+                and has_table_privilege('service_role', oid, 'update') and has_table_privilege('service_role', oid, 'delete'))
+    union all select oid::regprocedure::text from pg_proc where pronamespace = 'public'::regnamespace and not has_function_privilege('service_role', oid, 'execute')
+    union all select relname::text from pg_class where relnamespace = 'public'::regnamespace and case when relkind = 'S' then not has_sequence_privilege('service_role', oid, 'usage') else false end) y;
+  if f is not null then raise exception 'the server cannot use: %', f; end if;
+  create table public.made_tomorrow (id int);
+  if has_table_privilege('authenticated', 'public.made_tomorrow', 'select, insert, update, delete') or has_table_privilege('anon', 'public.made_tomorrow', 'select, insert, update, delete')
+     or not has_table_privilege('service_role', 'public.made_tomorrow', 'insert') then
+    raise exception 'a new table is not closed to the browser and open to the server';
+  end if;
+end $$;
+select 'The server can use everything; a new table starts closed to the browser.';
+
+-- Refusing everything would pass every check above: a teacher must be able to
+-- read each kind of row that is theirs, and call their own functions.
+do $$ declare t text; n int; a text := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; begin
+  perform set_config('request.jwt.claim.sub', a, true);
+  set local role authenticated;
+  foreach t in array array['classes', 'students', 'student_evidence', 'assessments', 'assessment_questions', 'student_responses',
+    'student_writing_scores', 'student_groups', 'student_group_members', 'lessons', 'resources', 'scans', 'page_charges', 'subscriptions',
+    'support_tickets', 'support_messages', 'class_scan_sessions', 'uploads'] loop
+    execute format('select count(*) from public.%I where teacher_id = %L', t, a) into n;
+    if n = 0 then raise exception 'a teacher cannot read their own %', t; end if;
+  end loop;
+  select count(*) into n from public.profiles where id = a::uuid; if n <> 1 then raise exception 'own profile'; end if;
+  select count(*) into n from public.teacher_uploads where owner_id = a::uuid; if n = 0 then raise exception 'own uploads'; end if;
+  perform 1 from public.plans; perform 1 from public.standards; perform 1 from public.reteaching_library;
+  perform 1 from public.regression_runs; perform 1 from public.regression_run_cases; perform 1 from public.assessment_standards; perform 1 from public.teacher_workspaces;
+  select count(*) into n from public.my_scan_quota(); if n <> 1 then raise exception 'own quota'; end if;
+  perform public.can_open_support_ticket(); perform public.i_am_regression_admin();
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+end $$;
+select 'A teacher can read every kind of row that is theirs.';
+
+-- "Last seen" is when the teacher last used the app, not last typed a password.
+do $$ declare b uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; seen timestamptz; d7 int; begin
+  update auth.users set last_sign_in_at = now() - interval '90 days';
+  update public.scans set created_at = now() - interval '80 days';
+  insert into auth.sessions (id, user_id, created_at, refreshed_at) values (gen_random_uuid(), b, now() - interval '90 days', (now() - interval '2 days') at time zone 'UTC');
+  select last_seen_at into seen from public.admin_accounts where teacher_id = b;
+  if seen is distinct from now() - interval '2 days' then raise exception 'last seen reads %', seen; end if;
+  select teachers_active_7d into d7 from public.admin_platform_stats;
+  if d7 <> 1 then raise exception 'active this week reads %', d7; end if;
+  -- A scan counts as use too.
+  update public.scans set created_at = now() - interval '1 day' where teacher_id = b;
+  select last_seen_at into seen from public.admin_accounts where teacher_id = b;
+  if seen is distinct from now() - interval '1 day' then raise exception 'last seen ignores a scan: %', seen; end if;
+end $$;
+select 'Admin "last seen" and "active this week" follow use of the app.';
 
 -- The writes the app does make with a teacher's own login still work.
 do $$ declare n int; g uuid := gen_random_uuid(); a text := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; begin
