@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { load } from "../scripts/grading-benchmark/run.mjs";
 const require = createRequire(import.meta.url);
 const { buildSync } = require("esbuild");
 function bundle(entry) {
@@ -14,8 +15,8 @@ function bundle(entry) {
 }
 const F = bundle("lib/teacher-workflow.ts");
 const { READ_NOTES, studentObservation } = bundle("lib/read-notes.ts");
-const read = (key, verdict, answer, finalAnswer, text = "Answer it.") =>
-  F.normalizeRecognizedResponses({ questions: [{ id: "q", text, answer: key, points: 1 }] }, "s", [
+const read = (key, verdict, answer, finalAnswer, text = "Answer it.", answerParts) =>
+  F.normalizeRecognizedResponses({ questions: [{ id: "q", text, answer: key, points: 1, answerParts }] }, "s", [
     { questionId: "q", verdict, answer, finalAnswer, suggestedErrorType: "Conceptual Gap" },
   ])[0];
 
@@ -27,6 +28,25 @@ test("a match whose written answer is another value goes to the teacher", () => 
     assert.equal(r.match, undefined, written);
     assert.equal(r.misconception, READ_NOTES.misread, written);
   }
+});
+
+test("the same slip is caught in signs, mixed numbers, units and choices", () => {
+  for (const [key, written, final] of [
+    ["3x + 8", "3x − 8", "3x+8"], ["3 3/4", "3/4", "3 3/4"], ["1 1/4", "5/8", "1 1/4"], ["5", "−5", "5"], ["C", "B", "B"], ["C", "b", "b"], ["6a + 15", "6a + 5", "6a+15"], ["42 cm²", "24 cm²", "42"], ["$4.50", "$5.40", "4.50"], ["60%", "50%", "60"],
+    ["x + 3", "−x + 3", "x + 3"], ["a/2", "−a/2", "a/2"], ["x − 5", "−x − 5", "x − 5"],
+  ])
+    assert.equal(read(key, "match", written, final).confidence, 0, `${written} for ${key}`);
+  for (const [key, written, final] of [["1/3", "0.3", "1/3"], ["2 hours", "120 minutes", "2"], ["$0.50", "50¢", "0.50"], ["50%", "1/2", "50"], ["3 3/4", "2 1/2 + 1 1/4 3 3/4", "3 3/4"], ["x + 3", "3 + x", "x+3"]])
+    assert.equal(read(key, "match", written, final).correct, true, `${written} for ${key}`);
+  // Several parts are left to the AI's judgement: dashes, labels and units look too much alike.
+  for (const written of ["a) -3 b) 8", "(-3, 8)", "8, -3"]) assert.equal(read("-3; 8", "match", written, "-3; 8", "Give (a) and (b).", 2).correct, true, written);
+});
+
+test("the AI is told what to do with a rubbed-out answer, and not to correct one", () => {
+  const { VERDICT_RULES, gradingExtras } = load("lib/analyze-shared.ts");
+  assert.match(VERDICT_RULES, /"unsure" when the student rubbed out or crossed out their answer and gave no new one/);
+  assert.match(VERDICT_RULES, /only light still counts/);
+  assert.match(gradingExtras("Math"), /never your own correction/);
 });
 
 test("a right match stays right when the page shows more than the answer", () => {

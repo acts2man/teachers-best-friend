@@ -673,6 +673,23 @@ function misreadFinal(written: string, final: string, key: string): boolean {
   return /\d/.test(final) && shape(written) === shape(final) && provablyDifferent(written, final) && provablyDifferent(written, key);
 }
 
+/** The same slip in forms misreadFinal leaves alone: a sign ("−x + 3" given as
+ * "x+3"), a mixed number ("3/4" as "3 3/4"), or a unit left out of the final
+ * answer. The unit has to be the key's own, because "120 minutes" may well be 2
+ * hours, and a fraction beside a decimal may be a rounding, so neither counts. */
+function misreadForm(written: string, final: string, key: string): boolean {
+  const plain = (t: string) =>
+    t.trim().replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/^[a-z]\s*=\s*/i, "");
+  const NUMBER = /(?:\d+ )?\d+\/\d+|\d*\.\d+|\d+/g;
+  const numbers = (t: string) => plain(t).match(NUMBER) ?? [];
+  const rest = (t: string) => plain(t).replace(NUMBER, "9").replace(/[\s+-]+/g, "").toLowerCase();
+  if (!numbers(final).length || (/\//.test(written) && /\./.test(final)) || (/\./.test(written) && /\//.test(final))) return false;
+  if (rest(written) === rest(final)) return provablyDifferent(written, final) && provablyDifferent(written, key);
+  if (rest(final) !== "9" || rest(written) !== rest(key)) return false;
+  const [w, ...more] = numbers(written);
+  return !!w && !more.length && provablyDifferent(w, numbers(final)[0] ?? "") && provablyDifferent(w, numbers(key)[0] ?? "");
+}
+
 /** A number on its own: "1.25", "5/4", "1 1/4", "-3". */
 const PLAIN_NUMBER = /^[-−]?(?:\d+ \d+\/\d+|\d+\/\d+|\d{1,3}(?:,\d{3})+|\d*\.?\d+)$/;
 
@@ -705,14 +722,16 @@ export function normalizeRecognizedResponses(
         (partsInOrder(q) ? partsDiffer(final, q.answer, response.answer ?? "") : provablyDifferent(final, q.answer))) || !!wrongUnit(response.answer, q.answer));
     // The AI copies the answer twice: as written, and on its own. Once it copied
     // "4x + 7" correctly, gave "2x+7" as the final answer and called that a match
-    // (accuracy run, 22 Dec 2026). Only a bare single answer is held to this:
-    // written working differs from its own result.
+    // (accuracy run, 22 Dec 2026). See misreadFinal for what is held to this.
     const written = response?.answer?.trim() ?? "";
     const key = q.answer?.trim() ?? "";
     const misread =
       response?.verdict === "match" &&
       expectedParts(q) <= 1 &&
-      misreadFinal(written, final, key);
+      (misreadFinal(written, final, key) ||
+        misreadForm(written, final, key) ||
+        // A choice letter that is not the key's, called a match all the same.
+        ([final, key].every((t) => /^[A-K]$/i.test(t)) && final.toUpperCase() !== key.toUpperCase()));
     // The other way round: "1.25" for a key of 5/4 came back as not matching in
     // some runs. The form may matter ("in simplest form"), so it stays the
     // teacher's to decide; only the mistake suggested for a right value goes.
