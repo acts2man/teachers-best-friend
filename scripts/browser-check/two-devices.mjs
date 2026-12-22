@@ -14,7 +14,9 @@
 //   9. a PDF that cannot be opened and is too big to send is refused at once;
 //  10. saving a class just after a correction on the other device shows the
 //      correction and saves nothing until it is tapped again;
-//  11. "Start over" takes only the pages that were on that screen.
+//  11. "Start over" takes only the pages that were on that screen;
+//  12. a match changed on the other device while the class is being saved, or
+//      its essays scored, is said and stays on screen, never dropped.
 // Every check is by page id, not by what a row looks like. Demo workspace,
 // placeholder names, /api/* mocked.
 import { chromium } from "playwright";
@@ -67,13 +69,14 @@ const matching = (...groups) => ({
 
 /** The account two devices share. */
 function account({ state = null, names = {}, gradeMs = 0 } = {}) {
-  return { session: { state, revision: state ? 5 : 0, scan: state ? "first" : null }, first: 1000, files: [], uploads: 0, graded: [], names, gradeMs, holdPut: null, workspace: base };
+  return { session: { state, revision: state ? 5 : 0, scan: state ? "first" : null }, first: 1000, files: [], uploads: 0, graded: [], names, gradeMs, holdPut: null, workspace: base, saveMs: 0 };
 }
 async function device(a) {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   await ctx.route("**/api/**", async (r) => {
     const q = r.request();
     const path = new URL(q.url()).pathname;
+    if (path === "/api/workspace" && q.method() !== "GET") await new Promise((done) => setTimeout(done, a.saveMs));
     if (path === "/api/workspace")
       return r.fulfill(json(q.method() === "GET" ? { workspace: a.workspace, revision: 7, aiReady: true, authProvider: "supabase", impersonating: null } : { revision: 8 }));
     if (path === "/api/quota") return r.fulfill(json({ plan_id: "starter", quota: 500, used: 0, remaining: 500, can_scan: true }));
@@ -315,6 +318,25 @@ await Promise.all([
     await one.save.click();
     ok(await until(() => a.session.state === null, 15000), "a second tap saves it");
     ok(await until(async () => (await two.whose()).length === 0), "and it goes from the other device");
+  }),
+  scenario("a match changed elsewhere while the class is saved", async (make, ok) => {
+    const a = account({ state: three() });
+    a.saveMs = 3000;
+    const [one, two] = [await tab(await make(a)), await tab(await make(a))];
+    await one.save.click();
+    await one.page.waitForTimeout(1200);
+    const held = a.session;
+    ok(held.state.grading !== null, "the account says it is being saved");
+    await two.look();
+    ok(await until(() => two.save.isDisabled(), 5000), "the other device cannot save it too");
+    ok(await two.rowFor(0).locator('[role="combobox"]').isDisabled(), "nor change a match");
+    // One made a moment before it was told.
+    a.session = { ...a.session, revision: a.session.revision + 1, state: { ...a.session.state, groups: a.session.state.groups.map((g, i) => (i ? g : { ...g, studentId: idOf("Ella S."), name: "Ella S." })) } };
+    ok(await until(async () => (await one.page.getByText("1 paper was changed on your other device while this class was being saved").count()) > 0, 10000), "it says so");
+    ok((await one.page.getByText("Check the scores of Amelia R., saved before the change").count()) > 0, "and whose scores to check");
+    ok(same(await one.whose(), [idOf("Ella S."), idOf("Benjamin L."), idOf("Chloe M.")]), "and shows the new match");
+    await one.page.waitForTimeout(1500);
+    ok(a.session.state !== null && a.session.state.grading === null, "the scan is kept, and nobody is saving it");
   }),
   scenario("Start over beside pages it has not seen", async (make, ok) => {
     const a = account();

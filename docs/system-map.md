@@ -583,7 +583,10 @@ computer can share one scan. They are separate from the workspace.
     taps again. Before 22 Dec 2026 it saved what was on screen over the correction. The device that
     is saving is noted like one that grades, so the other cannot score the same essays. Its rows
     cannot be changed meanwhile, and a page that comes in during the save outlives the clear
-    (`sync.clear(taken)`);
+    (`sync.clear(taken)`). A match changed elsewhere in the seconds before that device is told is
+    looked for before each essay is filed and before the scan is cleared (`changedPapers`): that
+    paper is left on screen and the teacher is told, with whose scores to check if it was already
+    saved;
   - a poll asked before one of this device's own saves or clears, and answered after it, is
     dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the
     screen until a later poll, and brought a cleared or already saved scan back

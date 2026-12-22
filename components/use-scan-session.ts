@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dropBody } from "@/lib/utils";
 import {
   EMPTY_SESSION,
-  GRADING_STALE_MS,
+  gradingElsewhere,
   isEmptySession,
   mergeSessions,
   parseSession,
@@ -51,6 +51,14 @@ export function deviceId(): string {
 
 /** Said when the scan on this screen went because of another device. */
 const GONE = "Your other device saved or cleared this class, so it was cleared here too.";
+/** The same, when names were matched here in the seconds before. */
+const GONE_WITH_CHANGES =
+  "Your other device saved or cleared this class just as you changed a match here, so that change was not part of it. Check whose scores those papers went to.";
+/** Which of the two: `had` is what the account last had from this device. */
+const goneNotice = (had: ScanSession | null, mine: ScanSession | null) => {
+  const rows = (s: ScanSession | null) => s && { ...EMPTY_SESSION, groups: s.groups, discarded: s.discarded };
+  return had?.groups && mine?.groups && !sameClass(rows(had), rows(mine)) ? GONE_WITH_CHANGES : GONE;
+};
 
 type Remote = { state: unknown; revision: number; scan?: string | null };
 
@@ -396,13 +404,14 @@ export function useScanSession({
               continue;
             }
             state = merge(theirs, now);
+            const gone = goneNotice(base.current, now);
             if (!theirs) scan.current = "";
             known(remote);
             agree(theirs);
             if (!theirs && isEmptySession(state)) {
               markSynced(assessmentId, null);
               show(null);
-              setNotice(GONE);
+              setNotice(gone);
               return;
             }
             show(state);
@@ -541,11 +550,12 @@ export function useScanSession({
         // cleared; what it never had (an offline start) goes up now.
         const gone = !!base.current;
         const kept = mine && gone && !pausedRef.current ? merge(null, mine) : mine;
+        const why = goneNotice(base.current, mine);
         agree(null);
         markSynced(assessmentId, null);
         if (gone && kept !== mine) {
           show(kept && !isEmptySession(kept) ? kept : null);
-          if (!first) setNotice(GONE);
+          if (!first) setNotice(why);
         }
         if (kept && !isEmptySession(kept)) {
           latest.current = kept;
@@ -687,8 +697,7 @@ export function useScanSession({
   const claim = useCallback(async (): Promise<"ok" | "elsewhere" | "changed"> => {
     const c = channel(assessmentId);
     const asked = latest.current;
-    const heldElsewhere = (note: ScanSession["grading"]) =>
-      !!note && note.device !== device && Date.now() - note.at < GRADING_STALE_MS;
+    const heldElsewhere = (s: ScanSession) => gradingElsewhere(s, device, Date.now());
     // Grading has gone ahead without the answer: nothing on screen changes now.
     let late = false;
     const run = async (): Promise<"ok" | "elsewhere" | "changed"> => {
@@ -706,7 +715,7 @@ export function useScanSession({
           const mine = latest.current;
           if (!mine) return "ok";
           // Known already: writing our note now would only replace theirs.
-          if (heldElsewhere(mine.grading)) return "elsewhere";
+          if (heldElsewhere(mine)) return "elsewhere";
           const state = { ...mine, grading: { device, at: Date.now() } };
           scan.current ||= crypto.randomUUID();
           const r = await sendWithin(PATIENCE_MS, { assessmentId, state, baseRevision: revision.current, scan: scan.current });
@@ -726,19 +735,20 @@ export function useScanSession({
             // The other device saved or cleared the class a moment ago: grading
             // or saving it here would do it twice. Pages it never had stay.
             const left = base.current ? merge(null, mine) : mine;
+            const why = goneNotice(base.current, mine);
             revision.current = remote.revision;
             scan.current = "";
             agree(null);
             markSynced(assessmentId, null);
             if (left === mine || sameScan(left, mine)) continue;
             show(isEmptySession(left) ? null : left);
-            setNotice(GONE);
+            setNotice(why);
             return "changed";
           }
           const merged = merge(theirs, mine);
           known(remote);
           agree(theirs);
-          const busy = heldElsewhere(theirs.grading);
+          const busy = heldElsewhere(theirs);
           if (!busy && sameScan(merged, mine)) continue;
           show(merged);
           if (busy) return "elsewhere";
@@ -759,9 +769,13 @@ export function useScanSession({
     return got === "ok" && !sameClass(asked, latest.current) ? "changed" : got;
   }, [assessmentId, url, available, device, merge, agree, known, show]);
 
+  /** The scan as this device last saw it, ahead of the next render. */
+  const current = useCallback(() => latest.current, []);
+
   return {
     clear,
     claim,
+    current,
     releaseGrading: releaseGradingNote,
     notice,
     saveProblem,

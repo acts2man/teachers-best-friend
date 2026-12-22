@@ -42,7 +42,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  GRADING_STALE_MS,
+  changedPapers,
+  gradingElsewhere as heldElsewhere,
   groupLayout,
   pagesWithoutRow,
   keyStamp,
@@ -569,8 +570,10 @@ export function ClassScanPanel({
         session && {
           ...session,
           // This device's own note while it grades; otherwise keep the other
-          // device's, so saving here never erases it.
-          grading: working && gradingAt ? { device, at: gradingAt } : remoteGrading,
+          // device's, so saving here never erases it. A note of its own that
+          // came back with a merge is not kept once the work has ended.
+          grading:
+            working && gradingAt ? { device, at: gradingAt } : remoteGrading?.device === device ? null : remoteGrading,
         },
       [session, working, gradingAt, remoteGrading, device],
     ),
@@ -622,10 +625,9 @@ export function ClassScanPanel({
   const [otherTab, setOtherTab] = useState(false);
   const gradingElsewhere =
     otherTab ||
-    (!!remoteGrading &&
-      remoteGrading.device !== device &&
-      now > 0 &&
-      now - remoteGrading.at < GRADING_STALE_MS);
+    (now > 0 && heldElsewhere({ grading: remoteGrading }, device, now));
+  // A row changed here now would not be in what is being saved.
+  const rowsLocked = saving || gradingElsewhere;
   const elsewhere = otherTab ? "in another tab" : "on your other device";
   // Leaving the screen mid-grade hands the grading note back, so the device the
   // teacher moves to resumes at once rather than waiting out the stale window
@@ -656,7 +658,10 @@ export function ClassScanPanel({
   // coming back to it in this tab is not "another tab".
   const lockRef = useRef<(() => void) | null>(null);
   useEffect(() => () => {
-    if (scanningRef.current) releaseRef.current();
+    // A save runs to its end after the panel closes, and lets go itself: let go
+    // here, and a second tap after coming back scored every essay again.
+    if (!scanningRef.current) return;
+    releaseRef.current();
     lockRef.current?.();
   }, []);
   // What the run in progress has managed so far, so a failure part-way can
@@ -2330,19 +2335,6 @@ export function ClassScanPanel({
       }
       return { key: g.key, studentId, pageUploadIds: g.pageUploadIds };
     });
-    // Write the created ids back onto the matching-screen rows: a row the
-    // teacher marked "new" stays studentId: null in `groups` otherwise, so the
-    // scan session, the leftover-pages count and a resume all read it as
-    // unmatched -- which left the session un-cleared after scoring (B1b).
-    if (created.length)
-      setGroups((prev) =>
-        prev
-          ? prev.map((g) => {
-              const r = rows.find((x) => x.key === g.key);
-              return r && !g.studentId ? { ...g, studentId: r.studentId } : g;
-            })
-          : prev,
-      );
     // Fold one student onto the LATEST workspace. The real fold lives in
     // lib/teacher-workflow.ts (foldWritingStudent) so the component and its
     // test run the SAME code: it keeps every student already in `ws` (a rename,
@@ -2401,9 +2393,32 @@ export function ClassScanPanel({
       setStatus("");
       return;
     }
+    // Write the created ids back onto the matching-screen rows: a row the
+    // teacher marked "new" stays studentId: null in `groups` otherwise, so the
+    // scan session, the leftover-pages count and a resume all read it as
+    // unmatched -- which left the session un-cleared after scoring (B1b). Only
+    // now that they are saved: a row holding an id nobody has could not be
+    // scored again.
+    if (created.length)
+      setGroups((prev) =>
+        prev
+          ? prev.map((g) => {
+              const r = rows.find((x) => x.key === g.key);
+              return r && !g.studentId && g.name.trim() === kept.find((k) => k.key === g.key)?.name.trim()
+                ? { ...g, studentId: r.studentId }
+                : g;
+            })
+          : prev,
+      );
+    const changed = () =>
+      changedPapers({ groups: groups ?? [], discarded }, sync.current(), (g) => rows.find((r) => r.key === g.key)?.studentId ?? null);
+    const isChanged = (row: { key: string }) => changed().some((c) => c.was.key === row.key);
 
     try {
       for (const row of rows) {
+        // Matched to someone else on the other device since the tap: left for
+        // the teacher, below.
+        if (isChanged(row)) continue;
         // Resume-safe, judged from the workspace the loop itself just saved
         // (plus anything saved in between) -- NOT the render's `a`, which never
         // advances inside this loop (B1a). A student already scored with these
@@ -2456,6 +2471,10 @@ export function ClassScanPanel({
             detail: { mode: "writing", kind: "error" },
           });
         }
+        // Asked again before anything is filed: an essay takes long enough to
+        // score for the other device to have changed whose it is.
+        await sync.claim();
+        if (isChanged(row)) continue;
         const willGrade = responses.length > 0;
         setStatus("Scored " + (done + 1) + " of " + rows.length + "…");
         const ok = await saveChained(
@@ -2469,6 +2488,7 @@ export function ClassScanPanel({
         if (willGrade) graded++;
         done++;
       }
+      await sync.claim();
     } catch (e) {
       toast.error(describeFailure(e, "The class set couldn’t be scored. The pages are saved.", PAGES_KEPT));
     } finally {
@@ -2497,6 +2517,12 @@ export function ClassScanPanel({
     );
 
     const taken = piles.flat().map((p) => p.bodyId);
+    const moved = changed();
+    if (moved.length) {
+      const old = rows.filter((r) => moved.some((m) => m.was.key === r.key) && writingRowSaved(savedAssessment, r.studentId, r.pageUploadIds));
+      sayChanged(moved, new Set(old.map((r) => r.key)), "Score");
+      return;
+    }
     const scored = graded + alreadyScored;
     const failed = rows.length - scored;
     if (outOfScans) {
@@ -2542,7 +2568,10 @@ export function ClassScanPanel({
     const letGo = await takeScanLock(a.id);
     lockRef.current = letGo;
     try {
-      const mine = letGo ? await sync.claim() : "tab";
+      let mine = letGo ? await sync.claim() : "tab";
+      // Also what changed before the claim began: the save is made from the
+      // rows as they were at the tap.
+      if (mine === "ok" && changedPapers({ groups: groups ?? [], discarded }, sync.current()).length) mine = "changed";
       if (mine === "ok") return await go();
       setSaving(false);
       toast.info(
@@ -2657,6 +2686,22 @@ export function ClassScanPanel({
     await whenSavable(() => saveMatched(kept, replaceConfirmed === true));
   }
 
+  /** Papers changed on the other device while the class was being saved. The
+   * scan stays up and the teacher checks it. `filed`: the rows that had been
+   * saved already, to the student they were matched to before. */
+  function sayChanged(moved: { was: ResolvedGroup }[], filed: Set<string>, button: string) {
+    const names = moved.filter((m) => filed.has(m.was.key)).map((m) => m.was.name.trim());
+    toast.warning(
+      (moved.length === 1 ? "1 paper was" : moved.length + " papers were") +
+        " changed on your other device while this class was being saved. " +
+        (names.length ? "Check the scores of " + names.join(", ") + ", saved before the change. " : "") +
+        "Check the matches here, then tap " +
+        button +
+        " again.",
+      { id: "scan-changed-" + a.id, duration: Infinity },
+    );
+  }
+
   async function saveMatched(kept: ResolvedGroup[], replaceConfirmed: boolean) {
     if (!groups) return;
     setSaving(true);
@@ -2692,7 +2737,14 @@ export function ClassScanPanel({
         " graded from the scanned stack" +
         (result.newStudents.length ? " (" + result.newStudents.length + " new)" : ""),
     );
+    // The other device can have changed a match in the seconds this took.
+    if (ok) await sync.claim();
     setSaving(false);
+    const moved = ok ? changedPapers({ groups, discarded }, sync.current()) : [];
+    if (moved.length) {
+      sayChanged(moved, new Set(moved.filter((m) => kept.includes(m.was)).map((m) => m.was.key)), "Confirm & save");
+      return;
+    }
     if (ok) {
       // Pages no row covers -- the rest of a run that stopped part-way, or
       // pages the other device added mid-grade -- are kept for the next
@@ -3412,7 +3464,7 @@ export function ClassScanPanel({
                   {g.detectedName ? " · read as “" + g.detectedName + "”" : " · no name read"}
                 </span>
                 <Pick
-                  disabled={saving}
+                  disabled={rowsLocked}
                   label={
                     g.candidateIds.length
                       ? "Which " + (firstNameRead(g) || "student") + "?"
@@ -3464,7 +3516,7 @@ export function ClassScanPanel({
                   <input
                     className="class-scan-name-input"
                     aria-label="New student name"
-                    disabled={saving}
+                    disabled={rowsLocked}
                     value={g.name}
                     onChange={(e) => updateGroup(g.key, { name: e.target.value })}
                     placeholder="Student name"
@@ -3479,7 +3531,7 @@ export function ClassScanPanel({
                     <span className="cell-meta">Best guess: {suggested.name}</span>
                     <Action
                       variant="secondary small"
-                      disabled={saving}
+                      disabled={rowsLocked}
                       onClick={() => chooseStudent(g, "existing:" + suggested.id)}
                     >
                       <Check size={14} /> Use {suggested.name}
@@ -3516,7 +3568,7 @@ export function ClassScanPanel({
                   <Action
                     variant="secondary small"
                     className="name-match-split"
-                    disabled={busy || busyScanning || saving || !!splitting}
+                    disabled={busy || busyScanning || rowsLocked || !!splitting}
                     onClick={() => splitGroup(g, splitAt(g))}
                   >
                     {splitting === g.key ? <LoaderCircle className="spin" size={14} /> : <Users size={14} />}{" "}
@@ -3534,7 +3586,7 @@ export function ClassScanPanel({
                 type="button"
                 className="icon-button"
                 aria-label={discarded.has(g.key) ? "Keep this group" : "Discard this group"}
-                disabled={saving || !!splitting}
+                disabled={rowsLocked || !!splitting}
                 onClick={() => toggleDiscard(g.key)}
               >
                 {discarded.has(g.key) ? <Check size={16} /> : <X size={16} />}

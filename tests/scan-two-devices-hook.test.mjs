@@ -587,3 +587,49 @@ test("two devices that save one class together: one does, the other is told each
   two.render();
   assert.equal(await two.out.claim(), "elsewhere");
 });
+
+// ---- Fourth independent review of #277 (22 Dec 2026) ----
+
+test("the papers changed since a save took them are found, and only those", () => {
+  const then = { groups: matched().groups, discarded: new Set() };
+  const now = (groups, discarded = []) => ({ groups, discarded });
+  const keys = (n, idOf) => S.changedPapers(then, n, idOf).map((c) => c.was.key);
+  assert.deepEqual(keys(now(matched().groups)), []);
+  assert.deepEqual(keys(now(choose(matched(), 0, "dee").groups)), ["group-0"], "another student");
+  assert.deepEqual(keys(now(matched().groups, ["group-1"])), ["group-1"], "set aside");
+  assert.deepEqual(keys(now(matched().groups.slice(1))), ["group-0"], "undone");
+  assert.deepEqual(keys(now(matched().groups.map((g, i) => (i ? { ...g, unassigned: "clash" } : g)))), ["group-1"], "a question now");
+  assert.deepEqual(keys(null), [], "started over: nothing to compare with");
+  const aside = { ...then, discarded: new Set(["group-0"]) };
+  assert.deepEqual(S.changedPapers(aside, now(matched().groups)).map((c) => c.was.key), ["group-0"], "taken back");
+  // A new student is given an id while the class is saved: the same paper.
+  const fresh = [{ ...row("group-0", "p1", null), name: "Pat" }];
+  const made = [{ ...fresh[0], studentId: "new-1" }];
+  assert.deepEqual(S.changedPapers({ groups: fresh, discarded: new Set() }, now(made), () => "new-1"), []);
+  assert.equal(S.changedPapers({ groups: fresh, discarded: new Set() }, now(made), () => "new-2").length, 1);
+});
+
+test("a match changed just as the other device saves the class is not dropped without a word", async () => {
+  const { one, two } = await bothHave(matched());
+  await pass(16000, one, two);
+  one.set(null);
+  await one.out.clear();
+  two.set(choose(two.session, 0, "dee"));
+  await pass(20000, one, two);
+  assert.equal(two.session, null);
+  assert.match(two.out.notice, /that change was not part of it/);
+});
+
+test("a saving note taken back by its own device is not written again by the other", () => {
+  const note = { device: "one", at: 1 };
+  const [server, local] = [matched(), { ...matched(), grading: note }];
+  assert.equal(S.mergeSessions(server, local, "two/tab", matched()).grading, null);
+  assert.deepEqual(S.mergeSessions(server, local, "one/tab", matched()).grading, note);
+});
+
+test("a note dated an hour ahead does not hold the class", () => {
+  const at = 1e12;
+  assert.ok(S.gradingElsewhere({ grading: { device: "x", at: at - 30000 } }, "me", at));
+  assert.ok(S.gradingElsewhere({ grading: { device: "x", at: at + 30000 } }, "me", at));
+  assert.ok(!S.gradingElsewhere({ grading: { device: "x", at: at + 3600000 } }, "me", at));
+});

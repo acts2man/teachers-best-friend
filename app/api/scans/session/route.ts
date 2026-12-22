@@ -53,11 +53,11 @@ const answer = (row: { state: unknown; revision: number } | null, status = 200) 
     { status, headers: NO_STORE },
   );
 
-/** A new scan's first revision: seconds since 2026, so it is always higher
+/** A new scan's first revision: seconds since 2024, so it is always higher
  * than any revision of the scan before it. Counting from 1 again, a device
  * still holding the old scan could match the new one's number by chance: its
  * save replaced the new scan, or it never noticed there was one. */
-const firstRevision = () => Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000);
+const firstRevision = () => Math.floor((Date.now() - Date.UTC(2024, 0, 1)) / 1000);
 
 function unavailable() {
   // The single-node deployment has no account storage: the client keeps its

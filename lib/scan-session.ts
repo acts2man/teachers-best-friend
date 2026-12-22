@@ -547,10 +547,41 @@ export function sessionStep(s: ScanSession): "scanning" | "grading" | "matching"
   return "scanning";
 }
 
-/** Whether some OTHER device is grading this scan right now. */
-export function gradingElsewhere(s: ScanSession | null, device: string, now: number): boolean {
+/** Whether some OTHER device is grading (or saving) this scan right now. A note
+ * dated well ahead comes from a device whose clock is wrong: taken at its word,
+ * it would hold the class until this clock caught up. */
+export function gradingElsewhere(s: Pick<ScanSession, "grading"> | null, device: string, now: number): boolean {
   if (!s?.grading) return false;
-  return s.grading.device !== device && now - s.grading.at < GRADING_STALE_MS;
+  return s.grading.device !== device && Math.abs(now - s.grading.at) < GRADING_STALE_MS;
+}
+
+/**
+ * The papers whose match is no longer what it was when a save took them:
+ * another student, set aside or taken back, split, or a page undone. `then` is
+ * what the save works from, `now` the scan as this device last saw it, `idOf`
+ * the student each is being filed under (a new one is given an id meanwhile).
+ */
+export function changedPapers(
+  then: { groups: ResolvedGroup[]; discarded: ReadonlySet<string> },
+  now: Pick<ScanSession, "groups" | "discarded"> | null,
+  idOf: (g: ResolvedGroup) => string | null = (g) => g.studentId,
+): { was: ResolvedGroup; is: ResolvedGroup | null }[] {
+  // Nothing to compare with: started over elsewhere, which is not a correction.
+  if (!now?.groups) return [];
+  const rows = now.groups;
+  const out: { was: ResolvedGroup; is: ResolvedGroup | null }[] = [];
+  for (const was of then.groups) {
+    const is = rows.find((g) => g.pageUploadIds.join() === was.pageUploadIds.join()) ?? null;
+    const aside = then.discarded.has(was.key);
+    const student =
+      !!is &&
+      !is.unassigned === !was.unassigned &&
+      !is.candidateIds.length === !was.candidateIds.length &&
+      is.name.trim() === was.name.trim() &&
+      (is.studentId === was.studentId || is.studentId === idOf(was));
+    if (!is || now.discarded.includes(is.key) !== aside || (!aside && !student)) out.push({ was, is });
+  }
+  return out;
 }
 
 /**
@@ -656,7 +687,9 @@ export function mergeSessions(
     piles: piles.length ? piles : [[]],
     progress: matching.groups ? null : progress,
     ...matching,
-    grading: server.grading ?? local.grading,
+    // Another device's note is only what the account says of it: this copy may
+    // be one it has already taken back, and would hold the class up for nothing.
+    grading: server.grading ?? (!device || local.grading?.device === deviceOf(device) ? local.grading : null),
   };
 }
 
