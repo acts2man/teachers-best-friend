@@ -116,7 +116,7 @@ test("a clean database passes every check", async () => {
   });
   const r = await runHealthChecks(db, NOW);
   assert.equal(r.ok, true, JSON.stringify(r.checks, null, 1));
-  assert.equal(r.checks.length, 10);
+  assert.equal(r.checks.length, 11);
 });
 
 test("photo cleanup: 25h past the date is fine, 27h is overdue, either table", async () => {
