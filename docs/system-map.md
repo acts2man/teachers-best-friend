@@ -746,13 +746,13 @@ Migration `20261222040000_server_records_uploads_and_settings_match_production.s
   deleted with the account). `open_scan()`
   answers with the running scan (`joined`) if it has the same key and is under 5 minutes old, or
   under 30 seconds if it has not reached the AI; every sender then polls that scan. If the first
-  one never reaches the AI, a joined request opens its own. Only on the background path
+  one has not reached the AI after about 6 seconds, a joined request opens its own. Only on the background path
   (`ANALYZE_ASYNC`), which production uses.
   **Order matters:** the migration goes on before the code that calls `open_scan`.
 - **A PDF that holds more pages than it states is refused** (`pagesInTree`, `lib/page-count.ts`,
   with `pdf-lib`). It follows the PDF's own page list and ignores the totals; old pages an ordinary
   PDF keeps but no longer lists are not counted. A file whose lists unpack to more
-  than 64 MB is refused too. **Still open:** this stops the simple edit, not a determined forger. Some
+  than 16 MB is refused too. **Still open:** this stops the simple edit, not a determined forger. Some
   encrypted PDFs' lists cannot be followed, and a file can carry two copies of its page list; there
   the stated number stands.
 

@@ -88,9 +88,17 @@ export async function countPages(mime: string, bytes: ArrayBuffer): Promise<numb
  * every total it states. Stops just past the limit. Null when the list cannot
  * be followed (an encrypted file, mostly): then pdf.js's number stands.
  */
-export async function pagesInTree(bytes: ArrayBuffer): Promise<number | null> {
+export function pagesInTree(bytes: ArrayBuffer): Promise<number | null> {
+  // One file at a time: the unpacking limit counts for the file being read.
+  const walked = previousWalk.then(() => walkPages(bytes));
+  previousWalk = walked.catch(() => null);
+  return walked;
+}
+let previousWalk: Promise<unknown> = Promise.resolve();
+
+async function walkPages(bytes: ArrayBuffer): Promise<number | null> {
   const { PDFDocument, PDFName, PDFDict, PDFArray, ParseSpeeds } = await import("pdf-lib");
-  await limitUnpacking();
+  await (limiting ??= limitUnpacking());
   unpacked = 0;
   try {
     const doc = await PDFDocument.load(new Uint8Array(bytes.slice(0)), {
@@ -146,11 +154,10 @@ export async function pagesInTree(bytes: ArrayBuffer): Promise<number | null> {
  * goes there. pdf-lib's version is pinned, and
  * tests/pdf-count-deployed.test.mjs fails if this stops holding.
  */
-const MAX_UNPACKED = 64 * 1024 * 1024;
+const MAX_UNPACKED = 16 * 1024 * 1024;
 let unpacked = 0;
-let limited = false;
+let limiting: Promise<void> | null = null;
 async function limitUnpacking() {
-  if (limited) return;
   const { decodePDFRawStream, PDFRawStream, PDFContext } = await import("pdf-lib");
   const dict = PDFContext.create().obj({ Filter: "FlateDecode" });
   // Two bytes: the header zlib always starts with, which is all a decoder reads
@@ -169,5 +176,4 @@ async function limitUnpacking() {
     }
     return grow.call(this, size);
   };
-  limited = true;
 }

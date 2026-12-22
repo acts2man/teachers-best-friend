@@ -50,6 +50,9 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
       await countPages("application/pdf", e.buffer.slice(e.byteOffset, e.byteOffset + e.byteLength))
         .then((n) => console.log(name + "=" + n), (err) => console.log(name + "=" + err.status + " " + err.message));
     }
+    const f = readFileSync("four.pdf"), x = readFileSync("bomb.pdf");
+    const slice = (v) => v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength);
+    console.log("TOGETHER=" + (await Promise.all([f, x, f, f].map((v) => countPages("application/pdf", slice(v)).catch((err) => err.status)))).join());
     console.log("MB=" + Math.round(process.resourceUsage().maxRSS / 1024));
   `);
   // The clock-shifted run sets NODE_OPTIONS to a path in this repo, which the
@@ -66,5 +69,6 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
   // next file is unaffected.
   assert.match(out, /bomb=400 This PDF couldn’t be read/);
   assert.match(out, /four=4/);
+  assert.match(out, /TOGETHER=4,400,4,4/, "files counted at the same moment must not share the limit");
   t.diagnostic(/MB=.*/.exec(out)[0]);
 });
