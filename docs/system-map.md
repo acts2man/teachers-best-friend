@@ -394,7 +394,8 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
    date recorded keeps the date each record already has; a student's FIRST record on it takes the
    date their own class's records carry when they all agree, else the day the test was created. A test
-   shared by several classes has ONE date given for all of them.
+   shared by several classes can have a day for each (`classDates`, by class id; `dateGivenOf(a, classId)`);
+   a class without its own uses the test's.
    Evidence is always stored as a whole percentage. **A writing test's record is READ BACK at its
    rubric score** (Troy, 22 Dec 2026: "Match the rubric everywhere"; `lib/rubric-evidence.ts`), so
    2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the
@@ -450,7 +451,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    `20261020050037` (assessment `gradingMode`, only `'sbg'` stored),
    `20261027233153` (class `gradingMode`, `'percentage'` or
    `'sbg'`, existing classes backfilled) and
-   `20261027233158` (assessment `dateGiven`, a real `YYYY-MM-DD` day or nothing). All of these
+   `20261027233158` (assessment `dateGiven`, a real `YYYY-MM-DD` day or nothing). (`20261222150000` adds assessment `classDates`, a day per class.) All of these
    are applied on production (checked 2026-12-14, read-only: the columns exist and the live
    `sync_workspace` writes each of them). The school year (`settings.schoolYear`) rides in
    the settings blob below, which needs no patch.

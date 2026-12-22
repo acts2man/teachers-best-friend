@@ -375,6 +375,7 @@ export function ScanView() {
       ...(gradingMode === "sbg" ? { gradingMode: "sbg" as const } : {}),
       // Re-saving the setup keeps the day the test was given (review of #192).
       ...(editing && isDateString(editing.dateGiven) ? { dateGiven: editing.dateGiven } : {}),
+      ...(editing?.classDates ? { classDates: editing.classDates } : {}),
       ...(editing
         ? { classIds: editing.classIds }
         : linked.length

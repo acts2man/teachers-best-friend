@@ -56,6 +56,7 @@ test.before(() => {
   pg = startScratchPg();
   pg.file("tests/fixtures/workspace-schema.sql");
   pg.file("supabase/migrations/20261105180118_response_check_pages.sql");
+  pg.file("supabase/migrations/20261222150000_a_date_for_each_class_sharing_a_test.sql");
 });
 test.after(() => pg?.stop());
 
@@ -118,4 +119,20 @@ test("Move answers to a student with none saves, and Undo puts them back", () =>
   const u = save({ ...back, assessments: [M.undoMove(back.assessments[0], now.assessments[0], ["s5", "s7"])] });
   assert.ok(u.ok, u.err);
   assert.deepEqual(answersOf(load(), "s5"), answersOf(now, "s5"));
+});
+
+test("a day for each class survives a save and a reload; anything that is not one is left out", () => {
+  const dates = { c1: "2026-11-02", c2: "2026-11-09" };
+  const roundTrip = (classDates) => {
+    const r = save(workspace([], { dateGiven: "2026-11-02", classDates }));
+    assert.ok(r.ok, r.err);
+    const a = load().assessments[0];
+    assert.equal(a.dateGiven, "2026-11-02", "the test's own day stays");
+    return a.classDates;
+  };
+  assert.deepEqual(roundTrip(dates), dates);
+  for (const nothing of [undefined, null, {}, [], "2026-11-09"]) assert.equal(roundTrip(nothing), undefined, JSON.stringify(nothing));
+  // Run twice, it changes nothing more.
+  pg.file("supabase/migrations/20261222150000_a_date_for_each_class_sharing_a_test.sql");
+  assert.deepEqual(roundTrip(dates), dates);
 });

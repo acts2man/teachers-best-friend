@@ -1,7 +1,7 @@
 import { masteryLevel, masteryPercent, needsReteach, STANDARD_SCORE_PERCENT, type MasteryLevel } from "./mastery-levels";
 import { isSecondChoice } from "./standard-match";
 import { averageScores, standardScore, type EvidenceTests, type StandardScore } from "./rubric-evidence";
-import { dateGivenOf, isDateString } from "./school-year";
+import { dateGivenOf, hasDateGiven, isDateString } from "./school-year";
 import type {
   Workspace,
   Standard,
@@ -713,12 +713,11 @@ export function reconcileEvidence(
   // question's points or corrected one answer.
   // A test from before dates were recorded has no date given: each record then
   // keeps the date it already has.
-  const recorded = isDateString(a.dateGiven);
   // A student's first paper on such a test takes the day the rest of their own
   // class's records carry, when they agree -- not the day the test was made.
   const datesOf = new Map<string, Set<string>>();
-  if (!recorded)
-    for (const s of students)
+  for (const s of students)
+    if (!hasDateGiven(a, s.classId))
       for (const e of s.evidence)
         if (e.assessmentId === a.id) datesOf.set(s.classId, (datesOf.get(s.classId) ?? new Set()).add(e.date));
   const classDate = (classId: string) => {
@@ -733,7 +732,7 @@ export function reconcileEvidence(
         evidence: s.evidence.filter((e) => e.assessmentId !== a.id),
       };
     const given =
-      (!recorded && (s.evidence.find((e) => e.assessmentId === a.id)?.date ?? classDate(s.classId))) || dateGivenOf(a);
+      (!hasDateGiven(a, s.classId) && (s.evidence.find((e) => e.assessmentId === a.id)?.date ?? classDate(s.classId))) || dateGivenOf(a, s.classId);
     const rs = a.responses.filter((r) => r.studentId === s.id && r.verified);
     const codes = [
       ...new Set(

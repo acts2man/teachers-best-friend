@@ -88,6 +88,25 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(!(await sideScroll()), `${tag}: the test page fits`);
     await page.locator(".date-given-row").scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(OUT, `school-year-date-given-${W}.png`) });
+    // Shared with a second class, each class has its own day.
+    const quiz = () => current.assessments.find((a) => a.id === "math-demo");
+    const own = current.classes.find((c) => c.id === quiz().classId);
+    current.classes.push({ ...own, id: "second-class", name: "Second period" });
+    quiz().classIds = [own.id, "second-class"];
+    await page.reload({ waitUntil: "networkidle" });
+    const second = page.getByLabel("Date given to Second period");
+    await second.waitFor({ timeout: 10000 });
+    check((await second.inputValue()) === "2026-10-21", `${tag}: a second class starts with the test's day`);
+    await second.fill("2026-11-04");
+    await page.waitForTimeout(800);
+    check(quiz().classDates?.["second-class"] === "2026-11-04" && quiz().dateGiven === "2026-10-21", `${tag}: its own day is saved, the test's is left`);
+    await page.reload({ waitUntil: "networkidle" });
+    await second.waitFor({ timeout: 10000 });
+    check((await second.inputValue()) === "2026-11-04", `${tag}: and a reload shows it`);
+    check((await page.getByLabel("Date given to " + own.name).inputValue()) === "2026-10-21", `${tag}: the first class keeps its day`);
+    check(!(await sideScroll()), `${tag}: two days fit`);
+    await page.locator(".date-given-row").first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(OUT, `date-per-class-${W}.png`) });
     // Nothing is hidden: both tests still listed.
     await page.goto(`${BASE}/assessments`, { waitUntil: "networkidle" });
     const listed = await page.getByText(/Whole numbers|Reading/).count();
