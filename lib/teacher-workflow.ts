@@ -676,7 +676,9 @@ function misreadFinal(written: string, final: string, key: string): boolean {
 /** The same slip in forms misreadFinal leaves alone: a sign ("−x + 3" given as
  * "x+3"), a mixed number ("3/4" as "3 3/4"), or a unit left out of the final
  * answer. The unit has to be the key's own, because "120 minutes" may well be 2
- * hours, and a fraction beside a decimal may be a rounding, so neither counts. */
+ * hours, and a fraction beside a decimal may be a rounding, so neither counts.
+ * One decimal rounded to another ("12.57 cm" given as "12.6") is still held, as
+ * misreadFinal already does without the unit. */
 function misreadForm(written: string, final: string, key: string): boolean {
   const plain = (t: string) =>
     t.trim().replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/^[a-z]\s*=\s*/i, "");
