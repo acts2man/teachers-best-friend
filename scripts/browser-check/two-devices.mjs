@@ -11,7 +11,10 @@
 //   6. a name spelled two ways is a question with a one-tap suggestion;
 //   7. an answer given offline does not land on a paper of the next scan;
 //   8. leaving the page while it grades and coming back is not "another tab";
-//   9. a PDF that cannot be opened and is too big to send is refused at once.
+//   9. a PDF that cannot be opened and is too big to send is refused at once;
+//  10. saving a class just after a correction on the other device shows the
+//      correction and saves nothing until it is tapped again;
+//  11. "Start over" takes only the pages that were on that screen.
 // Every check is by page id, not by what a row looks like. Demo workspace,
 // placeholder names, /api/* mocked.
 import { chromium } from "playwright";
@@ -86,8 +89,13 @@ async function device(a) {
       const s = a.session;
       if (q.method() === "GET") return r.fulfill(json(s));
       if (q.method() === "DELETE") {
-        // A clear is for the scan it names, as in the route.
-        if (s.scan === new URL(q.url()).searchParams.get("scan")) a.session = { state: null, revision: 0, scan: null };
+        // A clear is for the scan it names and the pages that were on screen, as in the route.
+        const of = new URL(q.url()).searchParams;
+        if (!s.state || s.scan !== of.get("scan")) return r.fulfill(json({ ok: true }));
+        const seen = (of.get("pages") ?? "").split(",");
+        const piles = s.state.piles.map((p) => p.filter((x) => !seen.includes(x.bodyId.slice(0, 12)))).filter((p) => p.length);
+        const rest = { v: 1, piles, progress: null, groups: null, discarded: [], pageUploadIds: [], grading: null };
+        a.session = piles.length ? { state: rest, revision: (a.first += 1000), scan: "rest" + a.first } : { state: null, revision: 0, scan: null };
         return r.fulfill(json({ ok: true }));
       }
       const body = q.postDataJSON();
@@ -292,6 +300,33 @@ await Promise.all([
     const [g] = a.session.state.groups;
     ok(g.pageUploadIds[0] === "new" && g.studentId === null && !!g.unassigned, "the new paper is still a question " + JSON.stringify([g.pageUploadIds, g.studentId]));
     ok(same(await two.whose(), [""]) && (await two.save.isDisabled()), "on the screen too");
+  }),
+  scenario("saving just after a correction elsewhere", async (make, ok) => {
+    const a = account({ state: three() });
+    const [one, two] = [await tab(await make(a)), await tab(await make(a))];
+    await one.look();
+    await one.page.waitForTimeout(500);
+    // The other device's answer reaches the account; this screen has not asked since.
+    a.session = { ...a.session, revision: a.session.revision + 1, state: { ...a.session.state, groups: a.session.state.groups.map((g, i) => (i ? g : { ...g, studentId: idOf("Ella S."), name: "Ella S." })) } };
+    await one.save.click();
+    ok(await until(async () => (await one.page.getByText("Nothing is saved yet").count()) > 0, 5000), "it says nothing is saved yet");
+    ok(same(await one.whose(), [idOf("Ella S."), idOf("Benjamin L."), idOf("Chloe M.")]), "and shows the correction");
+    ok(a.session.state !== null, "the scan is still there");
+    await one.save.click();
+    ok(await until(() => a.session.state === null, 15000), "a second tap saves it");
+    ok(await until(async () => (await two.whose()).length === 0), "and it goes from the other device");
+  }),
+  scenario("Start over beside pages it has not seen", async (make, ok) => {
+    const a = account();
+    const one = await tab(await make(a));
+    await one.pick(1);
+    await until(() => a.session.state?.piles.flat().length === 1);
+    a.files.push("p2");
+    a.session = { ...a.session, revision: a.session.revision + 1, state: { ...a.session.state, piles: [...a.session.state.piles, [page("u2")]] } };
+    await one.more("Start over");
+    await one.page.getByRole("alertdialog").getByRole("button", { name: "Start over" }).click();
+    await one.page.waitForTimeout(6000);
+    ok(same(a.session.state?.piles.flat().map((p) => p.bodyId), ["u2"]), "only the page that was on screen goes " + JSON.stringify(a.session.state?.piles));
   }),
   scenario("leaving while it grades, and coming back", async (make, ok) => {
     const a = account({ names: { p1: "Amelia R." }, gradeMs: 6000 });

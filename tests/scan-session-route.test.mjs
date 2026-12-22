@@ -69,7 +69,9 @@ const seen = ({ scan: name, state, ...rest }) => {
   return { ...rest, ...(state === undefined ? {} : { state }) };
 };
 const states = () => db.rows.map(({ state }) => ({ v: state.v, piles: state.piles }));
-const clear = async (name) => (await m.exports.DELETE(new Request(url + (name ? "&scan=" + name : ""), { method: "DELETE" }))).status;
+/** `pages`: what the device clearing it had on screen. */
+const clear = async (name, ...pages) =>
+  (await m.exports.DELETE(new Request(url + (name ? "&scan=" + name : "") + (pages.length ? "&pages=" + pages : ""), { method: "DELETE" }))).status;
 const scan = (n) => ({ v: 1, piles: [[{ key: "k", bodyId: "b" + n }]] });
 test.beforeEach(() => Object.assign(db, { rows: [], before: {} }));
 
@@ -119,24 +121,36 @@ test("a clear deletes the scan it names, and never the one started after it", as
   const first = names.last;
   await put({ ...scan(2), scan: "made-up" }, revision);
   assert.equal(names.last, first, "one name for the life of a scan");
-  await clear(first);
+  await clear(first, "b1", "b2");
   assert.equal(db.rows.length, 0);
   await put(scan(3), 0);
-  assert.equal(await clear(first), 200);
+  assert.equal(await clear(first, "b1", "b2", "b3"), 200);
   assert.deepEqual(states(), [scan(3)], "a late clear leaves it");
   // The other device saves between the look and the delete: looked at again.
   db.before.delete = () => {
     db.before = {};
     db.rows[0].revision++;
   };
-  await clear(names.last);
+  await clear(names.last, "b3");
   assert.equal(db.rows.length, 0);
+});
+
+test("a clear takes only the pages that were on screen when it was tapped", async () => {
+  const two = { v: 1, piles: [scan(1).piles[0], scan(2).piles[0]], groups: [{ key: "group-0", pageUploadIds: ["b1"] }], pageUploadIds: ["b1"] };
+  const [, { revision }] = await put(two, 0);
+  const name = names.last;
+  await clear(name, "b1");
+  const [left] = db.rows;
+  assert.deepEqual([left.state.piles.flat().map((p) => p.bodyId), left.state.groups], [["b2"], null], "the other device's page waits to be graded");
+  assert.ok(left.revision > revision && left.state.scan !== name, "as a new scan");
+  await clear(name, "b1", "b2");
+  assert.equal(db.rows.length, 1, "which a second copy of the clear leaves alone");
 });
 
 test("a scan from before scans were named is cleared by any name, and named at its next save", async () => {
   const old = () => ({ teacher_id: "t1", assessment_id: "a1", state: scan(1), revision: 4, expires_at: new Date(Date.now() + 1e6).toISOString() });
   db.rows = [old()];
-  await clear("unknown");
+  await clear("any", "b1");
   assert.equal(db.rows.length, 0);
   db.rows = [old()];
   await put(scan(2), 4);

@@ -106,11 +106,14 @@ function randomEdits(rnd, start, who) {
   let made = 0;
   if (rnd() < 0.15) {
     // Started over, and another stack graded: its rows are numbered from 0 too.
+    // Sometimes the same files again (they keep their ids), sorted otherwise.
     const ids = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => who + "n" + made++);
-    s.piles = ids.map((id) => [page(id)]);
-    s.pageUploadIds = ids;
+    const again = rnd() < 0.5 ? start.pageUploadIds.filter(() => rnd() < 0.7) : [];
+    const piles = [...again, ...ids].reduce((all, id) => (all.length && rnd() < 0.4 ? all.at(-1).push(id) : all.push([id]), all), []);
+    s.piles = piles.map((p) => p.map(page));
+    s.pageUploadIds = piles.flat();
     s.discarded = [];
-    s.groups = ids.map((id, i) => row("group-" + i, [id], null, { unassigned: "unread" }));
+    s.groups = piles.map((p, i) => row("group-" + i, p, null, { unassigned: "unread" }));
   }
   for (let n = Math.floor(rnd() * 4); n > 0; n--) {
     const g = s.groups.length ? pick(s.groups) : null;

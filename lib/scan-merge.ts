@@ -114,14 +114,16 @@ function mergeRow(base: ResolvedGroup | undefined, server: ResolvedGroup, local:
  * `had`. Every grading numbers its rows from "group-0" again, so after a new
  * scan (or a page undone and the class graded again) one key is two different
  * papers, and an answer given to the first must never land on the second. The
- * same paper is one that still holds one of the same pages.
+ * same paper holds the same pages, or some of them (one was undone). With any
+ * other page beside them it is a paper nobody was asked about: page ids alone do
+ * not tell scans apart, since the same file added again keeps its id.
  */
 function samePapers(had: ResolvedGroup[], m: Matching): Matching {
   const before = new Map(had.map((g) => [g.key, new Set(g.pageUploadIds)]));
   const renamed = new Map<string, string>();
   for (const g of m.groups ?? []) {
     const pages = before.get(g.key);
-    if (pages && !g.pageUploadIds.some((id) => pages.has(id))) renamed.set(g.key, g.key + "~" + g.pageUploadIds[0]);
+    if (pages && !g.pageUploadIds.every((id) => pages.has(id))) renamed.set(g.key, g.key + "~" + g.pageUploadIds[0]);
   }
   if (!renamed.size) return m;
   const key = (k: string) => renamed.get(k) ?? k;

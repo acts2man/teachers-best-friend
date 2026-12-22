@@ -5,10 +5,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import { bundle } from "./invariants/lib/bundle.mjs";
 
 const code = buildSync({
   entryPoints: ["components/use-scan-session.ts"], bundle: true, platform: "node", format: "cjs", write: false, external: ["react"], alias: { "@": "." },
 }).outputFiles[0].text;
+const S = bundle("lib/scan-session.ts");
 const real = globalThis.setTimeout;
 const flush = async () => {
   for (let k = 0; k < 30; k++) await new Promise((r) => setImmediate(r));
@@ -72,15 +74,24 @@ function reactRuntime() {
   };
 }
 
-/** The account. `hold` parks the next request of that kind until released;
+/** The account. `late`: that request is never answered, and is carried out on
+ * release. `hold` parks the next request of that kind until released;
  * `lose` answers it with a dropped connection after it has been carried out. */
 function account() {
-  const a = { state: null, revision: 0, scan: null, first: 1000, log: [], held: [], hold: null, lose: null, refuse: null };
+  const a = { state: null, revision: 0, scan: null, first: 1000, log: [], held: [], hold: null, lose: null, refuse: null, late: null };
   const now = () => ({ state: a.state, revision: a.revision, scan: a.scan });
   const carryOut = (method, body, url) => {
     if (method === "GET") return [200, now()];
     if (method === "DELETE") {
-      if (a.scan && a.scan !== new URL(url, "https://x").searchParams.get("scan")) return [200, {}];
+      const q = new URL(url, "https://x").searchParams;
+      if (a.scan && q.get("scan") && a.scan !== q.get("scan")) return [200, {}];
+      const rest = a.state && S.withoutSeen(a.state, new Set(q.get("pages").split(",")));
+      if (rest) {
+        a.state = rest;
+        a.scan = "rest" + (a.first += 1000);
+        a.revision = a.first;
+        return [200, {}];
+      }
       a.scan = null;
       a.state = null;
       a.revision = 0;
@@ -95,6 +106,11 @@ function account() {
   a.fetch = async (url, init = {}) => {
     const method = init.method || "GET";
     a.log.push(method);
+    if (a.late === method) {
+      a.late = null;
+      a.held.push(() => carryOut(method, init.body && JSON.parse(init.body), url));
+      return new Promise(() => {});
+    }
     if (a.hold === method) {
       a.hold = null;
       await new Promise((go) => a.held.push(go));
@@ -405,4 +421,106 @@ test("a new scan waiting on a clear is saved at once when the clear goes through
   await pass(2000, one);
   assert.deepEqual(pages(a.state), ["n1"]);
   assert.equal(one.out.saveProblem, "");
+});
+
+// ---- Second independent review of #277 (22 Dec 2026) ----
+
+test("a Start over that arrives late leaves the pages scanned since", async () => {
+  const { a, one, two } = await bothHave(scan("p1"));
+  one.offline = true;
+  one.set(null);
+  await one.out.clear();
+  two.set({ ...two.session, piles: [...two.session.piles, [page("p2")]] });
+  await pass(20000, one, two);
+  one.offline = false;
+  await pass(40000, one, two);
+  for (const s of [a.state, one.session, two.session]) assert.deepEqual(pages(s), ["p2"]);
+});
+
+test("the same files scanned again and sorted otherwise do not take an old answer", async () => {
+  const unread = (piles) => ({
+    ...scan(), piles: piles.map((p) => p.map(page)), pageUploadIds: piles.flat(),
+    groups: piles.map((p, i) => ({ ...row("group-" + i, p[0], null), name: "", unassigned: "unread", pageUploadIds: p, pageIndexes: p.map((id) => piles.flat().indexOf(id)) })),
+  });
+  const { a, one, two } = await bothHave(unread([["p1"], ["p2"]]));
+  two.offline = true;
+  two.set({ ...two.session, groups: two.session.groups.map((g, i) => (i ? g : { ...g, studentId: "ella", name: "ella", unassigned: false })) });
+  one.set(null);
+  await one.out.clear();
+  one.set(unread([["p1", "p2"]]));
+  await pass(2000, one, two);
+  two.offline = false;
+  await pass(40000, one, two);
+  for (const s of [a.state, one.session, two.session])
+    for (const g of s.groups) if (g.pageUploadIds.includes("p2")) assert.ok(!g.studentId || g.unassigned, JSON.stringify(g));
+});
+
+test("saving a class asks the account first: a correction just made elsewhere is shown", async () => {
+  const { a, one, two } = await bothHave(matched());
+  await pass(16000, one, two);
+  two.set(choose(two.session, 0, "dee"));
+  await pass(1200, two);
+  assert.deepEqual(who(one.session), ["ana", "ben"], "not seen yet");
+  assert.equal(await one.out.claim(false), "changed");
+  assert.deepEqual(who(one.session), ["dee", "ben"]);
+  one.render();
+  assert.equal(await one.out.claim(false), "ok");
+  assert.equal(a.state.grading ?? null, null, "nobody is noted as grading");
+});
+
+test("a class the other device has just saved is not graded or saved again here", async () => {
+  const { a, one, two } = await bothHave(matched());
+  await pass(16000, one, two);
+  one.set(null);
+  await one.out.clear();
+  assert.equal(await two.out.claim(false), "changed");
+  assert.equal(two.session, null);
+  two.render();
+  assert.match(two.out.notice, /saved or cleared this class/);
+  await pass(20000, one, two);
+  assert.equal(a.state, null);
+});
+
+test("a clear that is still owed is sent after a reload", async () => {
+  const { a, one } = await bothHave(scan("p1"));
+  one.offline = true;
+  one.set(null);
+  await one.out.clear();
+  one.reload();
+  one.offline = false;
+  await pass(2000, one);
+  assert.equal(a.state, null);
+  assert.equal(one.session, null);
+});
+
+test("a save given up on that lands after Start over does not bring the scan back", async () => {
+  const a = account();
+  const one = device(a, "one");
+  await pass(1000, one);
+  a.late = "PUT";
+  one.set(scan("p1"));
+  await pass(1200, one);
+  one.offline = true;
+  await pass(62000, one);
+  one.offline = false;
+  one.set(null);
+  await one.out.clear();
+  await a.release();
+  assert.deepEqual(pages(a.state), ["p1"], "it landed");
+  await pass(40000, one);
+  assert.equal(a.state, null);
+  assert.equal(one.session, null);
+});
+
+test("a save waiting its turn as the class is cleared elsewhere does not send it back", async () => {
+  // The save's wait after an edit and the check for news end at one moment.
+  for (let gap = 0; gap <= 16000; gap += 400) {
+    const { a, one, two } = await bothHave(matched());
+    await pass(gap, one, two);
+    two.set(null);
+    await two.out.clear();
+    one.set(choose(one.session, 0, "dee"));
+    await pass(40000, one, two);
+    assert.equal(a.state, null, "after " + gap);
+  }
 });

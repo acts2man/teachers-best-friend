@@ -515,9 +515,10 @@ computer can share one scan. They are separate from the workspace.
     revision starts from the clock (`firstRevision`), never from 1, so an old scan's number
     cannot match it (22 Dec 2026, `tests/scan-session-route.test.mjs`).
   - Each scan has a name (`state.scan`, given at its first save, kept by the route, returned
-    with every answer). DELETE `?scan=` deletes only the scan it names, so a clear that arrives
-    late never deletes the scan started since; without `scan` (deleting a test, an older tab) it
-    deletes whatever is there, and a row saved before scans had names goes to any clear.
+    with every answer). DELETE `?scan=&pages=` takes only the scan it names and only the pages
+    that were on that screen (`shortId`, 12 characters each): the clear can arrive long after the
+    tap. Pages the device had not seen stay, as a new scan with a new name and no matching
+    (`withoutSeen`). Without `pages` (deleting a test, an older tab) it deletes whatever is there.
 - **Client.** `components/use-scan-session.ts`:
   - debounced 800 ms (`:12`) and polled (`:196-218`);
   - on 409 it merges and retries once, **even mid-grade** (gap G1); the merge
@@ -527,7 +528,8 @@ computer can share one scan. They are separate from the workspace.
     on (SCAN-10, 22 Dec 2026): what one device changed stands; a paper the two gave to different
     students becomes a question on both (`unassigned: "clash"`, both offered); a page or row one
     removed stays removed. There is no "later one wins". Rows are the same paper only when
-    their key AND a page match (`samePapers`): every grading numbers its rows from `group-0`. After a reload `base` is only the
+    their key matches AND every page was already that row's (`samePapers`): every grading numbers
+    its rows from `group-0`, and the same file scanned again keeps its id. After a reload `base` is only the
     page ids the account had (`tbf.scan-synced.<id>`), so two different answers then always ask.
     `tests/invariants/two-devices-one-scan.test.mjs` (random edits), `tests/scan-two-devices-hook.test.mjs`,
     `scripts/browser-check/two-devices.mjs`;
@@ -536,10 +538,17 @@ computer can share one scan. They are separate from the workspace.
     another child's;
   - saves go one at a time, and a clear is owed until the account answers it (`settleClear`,
     LEAD-14): nothing is saved or read before it, and it is sent twice when a save was in
-    flight. A save is given up after 60 s and sent again, since the next ones wait for it. Before, that save could land after "Start over" and bring the scan back;
+    flight. It stays owed across a reload (`tbf.scan-owed.<id>`). A save is given up after 60 s and
+    sent again, since the next ones wait for it; one that lands after "Start over" all the same is
+    known by its scan's name and cleared again (`settled`);
+  - what a save sends (`latest`) changes at the same moment as the screen (`show`): a save waiting
+    its turn used to send back a class the other device had just cleared;
   - grading first takes this browser's lock (`lib/scan-lock.ts`, one tab at a time, let go when the panel closes) and then the
     account (`claim`, one device at a time), so two that start together send the class once
     (SCAN-11). An account that cannot be reached does not stop the grading;
+  - Confirm & save asks the account the same way first (`savable`, `claim(false)`): a correction or
+    a save made on the other device since the last check is shown, and nothing is saved until the
+    teacher taps again. Before 22 Dec 2026 it saved what was on screen over the correction;
   - a poll asked before one of this device's own saves or clears, and answered after it, is
     dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the
     screen until a later poll, and brought a cleared or already saved scan back

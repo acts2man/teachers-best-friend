@@ -8,7 +8,7 @@ import {
 } from "@/lib/teacher-server";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { onlyFailedChanged } from "@/lib/scan-session";
+import { onlyFailedChanged, withoutSeen } from "@/lib/scan-session";
 
 /**
  * A class scan in progress, kept on the teacher's account so the phone and the
@@ -185,22 +185,47 @@ export async function DELETE(request: Request) {
     const teacher = await writingTeacherId();
     const svc = createServiceClient();
     const assessmentId = assessmentParam(request);
-    // Without `scan` (a test being deleted, an older tab): whatever is there.
-    const scan = new URL(request.url).searchParams.get("scan");
-    for (let attempt = 0; ; attempt++) {
-      const row = scan ? await current(teacher, assessmentId) : null;
-      const its = row && scanOf(row.state);
-      // Another scan, started since: not this clear's to delete.
-      if (its && its !== scan) break;
-      let gone = svc.from("class_scan_sessions").delete().eq("teacher_id", teacher).eq("assessment_id", assessmentId);
-      // Only the row that was just looked at.
-      if (row) gone = gone.eq("revision", row.revision);
-      else if (scan) break;
-      const { data, error } = await gone.select("revision");
+    // `pages`: the pages the device had on screen when the teacher saved or
+    // started over. Only those go. The clear can arrive long after the tap, and
+    // the other device may have scanned more since. `scan`: which scan it was;
+    // another one is left alone, even where it holds the same files again.
+    // Without them (a test being deleted, an older tab): whatever is there.
+    const query = new URL(request.url).searchParams;
+    const scan = query.get("scan");
+    const pages = query.get("pages");
+    if (pages === null) {
+      const { error } = await svc
+        .from("class_scan_sessions")
+        .delete()
+        .eq("teacher_id", teacher)
+        .eq("assessment_id", assessmentId);
       if (error) throw new HttpError(500, "Couldn’t clear the scan in progress.", error.message);
-      if (!row || data?.length) break;
-      // The other device saved in between: look again.
-      if (attempt === 4) throw new HttpError(500, "Couldn’t clear the scan in progress. Try again.");
+    } else {
+      const seen = new Set(pages.split(",").filter(Boolean));
+      for (let attempt = 0; ; attempt++) {
+        const row = await current(teacher, assessmentId);
+        const its = row && scanOf(row.state);
+        if (!row || (its && scan && its !== scan)) break;
+        const rest = withoutSeen(row.state, seen);
+        const table = svc.from("class_scan_sessions");
+        const { data, error } = await (rest
+          ? table.update({
+              // A new scan: a second copy of this clear is not for it.
+              state: { ...rest, scan: crypto.randomUUID() },
+              revision: Math.max(firstRevision(), row.revision + 1),
+              updated_at: new Date().toISOString(),
+            })
+          : table.delete()
+        )
+          .eq("teacher_id", teacher)
+          .eq("assessment_id", assessmentId)
+          // Only the scan that was just looked at.
+          .eq("revision", row.revision)
+          .select("revision");
+        if (error) throw new HttpError(500, "Couldn’t clear the scan in progress.", error.message);
+        if (data?.length) break;
+        if (attempt === 4) throw new HttpError(500, "Couldn’t clear the scan in progress. Try again.");
+      }
     }
     // Tidy this teacher's expired rows while we are here.
     await svc

@@ -660,6 +660,21 @@ export function mergeSessions(
   };
 }
 
+/** A page id, short enough to list a whole scan's in a web address. */
+export const shortId = (id: string) => id.slice(0, 12);
+
+/**
+ * What is left of a scan another device saved or started over: the pages that
+ * device had not seen, waiting to be graded, or null when there are none. Its
+ * matching goes; it was made with the pages that went. Pure.
+ */
+export function withoutSeen(state: unknown, seen: Set<string>): ScanSession | null {
+  const s = parseSession(state);
+  const piles = (s?.piles ?? []).map((p) => p.filter((x) => !seen.has(shortId(x.bodyId)))).filter((p) => p.length);
+  if (!s || !piles.length) return null;
+  return { ...s, piles, progress: null, groups: null, discarded: [], pageUploadIds: [], grading: null };
+}
+
 /** The same scan, whichever device is noted as grading it. */
 export function sameScan(a: ScanSession | null, b: ScanSession | null): boolean {
   const strip = (s: ScanSession | null) => s && { ...s, grading: null };

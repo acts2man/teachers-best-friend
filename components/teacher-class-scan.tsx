@@ -1415,6 +1415,9 @@ export function ClassScanPanel({
     // closing an empty pile opened by mistake (then no page leaves).
     const last = piles[piles.length - 1];
     const removed = last.length ? last[last.length - 1] : null;
+    // The only page: nothing is left to save, so the account is told instead,
+    // or the page would come back from it.
+    if (removed && captured.length === 1) void sync.clear();
     setPiles((p) => {
       const next = p.map((pile) => [...pile]);
       if (!next[next.length - 1].length && next.length > 1) next.pop();
@@ -2525,6 +2528,17 @@ export function ClassScanPanel({
       );
   }
 
+  /** Asks the account, just before a class is saved, whether the other device
+   * has changed the scan: a correction made there seconds ago was saved over,
+   * and pages added there were cleared unseen. If so, it is on screen now. */
+  async function savable(): Promise<boolean> {
+    setSaving(true);
+    const changed = (await sync.claim(false)) !== "ok";
+    setSaving(false);
+    if (changed) toast.info("Your other device just changed this class. Nothing is saved yet: check it, then save again.");
+    return !changed;
+  }
+
   /** `replaceConfirmed`: the teacher's answer to the re-scan question (G5);
    * undefined until asked. */
   async function saveAll(replaceConfirmed?: boolean) {
@@ -2605,7 +2619,7 @@ export function ClassScanPanel({
           return;
         }
       }
-      await gradeWritingAndSave(kept, replaceConfirmed === true);
+      if (await savable()) await gradeWritingAndSave(kept, replaceConfirmed === true);
       return;
     }
     // Students this scan would re-grade who already have grades the teacher
@@ -2623,6 +2637,7 @@ export function ClassScanPanel({
         return;
       }
     }
+    if (!(await savable())) return;
     setSaving(true);
     const result = applyScannedGroups(
       a,
