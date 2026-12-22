@@ -9,8 +9,8 @@
  *   counts, ids or text. The monitor publishes the same names in an issue on a
  *   public repository. Until 22 Dec 2026 this needed a secret set in two
  *   places; it never was, so for the monitor's first week nothing watched the
- *   photo cleanup or failed grading. The answer is kept for five minutes, so
- *   polling it does not reach the database. `?strict=1` answers 503 when a
+ *   photo cleanup or failed grading. A passing answer is kept for five
+ *   minutes and a failing one for 45 seconds, so polling is not database load. `?strict=1` answers 503 when a
  *   check fails, for uptime services that only read the status code.
  *
  *   `Authorization: Bearer <MONITOR_TOKEN>`: the same checks with their counts.
@@ -23,13 +23,13 @@
 import { apiError, HttpError } from "@/lib/teacher-server";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { cached, monitorTokenState, publicHealth, runHealthChecks, type HealthClient } from "@/lib/production-health";
+import { cached, FAILING_KEPT_MS, HEALTHY_KEPT_MS, monitorTokenState, publicHealth, runHealthChecks, type HealthClient } from "@/lib/production-health";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
 
 const check = () => runHealthChecks(createServiceClient() as unknown as HealthClient);
-const recentCheck = cached(check, 5 * 60_000);
+const recentCheck = cached(check, (r) => (r.ok ? HEALTHY_KEPT_MS : FAILING_KEPT_MS));
 
 export async function GET(req: Request) {
   try {

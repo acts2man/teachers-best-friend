@@ -52,3 +52,4 @@ orphan-photos-manifest.json
 
 # Any manifest the orphan script is pointed at by mistake.
 *orphan*.json
+tests/.workspace-route-*.mjs

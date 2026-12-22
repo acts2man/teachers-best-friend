@@ -20,7 +20,7 @@ No new paid account. It uses GitHub Actions (free on a public repository), the s
 
 ## Setup
 
-None. Since 22 Dec 2026 the database checks need no secret: `/api/monitor` tells anyone which
+None. The database checks need no secret (changed 22 Dec 2026): `/api/monitor` tells anyone which
 checks pass, by name, and nothing else. Before that they needed `MONITOR_TOKEN` in two places,
 it was never set, and for the monitor's first week nothing watched the photo cleanup or failed
 grading.
@@ -31,7 +31,7 @@ checks in its dashboard, alerting your email or phone:
 
 - `https://teachersbestfriend.netlify.app/api/version`: is the site up.
 - `https://teachersbestfriend.netlify.app/api/monitor?strict=1`: answers 503 when any database
-  check fails. The answer is up to five minutes old.
+  check fails. A passing answer is up to five minutes old, a failing one up to 45 seconds.
 
 **Optional: `MONITOR_TOKEN`,** only to read the counts behind a failing check yourself. A random
 value of at least 32 characters (`openssl rand -hex 32`), set in Netlify under Site configuration
@@ -54,7 +54,9 @@ Notifications → "Participating, @mentions and custom" → Email ticked.
 | Failed AI runs (last 24h) | 3 or more grading, name-pass, lesson or key-check runs failed in a day. One is often a bad photo the teacher was already told about. | Admin page / `scans` table. Clears on its own once the 24h window holds fewer than 3. |
 | AI runs stuck in progress | A grading run started 1h to 7 days ago is still "analyzing". Stuck **lesson** runs are listed in the detail but never alert: a phone that drops its connection leaves one behind, and some can only be cleared by hand. | Look at the scan. For lessons, run the admin lesson-orphan sweep. |
 | Errors logged by the app (last 24h) | 10 or more rows in `app_events` (browser errors, failed API calls, AI or sync failures). Any signed-in account can write these, and a save conflict from a second device counts, so one is not an outage. | Read the rows in `app_events` (Supabase) for the message and route. |
-| Alert waiting on the admin dashboard | The app filed an alert that stops teachers working or soon will: the AI account is out of credit, the daily spend ceiling was reached, or a classroom is close to the most one save can carry. | Open the admin dashboard, act on it, and acknowledge it. The alert stays until someone does. |
+| AI account out of credit | Every AI run fails until it is topped up. | Add credit at OpenAI, then acknowledge the alert on the admin dashboard. |
+| Daily AI spend ceiling reached | All scans are paused until midnight Pacific. | Decide whether the day was real use. The ceiling is on the admin dashboard. Acknowledge the alert. |
+| A classroom close to its size limit | One teacher's classroom is over 3.5 MB; past 5.25 MB their saves are refused. | See "Size" in `docs/system-map.md` §1.8. Acknowledge the alert once someone owns it. |
 | Database checks are not set up | `MONITOR_TOKEN` is set on GitHub but not on Netlify. | Set both or neither. |
 | Monitor token rejected | The two `MONITOR_TOKEN` values differ. | Set the same value in both places, redeploy Netlify. |
 | Database health check failed | `/api/monitor` answered with an error. | Supabase may be down or paused; check the project dashboard. |

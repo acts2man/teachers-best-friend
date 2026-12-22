@@ -44,7 +44,7 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { runHealthChecks, monitorTokenState, publicHealth, cached } = bundle("lib/production-health.ts");
+const { runHealthChecks, monitorTokenState, publicHealth, cached, HEALTHY_KEPT_MS, FAILING_KEPT_MS } = bundle("lib/production-health.ts");
 
 const NOW = new Date("2026-12-14T21:00:00Z");
 const ago = (h) => new Date(NOW.getTime() - h * 3600_000).toISOString();
@@ -116,7 +116,7 @@ test("a clean database passes every check", async () => {
   });
   const r = await runHealthChecks(db, NOW);
   assert.equal(r.ok, true, JSON.stringify(r.checks, null, 1));
-  assert.equal(r.checks.length, 7);
+  assert.equal(r.checks.length, 9);
 });
 
 test("photo cleanup: 25h past the date is fine, 27h is overdue, either table", async () => {
@@ -222,12 +222,14 @@ test("a query error is a failed check, not a crash", async () => {
   assert.equal(byKey(r).photo_cleanup.ok, true);
 });
 
-test("alerts filed for the operator reach the monitor until acknowledged; a teacher's own cap does not", async () => {
-  const run = async (platform_alerts) => byKey(await runHealthChecks(modelDb({ platform_alerts }), NOW)).open_alerts;
-  assert.equal((await run([{ id: 1, kind: "out_of_credit", acknowledged_at: null }])).ok, false);
-  assert.equal((await run([{ id: 1, kind: "classroom_size", acknowledged_at: null }])).ok, false);
-  assert.equal((await run([{ id: 1, kind: "out_of_credit", acknowledged_at: ago(1) }])).ok, true);
-  assert.equal((await run([{ id: 1, kind: "teacher_cost_cap", acknowledged_at: null }])).ok, true);
+test("alerts filed for the operator reach the monitor until acknowledged, each kind on its own", async () => {
+  const failing = async (platform_alerts) => (await runHealthChecks(modelDb({ platform_alerts }), NOW)).checks.filter((c) => !c.ok).map((c) => c.key);
+  assert.deepEqual(await failing([{ id: 1, kind: "out_of_credit", acknowledged_at: null }]), ["alert_out_of_credit"]);
+  assert.deepEqual(await failing([{ id: 1, kind: "out_of_credit", acknowledged_at: ago(1) }]), []);
+  assert.deepEqual(await failing([{ id: 1, kind: "teacher_cost_cap", acknowledged_at: null }]), []);
+  // A size warning left unread must not hide the AI account running dry.
+  const size = { id: 1, kind: "classroom_size", acknowledged_at: null };
+  assert.notDeepEqual(await failing([size]), await failing([size, { id: 2, kind: "out_of_credit", acknowledged_at: null }]));
 });
 
 test("the public answer carries names and pass/fail, never a count or a detail", async () => {
@@ -237,23 +239,32 @@ test("the public answer carries names and pass/fail, never a count or a detail",
   assert.equal(pub.ok, false);
   assert.equal(pub.checks.length, report.checks.length);
   for (const c of pub.checks) assert.deepEqual(Object.keys(c).sort(), ["key", "label", "ok"]);
-  assert.doesNotMatch(JSON.stringify(pub), /class_scan|failed;|count|detail/);
+  assert.doesNotMatch(JSON.stringify(pub), /class_scan|failed;|"count"|detail/);
 });
 
-test("the public answer is kept for its time, and calls at once share one run", async () => {
-  let runs = 0, now = 0;
-  const ask = cached(async () => ++runs, 1000, () => now);
-  assert.deepEqual(await Promise.all([ask(), ask(), ask()]), [1, 1, 1]);
-  now = 999;
-  assert.equal(await ask(), 1);
-  now = 1000;
-  assert.equal(await ask(), 2);
-  // A run that throws is not remembered.
-  let bad = true;
-  const flaky = cached(async () => { if (bad) throw new Error("x"); return "ok"; }, 1000, () => now);
-  await assert.rejects(flaky());
-  bad = false;
-  assert.equal(await flaky(), "ok");
+test("a passing answer is kept, a failing one is gone before the monitor's second look", async () => {
+  assert.ok(FAILING_KEPT_MS < 75_000, "the monitor looks again after 75 s");
+  let runs = 0, now = 0, ok = true;
+  const ask = cached(async () => ({ n: ++runs, ok }), (r) => (r.ok ? HEALTHY_KEPT_MS : FAILING_KEPT_MS), { clock: () => now });
+  assert.deepEqual((await Promise.all([ask(), ask(), ask()])).map((r) => r.n), [1, 1, 1], "calls at once share one run");
+  now = HEALTHY_KEPT_MS - 1;
+  assert.equal((await ask()).n, 1);
+  now += 1;
+  ok = false;
+  assert.equal((await ask()).ok, false);
+  now += 75_000;
+  ok = true;
+  assert.equal((await ask()).ok, true);
+});
+
+test("a run that throws or hangs is not remembered", async () => {
+  let mode = "throw";
+  const ask = cached(() => (mode === "throw" ? Promise.reject(new Error("x")) : mode === "hang" ? new Promise(() => {}) : Promise.resolve("ok")), () => 1000, { timeoutMs: 20 });
+  await assert.rejects(ask());
+  mode = "hang";
+  await assert.rejects(ask(), /took too long/);
+  mode = "fine";
+  assert.equal(await ask(), "ok");
 });
 
 test("token gate", () => {

@@ -156,12 +156,13 @@ export async function PUT(request: Request) {
     // Measured without that library, which is not the teacher's to shrink.
     const bytes = byteLength(JSON.stringify(body?.workspace ?? null));
     const size = classroomSize(bytes);
-    if (size !== "ok") await alertClassroomSize(id, bytes, size === "over");
-    if (size === "over")
+    if (size === "over") {
+      await alertClassroomSize(id, bytes, true);
       throw new HttpError(
         413,
         "This classroom now holds more student work than can be saved at once, so this change wasn’t saved. Everything saved before it is safe. We’ve been told. You can carry on by deleting a test you no longer need.",
       );
+    }
     const parsed = z
       .object({
         workspace: dataSchema,
@@ -203,6 +204,7 @@ export async function PUT(request: Request) {
         409,
         "This classroom changed in another tab. Reload to see the latest version before saving.",
       );
+    if (size === "near") await alertClassroomSize(id, bytes, false);
     return Response.json({ revision: nextRevision });
   } catch (error) {
     return apiError(error);

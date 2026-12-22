@@ -6,6 +6,9 @@
  * buffered function is 6 MB each way. Before 22 Dec 2026 the app stopped at
  * 3.5 MB (about 26 graded class sets of 28 students), counted the shared
  * standards library the browser echoed back as part of it, and told nobody.
+ * That a save this large passes the live host is not proven: only smaller ones
+ * have been sent to it. If the host refuses first, the warning below still
+ * went out at 3.5 MB.
  *
  * Sizes here are bytes of the classroom itself, without the shared library.
  */

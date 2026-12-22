@@ -21,7 +21,7 @@ export type AlertKind =
   | "classroom_size";
 
 /**
- * Files an alert. Never throws.
+ * Files an alert. Never throws; false when it could not be filed.
  *
  * An alert is a message about a failure; if it fails in turn, that must not
  * take down the request that was trying to report it. The worst case is a
@@ -37,7 +37,8 @@ export async function recordAlert(
   message: string,
   detail?: Record<string, unknown>,
   dedupeKey?: string,
-): Promise<void> {
+): Promise<boolean> {
+  let filed = false;
   try {
     const { error } = await createServiceClient().rpc("record_platform_alert", {
       p_kind: kind,
@@ -46,6 +47,7 @@ export async function recordAlert(
       p_dedupe_key: dedupeKey ?? null,
     });
     if (error) console.error("record_platform_alert failed", error.message);
+    else filed = true;
   } catch (e) {
     console.error(
       "record_platform_alert threw",
@@ -55,6 +57,7 @@ export async function recordAlert(
   // Also to the platform log, which is where an operator looks first and the
   // only place this shows up if the database is the thing that is broken.
   console.error(`PLATFORM ALERT [${kind}] ${message}`);
+  return filed;
 }
 
 /** Today, in the timezone the caps are measured in. Keeps dedupe keys aligned with them. */
@@ -152,9 +155,8 @@ export async function alertClassroomSize(
     ? `classroom_size:${teacherId}:refused:${day}`
     : `classroom_size:${teacherId}:near:${day.slice(0, 7)}`;
   if (sizeAlertsFiled.has(key)) return;
-  sizeAlertsFiled.add(key);
   const mb = (bytes / 1e6).toFixed(1);
-  await recordAlert(
+  const filed = await recordAlert(
     "classroom_size",
     refused
       ? `A teacher's classroom is too large to save (${mb} MB). Their changes are being refused.`
@@ -162,4 +164,5 @@ export async function alertClassroomSize(
     { teacher_id: teacherId, bytes },
     key,
   );
+  if (filed) sizeAlertsFiled.add(key);
 }

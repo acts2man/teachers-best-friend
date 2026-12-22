@@ -47,7 +47,11 @@ export const APP_ERRORS_ALERT_AT = 10;
 export const STUCK_IGNORED_STAGES = ["lesson"];
 
 /** Platform alerts that stop teachers working, or soon will. */
-export const URGENT_ALERTS = ["out_of_credit", "platform_cost_cap", "classroom_size"];
+export const URGENT_ALERTS = {
+  out_of_credit: "AI account out of credit",
+  platform_cost_cap: "Daily AI spend ceiling reached",
+  classroom_size: "A classroom close to its size limit",
+};
 
 export type HealthCheck = {
   key: string;
@@ -269,24 +273,17 @@ export async function runHealthChecks(db: HealthClient, now: Date = new Date()):
   );
 
   // 7. Alerts the app filed for an operator (lib/platform-alerts.ts). They show
-  // on the admin dashboard, which nobody opens at the moment one is filed. A
-  // teacher reaching their own daily or burst cap is ordinary and not here.
-  checks.push(
-    await guarded("open_alerts", "Alert waiting on the admin dashboard", async () => {
-      let n = 0;
-      const by: string[] = [];
-      for (const kind of URGENT_ALERTS) {
-        const k = await count(db.from("platform_alerts").select("id", head).eq("kind", kind).is("acknowledged_at", null));
-        if (k) by.push(`${kind}=${k}`);
-        n += k;
-      }
-      return {
-        count: n,
-        ok: n === 0,
-        detail: n === 0 ? "none" : `${by.join(", ")}; read and acknowledge on the admin dashboard`,
-      };
-    }),
-  );
+  // on the admin dashboard, which nobody opens at the moment one is filed. One
+  // check per kind: a size warning waiting to be read must not hide the AI
+  // account running dry. A teacher reaching their own cap is ordinary, not here.
+  for (const [kind, label] of Object.entries(URGENT_ALERTS)) {
+    checks.push(
+      await guarded(`alert_${kind}`, label, async () => {
+        const n = await count(db.from("platform_alerts").select("id", head).eq("kind", kind).is("acknowledged_at", null));
+        return { count: n, ok: n === 0, detail: n === 0 ? "none" : `${n} waiting; read and acknowledge on the admin dashboard` };
+      }),
+    );
+  }
 
   return { ok: checks.every((c) => c.ok), checkedAt: now.toISOString(), checks };
 }
@@ -319,19 +316,35 @@ export function publicHealth(report: HealthReport): PublicHealth {
   };
 }
 
-/** Remembers one answer for `ttlMs`, and shares a run in progress, so polling
- * the public answer cannot become load on the database. */
-export function cached<T>(run: () => Promise<T>, ttlMs: number, clock: () => number = Date.now): () => Promise<T> {
-  let value: { at: number; result: T } | null = null;
+/** How long a public answer is kept. A failing one is kept for less than the
+ * monitor's second look (75 s), or one dropped query would confirm itself. */
+export const HEALTHY_KEPT_MS = 5 * 60_000;
+export const FAILING_KEPT_MS = 45_000;
+
+/** Remembers one answer for as long as `ttl` says, and shares a run in
+ * progress, so polling the public answer cannot become load on the database. A
+ * run that hangs is given up on after `timeoutMs`, so it cannot hold everyone. */
+export function cached<T>(
+  run: () => Promise<T>,
+  ttl: (result: T) => number,
+  { clock = Date.now, timeoutMs = 15_000 }: { clock?: () => number; timeoutMs?: number } = {},
+): () => Promise<T> {
+  let value: { until: number; result: T } | null = null;
   let running: Promise<T> | null = null;
   return () => {
-    if (value && clock() - value.at < ttlMs) return Promise.resolve(value.result);
-    running ??= run()
+    if (value && clock() < value.until) return Promise.resolve(value.result);
+    if (running) return running;
+    let timer: ReturnType<typeof setTimeout>;
+    const giveUp = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Health checks took too long.")), timeoutMs);
+    });
+    running = Promise.race([run(), giveUp])
       .then((result) => {
-        value = { at: clock(), result };
+        value = { until: clock() + ttl(result), result };
         return result;
       })
       .finally(() => {
+        clearTimeout(timer);
         running = null;
       });
     return running;

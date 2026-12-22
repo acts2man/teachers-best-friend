@@ -620,7 +620,8 @@ teacher reviews and confirms before anything counts as final.
 | Method | Plain SQL `UPDATE ... SET NULL`; no storage involved |
 | Failure behaviour | Nothing to mark and nothing to half-do -- a failed run clears the same rows on the next night |
 
-**Watched since 14 Dec 2026.** The scheduled production monitor
+**Watched (built 22 Dec 2026, not yet live).** From 14 Dec the monitor watched only the site:
+its database checks waited for a secret that was never set. Without needing one, it now
 (`docs/production-monitor.md`) checks several times a day that these jobs actually did their work:
 no photo more than 26 hours past its deletion date, no scan payload past 74 hours, no
 `app_events` row past 32 days. It reads counts through `GET /api/monitor` with the service

@@ -335,7 +335,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    - The function then bumps `teacher_workspaces.revision` (`:301-306`).
 
 - **Size.** A save carries the whole classroom, so it has to fit through the host in one piece
-  (Netlify: 6 MB per buffered request). The browser leaves out the shared standards library
+  (Netlify documents 6 MB per buffered request; a save this large has not been sent to the live host). The browser leaves out the shared standards library
   (`workspaceForSave`, `lib/workspace-size.ts`); the route drops any copy it is sent, then
   measures what is left. Over 3.5 MB it files a `classroom_size` alert once a month per teacher;
   over 5.25 MB it refuses with 413 and files one a day. A graded class set (28 students, 10
@@ -458,7 +458,7 @@ asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from Gi
   version" runs after a push).
 - **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`). With no
   Authorization header it answers check names and pass/fail only (`publicHealth`), remembered for
-  5 minutes per instance (`cached`) so polling is not database load; `?strict=1` answers 503 when
+  5 minutes per instance (45 s when one fails, so the second look is a fresh one; `cached`) so polling is not database load; `?strict=1` answers 503 when
   one fails. With `Bearer MONITOR_TOKEN` it adds counts (503 until that is set on Netlify, 401 on
   a wrong token). Both run `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
   not purged (both upload tables), scan payloads left > 74h (catalog excluded, NULL stage

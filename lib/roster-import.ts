@@ -476,7 +476,7 @@ export function pasteLooksLikeTable(text: string): boolean {
  * Not a storage limit -- the workspace accepts 3000 students -- but the review
  * list is the safety net this whole feature rests on, and a teacher cannot
  * meaningfully check 400 checkboxes in one sitting. It also keeps one save
- * inside the 3.5 MB the workspace PUT accepts, which a whole district export
+ * inside the size the workspace PUT accepts (lib/workspace-size.ts), which a whole district export
  * pasted at once would not.
  *
  * Whatever the number, going over it is said out loud. The old code did
