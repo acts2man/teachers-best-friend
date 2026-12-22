@@ -527,7 +527,8 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
 - **Access is stated, not assumed** (`20261222030100_state_the_access_the_app_needs.sql`). A Supabase
   project made now grants nothing by default, so the older files alone built a database the server
   could not read. CI rebuilds both ways (`DEFAULT_GRANTS=none`). A new table is now closed to the
-  browser until its migration grants something.
+  browser, reading included, until its migration grants something; a new function still needs its own
+  `REVOKE`.
 - **"Last seen" and "active this week"** on the admin pages are the latest of sign-in, session renewal
   and scan (`20261222030000_admin_last_active.sql`); sign-ins do not expire, so sign-in alone read
   months old for a teacher using the app that week.

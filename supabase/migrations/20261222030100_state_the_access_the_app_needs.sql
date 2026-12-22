@@ -8,9 +8,11 @@
 -- database the app cannot use.
 --
 -- On production this changes no existing access; it was read back before and
--- after. It does change what happens NEXT: a new table is no longer writable
--- by the browser's roles unless its migration grants that, and is always open
--- to the server (service_role).
+-- after. It does change what happens NEXT: a new table is closed to the
+-- browser's roles, reading included, unless its migration grants that, and is
+-- always open to the server (service_role). Functions are not covered: Postgres
+-- opens a new one to everybody, so each still needs its own REVOKE (CI fails if
+-- a privileged one forgets it).
 set lock_timeout = '5s';
 
 -- 1. The server.
@@ -45,4 +47,4 @@ alter default privileges for role postgres in schema public grant all on tables 
 alter default privileges for role postgres in schema public grant all on sequences to service_role;
 alter default privileges for role postgres in schema public grant execute on functions to service_role;
 alter default privileges for role postgres in schema public
-  revoke insert, update, delete, truncate, references, trigger on tables from anon, authenticated;
+  revoke all on tables from anon, authenticated;
