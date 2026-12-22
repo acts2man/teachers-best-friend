@@ -1,5 +1,6 @@
 import { readJson } from "@/lib/utils";
 import { contentHash } from "@/lib/content-hash";
+import { tooLargeMessage } from "@/lib/upload-limit";
 
 /** What POST /api/uploads returns for one stored file. */
 export type UploadResult = {
@@ -41,6 +42,9 @@ export async function uploadFile(
   file: File,
   options: UploadOptions = {},
 ): Promise<UploadResult> {
+  // Said before sending: over the limit the host answers with nothing to read.
+  const tooLarge = tooLargeMessage(file);
+  if (tooLarge) throw new Error(tooLarge);
   const sleep = options.sleep ?? wait;
   const bytes = await file.arrayBuffer();
   let last: unknown = new Error("Upload failed. Please try again.");
