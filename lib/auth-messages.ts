@@ -15,6 +15,9 @@ const BY_CODE: Record<string, string> = {
     "Too many emails have been sent just now. Wait a few minutes, then try again.",
   over_request_rate_limit: "Too many tries just now. Wait a minute, then try again.",
   invalid_credentials: "That email and password don’t match an account. Check them, or choose “Forgot your password?”.",
+  mfa_verification_failed: "That code didn’t work. Codes change every 30 seconds, so type the one showing now.",
+  mfa_challenge_expired: "That took too long. Type the code your phone shows now.",
+  user_banned: "This account has been closed. If you think that’s a mistake, email hello@ateachersbestfriend.com.",
   email_not_confirmed:
     "This account’s email isn’t confirmed yet. Open the confirmation email we sent, then sign in.",
 };

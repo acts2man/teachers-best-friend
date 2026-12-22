@@ -774,6 +774,18 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   request and refuses the server key without it (`OLD_APP_COPY`). Teachers' own requests are not asked. File
   storage and account administration are not covered. Order when raising the number: app and function live
   first, then the database. `tests/app-release.test.mjs`.
+- **A test copy of the site cannot reach the live database** (`next.config.ts`): from 22 Dec 2026 any Netlify
+  build that is not production gets a database address that leads nowhere, and says so in a bar at the top.
+  `tests/test-copy.test.mjs`.
+- **An administrator can add a code from their phone** (`/two-step`, `lib/second-step.ts`). Once on, every
+  admin page and action, the "view as" tools and the test replay ask for a code entered within 12 hours.
+  An administrator who has not turned it on sees a reminder on every admin page and gets in as before.
+  Entering a code signs out that person's other sessions that used only a password. It stops a stolen
+  password, not a stolen open browser. The replay's own results can still be read straight from the
+  database by an allow-listed administrator without a code (read-only rule in `20261012190000`).
+  Lost phone: `docs/incident-response.md`.
+- **Deactivated shuts the account out** (`20261222140000`): it cannot sign in and its sessions end; an open
+  page can last up to an hour. Suspended only stops AI scans.
 - **Every admin page starts with `await requireAdmin()`**, before it reads anything (22 Dec 2026).
   `tests/admin-pages-gate.test.mjs` runs every page under `app/admin` with a gate that refuses, and
   fails if one reads first. A new admin page needs the same first line.

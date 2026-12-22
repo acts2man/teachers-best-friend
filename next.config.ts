@@ -8,6 +8,17 @@ const SECURITY_HEADERS = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
 
+/**
+ * A test copy (a pull request's preview, or any Netlify build that is not the
+ * live site) must not reach the live database. Netlify gives every build the
+ * same keys, so the address is taken out here: Next writes NEXT_PUBLIC_ values
+ * into both the server and browser code at build time, and this one leads
+ * nowhere. A test copy shows its pages; nobody can sign in to it.
+ * components/test-copy-notice.tsx says so on the page.
+ */
+const testCopy = Boolean(process.env.NETLIFY) && process.env.CONTEXT !== "production";
+if (testCopy) process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test-copy.invalid";
+
 const nextConfig: NextConfig = {
   // Netlify sets COMMIT_REF, BRANCH and CONTEXT during the build, not in the
   // function runtime, so /api/version read them as null. next.config runs at
@@ -19,6 +30,7 @@ const nextConfig: NextConfig = {
     BRANCH: process.env.BRANCH ?? "",
     CONTEXT: process.env.CONTEXT ?? "",
     BUILD_TIME: new Date().toISOString(),
+    TEST_COPY: testCopy ? "1" : "",
     // The one address the app is allowed to serve from (lib/canonical-host.ts).
     // Inlined here at build time for the same reason CONTEXT is: the host guard
     // runs both server-side (proxy.ts, guardOrigin) and in the browser (the

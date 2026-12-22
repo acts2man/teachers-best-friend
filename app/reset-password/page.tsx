@@ -25,6 +25,10 @@ export default function ResetPasswordPage() {
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // An administrator with sign-in codes turned on: Supabase changes the
+  // password only once the code has been entered too.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -57,7 +61,22 @@ export default function ResetPasswordPage() {
     }
     setBusy(true);
     try {
-      const { error: authError } = await createClient().auth.updateUser({ password });
+      const { auth } = createClient();
+      if (needsCode) {
+        const { data, error: listError } = await auth.mfa.listFactors();
+        if (listError) throw listError;
+        const phone = data.totp[0];
+        if (phone) {
+          const { error: wrong } = await auth.mfa.challengeAndVerify({ factorId: phone.id, code: code.replace(/\s/g, "") });
+          if (wrong) throw wrong;
+        }
+      }
+      const { error: authError } = await auth.updateUser({ password });
+      if (authError?.code === "insufficient_aal" && !needsCode) {
+        setNeedsCode(true);
+        setBusy(false);
+        return;
+      }
       if (authError) throw authError;
       window.location.assign("/app");
     } catch (caught) {
@@ -141,6 +160,19 @@ export default function ResetPasswordPage() {
                   onChange={(event) => setAgain(event.target.value)}
                 />
               </label>
+              {needsCode && (
+                <label>
+                  Six-digit code from your phone
+                  <input
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    autoFocus
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                  />
+                </label>
+              )}
               {error && <p className="auth-message error">{error}</p>}
               <button className="action auth-submit" disabled={busy} type="submit">
                 {busy && <LoaderCircle className="spin" size={16} />}

@@ -29,6 +29,9 @@ const logged = () => run("select count(*) from public.admin_audit");
 run(`
   create schema auth;
   create function auth.uid() returns uuid language sql as $$ select '${TEACHER}'::uuid $$;
+  create table auth.users (id uuid primary key, banned_until timestamptz);
+  create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
+  insert into auth.users (id) values ('${ADMIN}'), ('${TEACHER}');
   create table public.profiles (id uuid primary key, status text default 'active', status_reason text,
     is_admin boolean default false, is_app_manager boolean default false, updated_at timestamptz);
   create table public.subscriptions (teacher_id uuid primary key, plan_id text, updated_at timestamptz);
@@ -45,6 +48,7 @@ run(`
   insert into public.subscriptions values ('${TEACHER}', 'free');
 `);
 pg.file(MIGRATION);
+pg.file("supabase/migrations/20261222140000_deactivated_accounts_cannot_sign_in.sql");
 
 const changes = (id) => [
   `select public.admin_set_status('${ADMIN}', '${id}', 'suspended', 'test')`,
@@ -97,4 +101,27 @@ test("the form stops at the same length, and has words for the refusal", () => {
   assert.match(client, /BODY_TOO_LONG/);
   const form = readFileSync("components/teacher-support.tsx", "utf8");
   assert.equal(form.match(/<textarea/g).length, form.match(/maxLength=\{MAX_MESSAGE\}/g).length);
+});
+
+test("a deactivated account cannot sign in, and any other status lets it back", () => {
+  const set = (status, id = TEACHER) => `select public.admin_set_status('${ADMIN}', '${id}', '${status}', 'test')`;
+  const shut = (id = TEACHER) => run(`select coalesce(banned_until > now() + interval '50 years', false) from auth.users where id = '${id}'`);
+  const sessions = (id = TEACHER) => run(`select count(*) from auth.sessions where user_id = '${id}'`);
+  run(`insert into auth.sessions (user_id) values ('${TEACHER}'), ('${TEACHER}'), ('${ADMIN}')`);
+
+  run(set("suspended"));
+  assert.deepEqual([shut(), sessions()], ["f", "2"], "suspended can still sign in");
+  run(set("deactivated"));
+  assert.deepEqual([shut(), sessions()], ["t", "0"], "deactivated is signed out and shut out");
+  assert.deepEqual([shut(ADMIN), sessions(ADMIN)], ["f", "1"], "and nobody else is");
+  for (const back of ["active", "suspended"]) {
+    run(set("deactivated"));
+    run(set(back));
+    assert.equal(shut(), "f", back);
+  }
+  run(`update auth.users set banned_until = now() + interval '99 years' where id = '${TEACHER}'`);
+  run(set("active"));
+  assert.equal(shut(), "t", "a block set by hand is left alone");
+  refused(set("deactivated", ADMIN), "CANNOT_SUSPEND_SELF");
+  assert.equal(shut(ADMIN), "f");
 });

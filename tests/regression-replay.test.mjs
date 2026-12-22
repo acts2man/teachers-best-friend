@@ -48,13 +48,14 @@ class HttpError extends Error {
 }
 
 // ------------------------------------------------------------------ access
-function gateWith({ userId = null, listed = false }) {
+function gateWith({ userId = null, listed = false, step = "off" }) {
   const notFounds = [];
   const rpcCalls = [];
   const gate = bundle("lib/regression/gate.ts", {
-    external: ["next/navigation", "@/lib/teacher-server", "@/lib/supabase/service"],
+    external: ["@/lib/second-step-server", "next/navigation", "@/lib/teacher-server", "@/lib/supabase/service"],
     stubs: {
       "next/navigation": {
+        redirect: (to) => { throw new Error("REDIRECT " + to); },
         notFound: () => {
           notFounds.push(1);
           const e = new Error("NEXT_NOT_FOUND");
@@ -62,6 +63,7 @@ function gateWith({ userId = null, listed = false }) {
           throw e;
         },
       },
+      "@/lib/second-step-server": { adminSignIn: async () => ({ email: "", step }) },
       "@/lib/teacher-server": {
         HttpError,
         owner: async () => {
@@ -107,6 +109,13 @@ test("an allow-listed admin is let through", async () => {
   const { gate } = gateWith({ userId: "admin-1", listed: true });
   assert.equal(await gate.requireRegressionAdminApi(), "admin-1");
   assert.equal(await gate.requireRegressionAdmin(), "admin-1");
+});
+
+test("an allow-listed admin with sign-in codes on is asked for one first", async () => {
+  const { gate } = gateWith({ userId: "admin-1", listed: true, step: "needed" });
+  await assert.rejects(() => gate.requireRegressionAdmin(), /REDIRECT \/two-step\?next=\/regression/);
+  await assert.rejects(() => gate.requireRegressionAdminApi(), (e) => e instanceof HttpError && e.status === 403);
+  assert.equal(await gateWith({ userId: "admin-1", listed: true, step: "ok" }).gate.requireRegressionAdmin(), "admin-1");
 });
 
 test("the route refuses a normal teacher with 404 and touches no table or the AI", async () => {

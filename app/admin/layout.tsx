@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Fraunces, Atkinson_Hyperlegible } from "next/font/google";
-import { ArrowLeft, LogOut } from "lucide-react";
+import { ArrowLeft, LogOut, Smartphone } from "lucide-react";
 import { requireAdmin } from "@/lib/admin-gate";
 import { getPlatformStats } from "@/lib/supabase-admin";
 import { AdminNav, type NavGroup } from "@/components/admin/admin-nav";
@@ -72,7 +72,23 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             </div>
           </div>
         </aside>
-        <main className="ad-main">{children}</main>
+        <main className="ad-main">
+          {admin.secondStep === "off" && (
+            <section className="ad-alerts" aria-label="Your sign-in">
+              <div className="ad-alert is-warn">
+                <Smartphone size={18} aria-hidden="true" />
+                <div className="ad-alert-body">
+                  <strong>Only a password protects your admin sign-in</strong>
+                  <p>
+                    Add a code from your phone, so a stolen password can’t open these pages.{" "}
+                    <Link href="/two-step" style={{ textDecoration: "underline" }}>Turn on sign-in codes</Link>
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -48,7 +48,7 @@ Four things contain this, and all four matter:
 - **Deleting old deploys** removes their permalinks (a deleted permalink 404s everywhere), which is the only thing that fully neutralises a build that predates the guard: it still holds a key that works on file storage and accounts.
 - **Limiting Netlify's deploy retention** so old permalinks stop accumulating.
 
-Deploy previews (`deploy-preview`), branch deploys (`branch-deploy`) and local development are deliberately exempt from the host guard — their hostnames are legitimately not canonical and are how PR/branch checks reach the app. If `CANONICAL_HOST` is unset in production the app fails loud (refuses) rather than silently allowing every host.
+Deploy previews (`deploy-preview`), branch deploys (`branch-deploy`) and local development are deliberately exempt from the host guard — their hostnames are legitimately not canonical and are how PR/branch checks reach the app. Since 22 Dec 2026 `next.config.ts` cuts every Netlify build that is not production off from the live database, so a preview shows its pages but nobody can sign in to it. To try signed-in screens, run the app locally or against a temporary Supabase branch. If `CANONICAL_HOST` is unset in production the app fails loud (refuses) rather than silently allowing every host.
 
 `CANONICAL_HOST` is a **comma-separated list**; the first entry is canonical (the redirect target and the address the error message names), and every entry is allowed. Usually one entry. Each entry is normalized forgivingly (a stray `https://`, trailing slash, port, or wrong case still matches), so a mis-entered value can't take production down blaming the visitor.
 
