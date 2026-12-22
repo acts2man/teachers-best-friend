@@ -94,7 +94,8 @@ without it.
 
 **On handwriting.** A photograph of student work may show a name the student wrote on
 the page. We cannot prevent this, and we do not claim uploads are anonymous. We address
-it in four ways: we never send your class roster or any student list to the AI provider;
+it in four ways: we never send your class roster or any student list to the AI provider
+when student work is graded (importing a roster is different, and is described below);
 we never send a student's name as text alongside their work; images are deleted
 automatically on the schedule in Section 5; and our AI instructions direct the model not
 to reproduce names it encounters, with the one check described below.
@@ -114,6 +115,12 @@ off questions near the top of a photographed page, so the whole page is now grad
 For a **writing** class set, only the first request reads the name — the page-matching step —
 and the rubric scoring request that follows is sent no name as text and no class list; like the
 math grader, it reads the whole page image, which can show a name the student wrote.
+
+**Importing a roster from a photo or PDF.** If you photograph a class roster, or upload one
+as a PDF, to add students to a class, that file is sent to the AI provider so it can read the
+names on it. You check the names before any are saved. The file is not sent with student
+work, and we delete it once the names are read. You can avoid sending it: importing a
+spreadsheet, or typing or pasting names, does not use the AI provider.
 
 ### 3.3 Collected automatically
 
@@ -228,7 +235,9 @@ Submitted work is sent to OpenAI's API for analysis. Specifically:
   up to 30 days and are then deleted. We have not turned on zero data retention.
 - Our agreement with the provider prohibits using data submitted through our account to
   train their models.
-- We never send your class roster, or any list of student names, to the AI provider.
+- We never send your class roster, or any list of student names, to the AI provider when
+  student work is graded or a lesson is planned. The one time a roster is sent is when you
+  import it from a photo or PDF, so the AI can read the names; see Section 3.2.
 - A lesson plan built from a test's depth-of-knowledge grid sends the standard, the
   depth-of-knowledge level and the class's count of each common error type (from a fixed
   list) — never a student's name or anything a student wrote. A next-step lesson planned
