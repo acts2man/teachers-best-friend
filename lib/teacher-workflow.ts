@@ -16,9 +16,9 @@ import type {
   StudentResponse,
   Workspace,
 } from "./teacher-types";
-import { provablyDifferent } from "./math-answer";
+import { partsDiffer, provablyDifferent, wrongUnit } from "./math-answer";
 import { READ_NOTES } from "./read-notes";
-import { expectedParts, partsAfterKeyEdit, partsRead, withParts } from "./answer-parts";
+import { expectedParts, partsAfterKeyEdit, partsInOrder, partsRead, withParts } from "./answer-parts";
 import {
   cognitiveReportLines,
   costaBreakdown,
@@ -538,18 +538,85 @@ export function applyAnswerKey(
   };
 }
 
-export function parseAnswerKey(text: string, questions: Question[]) {
+/** Question numbers more than one question uses (sections that start again at 1). */
+export function repeatedNumbers(questions: Question[]): number[] {
+  const numbers = questions.map((q) => q.number);
+  return [...new Set(numbers.filter((n, i) => numbers.indexOf(n) !== i))];
+}
+
+/**
+ * Numbered answers as typed or pasted: "1. 238", "Q2: 15", "3a. 5" and "3b. 7"
+ * (one question, two parts). Text on the next line belongs to the answer above.
+ */
+export function parseAnswerKey(text: string, questions: Question[]): Record<string, string> {
+  return placeAnswers(text, questions).answers;
+}
+
+/** Numbers several questions share that were typed but not once for each, so
+ * their answers were placed nowhere. */
+export function unplacedNumbers(text: string, questions: Question[]): number[] {
+  return placeAnswers(text, questions).unplaced;
+}
+
+function placeAnswers(text: string, questions: Question[]) {
+  const lines = text.split(/\r\n?|\n/);
+  const labels = lines.map((line) => {
+    const m = line.match(/^\s*(?:Q(?:uestion)?\s*)?(\d+)(?:([.):-])|([a-h])[.):](?!m\b))\s*(.*)$/i);
+    if (!m) return null;
+    // "3.14" and "3-4" can be question 3 without a space, or an answer.
+    const tight = !!m[2] && m[2] !== ")" && /^\s*\d+[.:-]\d/.test(line);
+    return { number: Number(m[1]), part: (m[3] ?? "").toLowerCase(), rest: m[4], tight };
+  });
+  const entries: { number: number; part: string; parts: string[] }[] = [];
+  const answerOf = (e: { parts: string[] }) => e.parts.map((p) => p.trim()).join("; ");
+  const clear = new Set(labels.flatMap((l) => (l && !l.tight ? [l.number] : [])));
+  lines.forEach((line, i) => {
+    const last = entries[entries.length - 1];
+    const l = labels[i];
+    const taken = (n: number) => clear.has(n) || entries.some((e) => e.number === n);
+    // Among lines written clearly, a tight one is a question unless its number
+    // is written elsewhere ("2." then "3.14", with a "3." further down) or the
+    // question above still waits for an answer and no question has the number.
+    const isLabel =
+      !!l &&
+      (!l.tight ||
+        !clear.size ||
+        (!taken(l.number) && (!last || !!answerOf(last) || questions.some((q) => q.number === l.number))));
+    // "5g." or "5g. of salt" under question 2 is an amount, not question 5 part
+    // g: a new question's lettered parts begin at a.
+    const amount = !!l?.part && !!last && l.number !== last.number && l.part !== "a";
+    const sameQuestion = !!l?.part && last?.number === l.number && !last.part;
+    if (!isLabel || amount || (sameQuestion && answerOf(last))) {
+      if (last) last.parts[last.parts.length - 1] += "\n" + line;
+    } else if (sameQuestion) {
+      // "2." on its own, then "2a. 5".
+      last.part = l.part;
+      last.parts = [l.rest];
+    } else if (l.part && last?.number === l.number && last.part && last.part < l.part) {
+      // "2b" after "2a" is the next answer to question 2, not a new question.
+      last.part = l.part;
+      last.parts.push(l.rest);
+    } else entries.push({ number: l.number, part: l.part, parts: [l.rest] });
+  });
   const answers: Record<string, string> = {};
-  const entries = text.split(/\n(?=\s*(?:Q(?:uestion)?\s*)?\d+[.):\-]\s*)/i);
-  for (const entry of entries) {
-    const match = entry
-      .trim()
-      .match(/^(?:Q(?:uestion)?\s*)?(\d+)[.):\-]\s*([\s\S]+)$/i);
-    if (!match) continue;
-    const question = questions.find((q) => q.number === Number(match[1]));
-    if (question && match[2].trim()) answers[question.id] = match[2].trim();
+  const unplaced: number[] = [];
+  for (const number of new Set(entries.map((e) => e.number))) {
+    const written = entries.filter((e) => e.number === number);
+    const given = written.filter((e) => e.parts.some((p) => p.trim()));
+    const asked = questions.filter((q) => q.number === number);
+    if (!given.length || !asked.length) continue;
+    if (asked.length === 1) {
+      answers[asked[0].id] = answerOf(given[given.length - 1]);
+      continue;
+    }
+    // Several questions share this number: matched in order when there is an
+    // answer for each ("2a" and "2b" for two question 2s), and left for the
+    // teacher otherwise.
+    const each = written.length === 1 ? written[0].parts.map((p) => p.trim()) : written.map(answerOf);
+    if (each.length === asked.length) asked.forEach((q, i) => each[i] && (answers[q.id] = each[i]));
+    else unplaced.push(number);
   }
-  return answers;
+  return { answers, unplaced };
 }
 
 /**
@@ -614,9 +681,12 @@ export function normalizeRecognizedResponses(
     const final = response?.finalAnswer?.trim() || response?.answer || "";
     // Ricky's rule: never marked correct when it is wrong. A "match" whose
     // final answer provably differs from the key by value -- a sign, a missing
-    // variable -- is not trusted; it goes to the teacher as unsure.
+    // variable -- is not trusted; it goes to the teacher as unsure. So does one
+    // with its parts swapped, or with the wrong unit in what was written.
     const contradictsKey =
-      response?.verdict === "match" && !!final && provablyDifferent(final, q.answer);
+      response?.verdict === "match" &&
+      ((!!final &&
+        (partsInOrder(q) ? partsDiffer(final, q.answer, response.answer ?? "") : provablyDifferent(final, q.answer))) || !!wrongUnit(response.answer, q.answer));
     // And never marked blank when the page shows work. A question the model
     // left out, reported twice, or was not sure about is UNSURE -- for the
     // teacher, not scored zero. (A model skipping questions in a long batch is
@@ -1295,6 +1365,10 @@ export function answerKey(answer: string) {
     .trim();
 }
 
+/** How a wrong-unit group reads: "12 m³". Several parts show what was written. */
+const unitLabel = (final: string, unit: string, written: string) =>
+  unit.includes(";") || final.includes(";") ? written : /[a-z°$%¢]/i.test(final) ? final : final + " " + unit.replace("^2", "²").replace("^3", "³");
+
 /**
  * Every distinct answer given to one question, with the students who gave it.
  *
@@ -1357,7 +1431,12 @@ export function groupAnswers(
     // must never land in the "(blank)" group (Ricky's question 8).
     const normalized = answerKey(final);
     const written = (r.answer.trim() || final.trim()).toLowerCase();
-    const answerPart = normalized || (written ? WRITTEN_PREFIX + written : "");
+    // "12 m³" and "12 cm³" both read as "12": the wrong unit is its own answer,
+    // or full credit for the group would cover it.
+    const offUnit = normalized && question ? wrongUnit(r.answer, question.answer) : "";
+    const answerPart = offUnit
+      ? WRITTEN_PREFIX + normalized + " " + offUnit
+      : normalized || (written ? WRITTEN_PREFIX + written : "");
     // Not yet decided and the model was unsure (or skipped it): one Unsure
     // group per question, whatever was written, for the teacher to look at.
     const unsure = !r.verified && r.confidence < 50;
@@ -1397,7 +1476,7 @@ export function groupAnswers(
     }
     groups.set(key, {
       key,
-      answer: normalized ? final : final.trim() || r.answer.trim(),
+      answer: offUnit ? unitLabel(final.trim(), offUnit, r.answer.trim()) : normalized ? final : final.trim() || r.answer.trim(),
       responseIds: [r.id],
       studentIds: [r.studentId],
       correct: r.correct,
@@ -1598,10 +1677,10 @@ function csvField(value: unknown) {
  * able to get them out is the difference between saving an evening and adding
  * one. It costs nothing: this is arithmetic over answers already graded.
  *
- * Only confirmed answers count toward the score, matching what the class
- * analysis does and what the teacher was told: a grade they have not looked at
- * is not a grade yet. `Reviewed` says how far along each student is, so a
- * half-checked class is obvious in the file rather than quietly understated.
+ * Confirmed answers and clean AI matches count toward the score, as on screen
+ * (countsAsGraded). `Graded` says how many of the questions that is, so a
+ * half-graded class is obvious in the file. It does not say the teacher has
+ * looked at each one, which is why it is not called "Reviewed".
  */
 /** An answer's stored credit, 0–100. */
 function creditOf(r: StudentResponse): number {
@@ -1693,7 +1772,7 @@ export function gradebookCsv(a: Assessment, students: Student[]) {
     ...questions.map((q) => "Q" + q.number + " (" + pointsText(questionPoints(a, q)) + " pts)"),
     "Points (of " + pointsText(total) + ")",
     "Score %",
-    "Reviewed",
+    "Graded",
     "Needs grading",
   ];
   const rows = students.map((student) => {
@@ -1736,7 +1815,7 @@ function gradebookCsv4(a: Assessment, students: Student[]) {
     ...questions.map((q) => "Q" + q.number + " (0–4)"),
     "Average (0–4)",
     "Level",
-    "Reviewed",
+    "Graded",
     "Needs grading",
   ];
   const rows = students.map((student) => {

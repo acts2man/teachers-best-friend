@@ -37,6 +37,7 @@ import {
   activeQuestions,
   mergeStudentResponses,
   parseAnswerKey,
+  unplacedNumbers,
   preparationGaps,
   confirmedGradesAtRisk,
   gradesClearedByReread,
@@ -436,6 +437,14 @@ export function ScanView() {
   async function saveStudentManually() {
     if (!chosen || !studentId || !prepared) return;
     const answers = parseAnswerKey(text, activeQuestions(chosen));
+    // Two question 1s and one "1.": saving would leave that answer out.
+    const unplaced = unplacedNumbers(text, activeQuestions(chosen));
+    if (unplaced.length) {
+      setError(
+        "This test uses number " + unplaced.join(", ") + " more than once. Type a line for each, in order, for example 1. 238. Leave a line empty after its number if nothing was written.",
+      );
+      return;
+    }
     if (text.trim() && !Object.keys(answers).length) {
       setError(
         "Start each answer with its question number, for example 1. 238.",
