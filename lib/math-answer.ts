@@ -754,30 +754,23 @@ function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
 const plainUnit = (q: Quantity | null) => (q?.unit.startsWith("$") ? "$" : (q?.unit ?? ""));
 
 /** The amounts written in an answer and its working: "3 ft = 36 in" has two,
- * "A = 12 cm², P = 14 cm" too. The last one is the answer. */
+ * "A = 12 cm², P = 14 cm" too. */
 function amounts(s: string): Quantity[] {
-  return [s, ...s.split(/=|;|,(?!\d{3}(?!\d))|\band\b/i)].map(quantity).filter((q) => q !== null);
+  return [s, ...s.split(/=|;|\n|,(?!\d{3}(?!\d))|\band\b/i)].map(quantity).filter((q) => q !== null);
 }
 
-/** The wrong unit in one part of an answer, or "" when it names none. */
+/** The wrong unit in one part of an answer, or "" when it names none: the key's
+ * own number with another unit. A different number ("1 hour and 30 minutes" for
+ * 1.5 hours) is not judged here; the final answer's value is compared elsewhere. */
 function wrongUnitIn(written: string, key: string): string {
-  const keys = amounts(key).filter((k) => plainUnit(k));
-  const said = amounts(written);
+  const same = amounts(written).flatMap((q) =>
+    amounts(key).filter((k) => plainUnit(k) && near(q.value, k.value)).map((k) => ({ unit: q.unit, u: plainUnit(q), ku: plainUnit(k) })),
+  );
   // The key's own answer anywhere in what was written settles it.
-  if (!keys.length || said.some((q) => keys.some((k) => plainUnit(q) === plainUnit(k) && near(q.value, k.value)))) return "";
-  const last = said[said.length - 1];
-  const u = last ? plainUnit(last) : "";
-  const conflicts = (k: Quantity) => {
-    const ku = plainUnit(k);
-    if (!unitsConflict(u, ku)) return false;
-    // Minutes are written "m" too.
-    if ((u === "m" && ku === "min") || (u === "min" && ku === "m")) return false;
-    // "50 cents" for $0.50 is the same money; "5 cents" for $5 is not.
-    if (u === "¢" && ku === "$") return !near(last.value / 100, k.value);
-    if (u === "$" && ku === "¢") return !near(last.value * 100, k.value);
-    return true;
-  };
-  return keys.every(conflicts) ? last.unit : "";
+  if (same.some(({ u, ku }) => u === ku)) return "";
+  // Minutes are written "m" too.
+  const minutes = (u: string, ku: string) => (u === "m" && ku === "min") || (u === "min" && ku === "m");
+  return same.find(({ u, ku }) => unitsConflict(u, ku) && !minutes(u, ku))?.unit ?? "";
 }
 
 /** The parts of an answer, by the name each gives itself: "(b) 20 cm² (a) 12

@@ -32,12 +32,15 @@ export function partsRead(final: string): number {
 export function partsInOrder(q: { answerParts?: number; text?: string }): boolean {
   if (expectedParts(q) < 2) return false;
   const text = q.text ?? "";
-  const oneSet = /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|factors|any order|both (answers|values))\b|\bzero\(s\)/i.test(text);
+  const oneSet =
+    /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|factors|any order|both (answers|values)|(what|which) values|between which|two (integers|numbers|values))\b|\bzero\(s\)/i.test(text);
   if (!oneSet) return true;
   const several =
-    /\ba[.)][^]*\bb[.)]|\b1[.)][^]*\b2[.)]|\b(systems?|each)\b|\bfor [a-z],? and [a-z]\b/i.test(text) ||
-    // Two equations: "x + y = 0 and x − y = 8", not the blank in "x = ___".
-    (text.match(/=\s*[^\s_?=]/g) ?? []).length > 1;
+    /\ba[.)][^]*\bb[.)]|\b(systems?|each|equations)\b|\b[a-z],? and (for )?[a-z]\b/i.test(text) ||
+    // "1) … 2) …", not the brackets of "(x − 1)(x − 2)".
+    /(^|[^-−–+*·/=^\s])\s*\b1[.)]\s[^]*[^-−–+*·/=^\s]\s*\b2[.)]\s/.test(text) ||
+    // Two equations side by side: "x + y = 0 and x − y = 8", not "x = ___".
+    /=\s*[^\s_?=][^=]*(\band\b|[,;\n])[^=]*=\s*[^\s_?=]/i.test(text);
   return several;
 }
 

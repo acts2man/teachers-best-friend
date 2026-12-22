@@ -441,7 +441,7 @@ export function ScanView() {
     const unplaced = unplacedNumbers(text, activeQuestions(chosen));
     if (unplaced.length) {
       setError(
-        "This test uses number " + unplaced.join(", ") + " more than once. Type a line for each, in order. Leave a line empty after its number if nothing was written.",
+        "This test uses number " + unplaced.join(", ") + " more than once. Type a line for each, in order, for example 1. 238. Leave a line empty after its number if nothing was written.",
       );
       return;
     }

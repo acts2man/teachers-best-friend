@@ -86,9 +86,9 @@ test("GRADE-15: two solutions of one equation match either way round; lettered p
   assert.equal(credited("Find the zeros of the function.", "3; 5", "5; 2"), false);
   assert.equal(credited("Solve. (a) x + 1 = 5 (b) x + 9 = 5", "4; -4", "-4; 4"), false);
   assert.equal(credited("Solve the system.", "2; -3", "-3; 2"), false);
-  for (const text of ["Find both solutions of x² = 16.", "Give both answers.", "Find the zero(s).", "Solve for a. a² = 16", "Solve x² = 16. x = ___ or x = ___"])
+  for (const text of ["Find both solutions of x² = 16.", "Give both answers.", "Find the zero(s).", "Solve for a. a² = 16", "Solve x² = 16. x = ___ or x = ___", "Solve (x − 4)(x + 4) = 0.", "Solve (x − 1)(x − 2) = 0", "Solve (x - 1) (x - 2) = 0.", "Find the zeros of y = x² − 16 by setting y = 0.", "What values of x make x² = 16 true?"])
     assert.equal(credited(text, "4; -4", "-4; 4"), true, text);
-  for (const text of ["Solve for x and y.", "Solve x + y = 0 and x − y = 8.", "Solve 1) x + 1 = 5 2) x + 9 = 5"])
+  for (const text of ["Solve for x and y.", "Solve x + y = 0 and x − y = 8.", "Solve for x and for y.", "Solve the equations.", "Solve 1) x + 1 = 5 2) x + 9 = 5"])
     assert.equal(credited(text, "4; -4", "-4; 4"), false, text);
   assert.equal(credited("Find the slope and the y-intercept.", "2; -3", "-3; 2"), false);
 });
@@ -97,11 +97,13 @@ test("GRADE-22: the same amount in other words is not a wrong unit", () => {
   for (const [key, answer, final, parts] of [
     ["6 dollars per hour", "$6/hr", "6"], ["$6/hr", "6 dollars per hour", "6"], ["3 ft", "3 ft = 36 in", "3"], ["$0.50", "50 cents", "0.50"],
     ["12 cm²", "A = 12 cm², P = 14 cm", "12"], ["2 ft = 24 in", "2 ft", "2"], ["P = 12 cm; A = 5 cm²", "A = 5 cm²; P = 12 cm", "P = 12; A = 5", 2],
+    ["1.5 hours", "1 hour and 30 minutes", "1.5"], ["$5.25", "5 dollars and 25 cents", "5.25"], ["5.5 ft", "5 feet and 6 inches", "5.5"],
+    ["20 m²", "l = 5 m, w = 4 m\n20 m²", "20"], ["20 m²", "A = 20, l = 5 m, w = 4 m", "20"],
     ["45 min", "45 m", "45"], ["12 cm; 20 cm²", "(b) 20 cm² (a) 12 cm", "12; 20", 2],
   ])
     assert.equal(matched(key, answer, final, parts).correct, true, `${answer} for ${key}`);
   for (const [key, answer, final, parts] of [
-    ["$0.50", "5 cents", "0.50"], ["12 cm; 20 cm²", "(b) 20 cm (a) 12 cm", "12; 20", 2], ["45 min", "45 h", "45"],
+    ["$0.50", "5 cents", "5"], ["12 cm; 20 cm²", "(b) 20 cm (a) 12 cm", "12; 20", 2], ["45 min", "45 h", "45"],
   ])
     assert.equal(matched(key, answer, final, parts).correct, false, `${answer} for ${key}`);
 });
