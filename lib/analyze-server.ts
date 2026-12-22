@@ -14,7 +14,7 @@ import type {
   ResponsesResult,
   ResponsesUsage,
 } from "@/lib/analyze-shared";
-import { READ_PROMPT_VERSION, providerEffort } from "@/lib/analyze-shared";
+import { READ_PROMPT_VERSION, billedInput, providerEffort } from "@/lib/analyze-shared";
 import {
   AiCallError,
   MIN_ATTEMPT_MS,
@@ -415,8 +415,7 @@ export async function recordScanUsage(
   },
 ) {
   const u = outcome.usage ?? {};
-  const cached = u.input_tokens_details?.cached_tokens ?? 0;
-  const inTok = (u.input_tokens ?? 0) - cached;
+  const { fresh: inTok, cached } = billedInput(u);
   const outTok = u.output_tokens ?? 0; // reasoning tokens are in output
   const { ok, model, isLesson } = outcome;
   try {
