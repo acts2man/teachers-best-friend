@@ -16,8 +16,8 @@ import type {
   StudentResponse,
   Workspace,
 } from "./teacher-types";
-import { partsDiffer, provablyDifferent, wrongUnit } from "./math-answer";
-import { READ_NOTES } from "./read-notes";
+import { compareAnswers, partsDiffer, provablyDifferent, wrongUnit } from "./math-answer";
+import { READ_NOTES, studentObservation } from "./read-notes";
 import { expectedParts, partsAfterKeyEdit, partsInOrder, partsRead, withParts } from "./answer-parts";
 import {
   cognitiveReportLines,
@@ -660,6 +660,22 @@ function readText(text: string | undefined, key: string): "nothing" | "unreadabl
   return "answer";
 }
 
+/** The AI copied one answer twice with different digits: "4x + 7" as written,
+ * "2x+7" as the final answer. Both must have the same shape, so working, units,
+ * a rewritten form ("0.33" for 1/3) or an extra value beside it never count. */
+function misreadFinal(written: string, final: string, key: string): boolean {
+  const plain = (t: string) =>
+    t.trim().replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/^[a-z]\s*=\s*/i, "").replace(/^-\s*/, "");
+  const shape = (t: string) => plain(t).replace(/\d*\.?\d+/g, "9").replace(/\s+/g, "").toLowerCase();
+  // A choice letter: "C" on the page, "B" as the final answer.
+  const choices = [written, final, key].map((t) => t.trim().toUpperCase());
+  if (choices.every((t) => /^[A-K]$/.test(t))) return choices[0] !== choices[1] && choices[0] !== choices[2];
+  return /\d/.test(final) && shape(written) === shape(final) && provablyDifferent(written, final) && provablyDifferent(written, key);
+}
+
+/** A number on its own: "1.25", "5/4", "1 1/4", "-3". */
+const PLAIN_NUMBER = /^[-−]?(?:\d+ \d+\/\d+|\d+\/\d+|\d{1,3}(?:,\d{3})+|\d*\.?\d+)$/;
+
 /**
  * Maps the AI's verdicts onto StudentResponses.
  *
@@ -687,6 +703,23 @@ export function normalizeRecognizedResponses(
       response?.verdict === "match" &&
       ((!!final &&
         (partsInOrder(q) ? partsDiffer(final, q.answer, response.answer ?? "") : provablyDifferent(final, q.answer))) || !!wrongUnit(response.answer, q.answer));
+    // The AI copies the answer twice: as written, and on its own. Once it copied
+    // "4x + 7" correctly, gave "2x+7" as the final answer and called that a match
+    // (accuracy run, 22 Dec 2026). Only a bare single answer is held to this:
+    // written working differs from its own result.
+    const written = response?.answer?.trim() ?? "";
+    const key = q.answer?.trim() ?? "";
+    const misread =
+      response?.verdict === "match" &&
+      expectedParts(q) <= 1 &&
+      misreadFinal(written, final, key);
+    // The other way round: "1.25" for a key of 5/4 came back as not matching in
+    // some runs. The form may matter ("in simplest form"), so it stays the
+    // teacher's to decide; only the mistake suggested for a right value goes.
+    const sameValue =
+      response?.verdict === "other" &&
+      [written, final, key].every((t) => PLAIN_NUMBER.test(t)) &&
+      [written, final].every((t) => compareAnswers(t, key) === "same");
     // And never marked blank when the page shows work. A question the model
     // left out, reported twice, or was not sure about is UNSURE -- for the
     // teacher, not scored zero. (A model skipping questions in a long batch is
@@ -704,8 +737,8 @@ export function normalizeRecognizedResponses(
     const emptyMatch = response?.verdict === "match" && !texts.includes("answer");
     const writtenBlank = response?.verdict === "blank" && texts.some((t) => t !== "nothing");
     const unsure =
-      !response || response.verdict === "unsure" || contradictsKey || partsShort || emptyMatch || writtenBlank;
-    const isMatch = response?.verdict === "match" && !contradictsKey && !partsShort && !emptyMatch;
+      !response || response.verdict === "unsure" || contradictsKey || misread || partsShort || emptyMatch || writtenBlank;
+    const isMatch = response?.verdict === "match" && !contradictsKey && !misread && !partsShort && !emptyMatch;
     const isBlank = !unsure && response?.verdict === "blank";
     return {
       id: crypto.randomUUID(),
@@ -730,7 +763,9 @@ export function normalizeRecognizedResponses(
                 ? READ_NOTES.writtenBlank
                 : contradictsKey
                   ? READ_NOTES.contradictsKey
-                  : "",
+                  : misread
+                    ? READ_NOTES.misread
+                    : "",
       // Confidence is binary: 100 when the model read and judged the answer,
       // 0 when the teacher has to look (the Unsure group in Grade by question).
       confidence: unsure ? 0 : 100,
@@ -739,7 +774,7 @@ export function normalizeRecognizedResponses(
         ? { finalAnswer: response.finalAnswer.trim() }
         : {}),
       ...(response?.answerRegion ? { answerRegion: response.answerRegion } : {}),
-      ...(!isBlank && !isMatch && response?.suggestedErrorType
+      ...(!isBlank && !isMatch && !sameValue && response?.suggestedErrorType
         ? { suggestedErrorType: response.suggestedErrorType }
         : {}),
     };
@@ -1261,7 +1296,7 @@ export function studentReport(a: Assessment, student: Student) {
             : r.correct
               ? "Correct"
               : "Needs support") +
-          (r?.misconception ? "\nObservation: " + r.misconception : "")
+          (studentObservation(r?.misconception) ? "\nObservation: " + studentObservation(r?.misconception) : "")
         );
       })
       .join("\n\n") +
