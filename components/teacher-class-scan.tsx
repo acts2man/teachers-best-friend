@@ -1297,8 +1297,15 @@ export function ClassScanPanel({
         if (!pageIndexes.length || !pageUploadIds.length) continue;
         // Where a pile with two names splits moves with the page, or goes.
         const at = (g.mixedAt ?? 0) - (g.pageIndexes.indexOf(k) < (g.mixedAt ?? 0) && holds ? 1 : 0);
-        // Two names on it, and one page gone: it may be one student's after all.
-        if (holds && g.mixedAt && names.length) {
+        // Still longer than the other papers: still the same question.
+        if (holds && g.unassigned === "long" && g.mixedAt && pageIndexes.length > g.mixedAt) {
+          next.push({ ...g, pageIndexes, pageUploadIds });
+          continue;
+        }
+        // Two names on it, and one page gone: it may be one student's after
+        // all. Only while the question is open: once the teacher has said whose
+        // it is, that stands.
+        if (holds && (g.unassigned === "mixed" || g.unassigned === "long") && names.length) {
           const others = prev
             .filter((x) => x.key !== g.key)
             .map((x) => x.pageIndexes.filter((pi) => pi !== k).map((pi) => (pi > k ? pi - 1 : pi)));
@@ -2106,15 +2113,16 @@ export function ClassScanPanel({
       const pages: Page[] = [];
       clearFailed();
       // None is in a pile until all of them are up, so all wait together.
-      noteOnTheWay(files);
+      const arrived = noteOnTheWay(files);
       let failures = 0;
-      for (const raw of files) {
+      for (const [i, raw] of files.entries()) {
         let prepared;
         try {
           prepared = await preparePage(raw);
         } catch (e) {
           // Keep going; this one waits with a Retry button.
           pageFailed(raw, 0, pages.length, true, e);
+          arrived[i]();
           failures++;
           continue;
         }
@@ -2953,7 +2961,7 @@ export function ClassScanPanel({
               <div>
                 <p>
                   {lostPages.length === 1 ? "1 page was" : lostPages.length + " pages were"} not uploaded
-                  before this page was reloaded: {lostPages.map((p) => p.label).join(", ")}. Add{" "}
+                  when this page was last closed or left: {lostPages.map((p) => p.label).join(", ")}. Add{" "}
                   {lostPages.length === 1 ? "it" : "them"} again if you still need{" "}
                   {lostPages.length === 1 ? "it" : "them"}, before grading.
                 </p>

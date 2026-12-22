@@ -9,6 +9,7 @@
 //      a reload, and the notice outlives Save;
 //   5. two PDFs that share an identical page keep it as two pages;
 //   6. a nameless paper in a stack is not filed under the student before it.
+//   7. undo keeps the teacher's answer, and keeps a question still open;
 // The fake AI answers every question with the name of the page file it was
 // sent, so a paper filed under the wrong child shows in what is saved. Demo
 // workspace, placeholder names, /api/* mocked.
@@ -31,7 +32,7 @@ const browser = await chromium.launch({ executablePath: chromiumPath() });
 /** Page pictures "p1.jpg".. , each different, so no two are the same upload. */
 const maker = await browser.newPage();
 const pictures = await maker.evaluate(() =>
-  [1, 2, 3, 4, 5].map((n) => {
+  [1, 2, 3, 4, 5, 6].map((n) => {
     const c = document.createElement("canvas");
     c.width = 600;
     c.height = 800;
@@ -63,8 +64,10 @@ function pdf(lines) {
   return Buffer.from(out + `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
 }
 
-async function open({ names, refuse, hold }) {
+async function open({ names, refuse, hold, writing }) {
   const w = JSON.parse(FIXTURE);
+  // A writing test: undo takes a page off a row and keeps the row.
+  if (writing) w.assessments = [{ id: "ela-writing", classId: w.activeClassId, title: "Essay", subject: "ELA", elaArea: "writing", grade: w.classes[0].grade, framework: w.classes[0].framework, createdAt: "2026-11-17T00:00:00Z", status: "Ready", uploadIds: [], source: "manual", targetStandards: [], questions: [], genre: "informational", rubric: [{ id: "t1", name: "Answer", max: 4, descriptor: "x", standard: "W.4.1" }], responses: [] }, ...w.assessments];
   w.classes = w.classes.map((c) => ({ ...c, demo: false }));
   w.assessments = w.assessments.map((a) => (a.id === "ela-demo" ? { ...a, responses: [], studentUploadIds: {}, uploadIds: [], studentOrder: [] } : a));
   const roster = w.students.length;
@@ -116,7 +119,7 @@ async function open({ names, refuse, hold }) {
     return r.fulfill(json({ ok: true }));
   });
   const page = await ctx.newPage();
-  await page.goto(BASE + "/assessments?id=ela-demo&tab=responses");
+  await page.goto(BASE + "/assessments?id=" + (writing ? "ela-writing" : "ela-demo") + "&tab=responses");
   await page.locator(".class-scan-panel").waitFor();
   await page.waitForTimeout(700);
   const save = page.locator("button").filter({ hasText: /^Confirm & save/ }).first();
@@ -126,6 +129,12 @@ async function open({ names, refuse, hold }) {
     pile: (...n) => page.locator('input[aria-label="Choose pages of this student\'s work"]').setInputFiles(n.map(file)),
     pilePdf: (name, buffer) => page.locator('input[aria-label="Choose pages of this student\'s work"]').setInputFiles({ name, mimeType: "application/pdf", buffer }),
     stackPages: (...n) => page.locator('input[aria-label^="Upload a whole stack"]').setInputFiles(n.map(file)),
+    undo: async () => {
+      const more = page.locator(".class-scan-panel details.more-options").first();
+      if (!(await more.evaluate((e) => e.open))) await more.locator("summary").click();
+      await more.locator("button", { hasText: "Undo last" }).click();
+      await page.waitForTimeout(400);
+    },
     next: async () => {
       const more = page.locator(".class-scan-panel details.more-options").first();
       if (!(await more.evaluate((e) => e.open))) await more.locator("summary").click();
@@ -268,6 +277,25 @@ await Promise.all([
     await t.page.locator(".name-match-split").click();
     await t.page.waitForFunction(() => document.querySelectorAll(".name-match-row").length === 5);
     ok(same(await t.whose(), ["s1", "s2", "s3", "", "s4"]) && (await t.save.isDisabled()), "split off, it is still the teacher's to match");
+  }),
+  scenario("undo after the teacher answered", { writing: true, names: { p1: "Amelia R.", p2: "Benjamin L." } }, async (t, ok) => {
+    await t.pile(1, 2);
+    await t.page.locator(".class-scan-panel button").filter({ hasText: /^(Grade|Match|Read)/ }).first().click();
+    await t.rows.first().waitFor();
+    ok(same(await t.whose(), [""]), "two names are asked about");
+    await t.rows.first().locator("[role=combobox]").first().click();
+    await t.page.getByRole("option", { name: /Chloe M/ }).click();
+    await t.undo();
+    ok(same(await t.whose(), ["s3"]), "the teacher's own choice stands");
+  }),
+  scenario("undo on a paper that is still too long", { writing: true, names: { p1: "Amelia R.", p2: "Benjamin L.", p3: "Chloe M.", p4: "Daniel K." } }, async (t, ok) => {
+    await t.stackPages(1, 2, 3, 4, 5, 6);
+    await t.rows.first().waitFor();
+    ok(same(await t.whose(), ["s1", "s2", "s3", ""]), "asked about with two extra pages");
+    await t.undo();
+    ok(same(await t.whose(), ["s1", "s2", "s3", ""]), "and with one");
+    await t.undo();
+    ok(same(await t.whose(), ["s1", "s2", "s3", "s4"]), "matched once it is as long as the others");
   }),
 ]);
 await browser.close();

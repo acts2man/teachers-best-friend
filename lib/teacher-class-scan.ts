@@ -951,7 +951,23 @@ function maySamePerson(a: string, b: string, students: Student[], clear: boolean
   const ids = (m: RosterMatch) => (m.student ? [m.student.id] : (m.candidates ?? []).map((c) => c.id));
   if (ids(ma).some((id) => ids(mb).includes(id))) return true;
   if (ids(ma).length && ids(mb).length && strong(ma) && strong(mb)) return false;
+  // "Maria Garcia" and "Maria Garcia Lopez": one family name left off.
+  const words = (n: string) => normalizeName(n).split(" ").filter(Boolean);
+  const [short, long] = [words(a), words(b)].sort((x, y) => x.length - y.length);
+  if (short.length > 1 && short[0] === long[0] && short.every((w) => long.includes(w))) return true;
   return Math.max(rosterFit(a, b), rosterFit(b, a)) >= FUZZY_FLOOR;
+}
+
+/** Whether one given name is a short form of the other. NICKNAMES alone is too
+ * wide (it pairs Alexander with Alejandra): from it only a plain shortening
+ * counts ("Chris" for Christopher), and not one that is a full name itself
+ * ("Jose" beside Joseph, "Isabel" beside Isabella). */
+function shortFormPair(x: string, y: string): boolean {
+  const formOf = (short: string, full: string) =>
+    !!SHORT_FORM_OF.get(short)?.has(full) ||
+    (full.startsWith(short) && !(short in SHORT_FORMS) && sameGivenName(short, full));
+  if (formOf(x, y) || formOf(y, x)) return true;
+  return [...(SHORT_FORM_OF.get(x) ?? [])].some((full) => SHORT_FORM_OF.get(y)?.has(full));
 }
 
 /** Whether two clearly read names carry the same given name: written the same,
@@ -961,12 +977,16 @@ function givenNamesAgree(a: string, b: string): boolean {
   const pb = nameParts(b);
   if (!pa || !pb) return true; // no letters to compare
   const same = (x: string, y: string) =>
-    sameGivenName(x, y) || (Math.min(x.length, y.length) === 1 && x[0] === y[0]);
+    x === y || (Math.min(x.length, y.length) === 1 && x[0] === y[0]) || shortFormPair(x, y);
   if (same(pa.first, pb.first)) return true;
   // "Lopez Ana" and "Ana Lopez"; or a lone word that is the other's surname.
   if (pa.last && pb.last) return same(pa.first, pb.last) && same(pa.last, pb.first);
   return (!pa.last && !!pb.last && pa.first === pb.last) || (!pb.last && !!pa.last && pb.first === pa.last);
 }
+
+/** The least confidence at which a whole name nobody on the roster has still
+ * counts as somebody's. Below it the read is mostly noise. */
+const SHAKY_READ = 40;
 
 /**
  * Whether the pages of one pile carry the names of different people -- the
@@ -975,9 +995,12 @@ function givenNamesAgree(a: string, b: string): boolean {
  * children's papers were graded as one and pre-filled as that child, with
  * nothing on the screen saying a second name had been read (22 Dec 2026).
  *
- * A name counts when it was read with confidence, or could be a student on the
- * roster however shakily it was read. `printed` names a line that sits beside a different name in
- * several piles (a worksheet motto) and is nobody's name. Returns where the
+ * A name counts when it was read with confidence; when it could be a student on
+ * the roster, however shakily it was read; or when it is a whole name read at
+ * SHAKY_READ or better. Every name is held against every other, not against the
+ * first: "Maria" fits both "Maria Garcia" and "Maria Guzman", who are two people.
+ * `printed` names a line that sits beside different names in several piles (a
+ * worksheet motto, the teacher's name) and is nobody's name. Returns where the
  * first page of someone else is, as a position in `pages`, and the names.
  */
 export function pileNameConflict(
@@ -986,17 +1009,26 @@ export function pileNameConflict(
   students: Student[],
   printed: (name: string) => boolean = () => false,
 ): { at: number; names: string[] } | null {
+  const read: { name: string; clear: boolean }[] = [];
   const people: { name: string; clear: boolean }[] = [];
   let at = -1;
   pages.forEach((p, i) => {
-    const read = nameOf.get(p);
-    const name = read?.name.trim() ?? "";
-    if (!read || read.failed || !name || printed(name)) return;
-    const clear = read.confidence >= PREFILL_READ;
-    if (!clear && !rosterMatchCount(name, students)) return;
-    if (people.some((other) => maySamePerson(name, other.name, students, clear && other.clear))) return;
-    people.push({ name, clear });
-    if (people.length === 2) at = i;
+    const page = nameOf.get(p);
+    const name = page?.name.trim() ?? "";
+    if (!page || page.failed || !name || printed(name)) return;
+    const clear = page.confidence >= PREFILL_READ;
+    const whole = page.confidence >= SHAKY_READ && normalizeName(name).split(" ").filter((w) => w.length > 1).length > 1;
+    if (!clear && !whole && !rosterMatchCount(name, students)) return;
+    const me = { name, clear };
+    const differs = (other: typeof me) => !maySamePerson(name, other.name, students, clear && other.clear);
+    if (!people.length) {
+      const other = read.find(differs);
+      if (other) {
+        people.push(other, me);
+        at = i;
+      }
+    } else if (people.every(differs)) people.push(me);
+    read.push(me);
   });
   return at > 0 ? { at, names: people.map((p) => p.name) } : null;
 }
@@ -1085,9 +1117,17 @@ export function resolveScannedGroups(
     }
   });
   const recurs = (nm: string) => (groupsWithName.get(norm(nm))?.size ?? 0) > 1;
-  // Printed on the sheet: off the roster, and beside a different name in three
-  // or more piles (the count repeatedOffRoster needs). Fewer is what piles
-  // that are each one page out look like: [Ana, Ben] [Ben, Cy] [Cy, Dee].
+  // Printed on the sheet: nobody on the roster by that name, and beside a
+  // different name in three or more piles (the count repeatedOffRoster needs).
+  // Fewer is what piles that are each one page out look like: [Ana, Ben]
+  // [Ben, Cy] [Cy, Dee]. A loose fit is not "by that name": "Mrs. Garcia" on
+  // every sheet resembles a student called Maria Garcia.
+  const onRoster = (nm: string) => {
+    const m = matchRosterStudent(nm, students);
+    return [m.student, ...(m.candidates ?? [])].some(
+      (s) => !!s && (m.score ?? 0) >= PREFILL_SCORE && givenNamesAgree(nm, s.name),
+    );
+  };
   const besideOthers = (nm: string) =>
     [...(groupsWithName.get(norm(nm)) ?? [])].filter((g) =>
       allPiles[g].some((p) => {
@@ -1095,7 +1135,7 @@ export function resolveScannedGroups(
         return !!other && norm(other) !== norm(nm);
       }),
     ).length;
-  const printed = (nm: string) => rosterMatchCount(nm, students) === 0 && besideOthers(nm) > 2;
+  const printed = (nm: string) => besideOthers(nm) > 2 && !onRoster(nm);
 
   // The group's name is the best of its pages' reads, not simply the first with
   // text: a name unique to this group beats one that recurs across groups (the
@@ -1456,7 +1496,9 @@ export function applyScannedGroups(
     );
     studentUploadIds[studentId] = [
       ...new Set([
-        ...(a.studentUploadIds?.[studentId] || []),
+        // Their earlier paper in this same scan too: its pages used to drop off
+        // the record while its answers stayed (22 Dec 2026).
+        ...(studentUploadIds[studentId] ?? a.studentUploadIds?.[studentId] ?? []),
         ...group.pageUploadIds,
       ]),
     ];

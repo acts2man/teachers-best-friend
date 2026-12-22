@@ -75,7 +75,7 @@ test("piles that are each one page out are asked about, with no roster too", () 
 });
 
 test("one student's name written differently on each page is still one student", () => {
-  for (const pile of [["Ana Lopez", "Ana Lopez"], ["Ana", "Ana Lopez"], ["Maria", "Maria Garcia"], ["Ana Lopez", "Ana Lopes"], ["Ana Lopez", ["Xq", 30]], ["Ana Lopez", null], ["Ana Lopez", "Lopez Ana"], ["Ana Lopez", "A. Lopez"], ["Ben Carter", "Benjamin Carter"], ["Ana Lopez", "Ana Maria Lopez"], ["Ana Lopez", ["Anq Lopez", 50]]]) {
+  for (const pile of [["Ana Lopez", "Ana Lopez"], ["Ana", "Ana Lopez"], ["Maria", "Maria Garcia"], ["Ana Lopez", "Ana Lopes"], ["Ana Lopez", ["Xq", 30]], ["Ana Lopez", null], ["Ana Lopez", "Lopez Ana"], ["Ana Lopez", "A. Lopez"], ["Ben Carter", "Benjamin Carter"], ["Ana Lopez", "Ana Maria Lopez"], ["Ana Lopez Cruz", "Ana Lopez"], ["Ana Lopez", "Ana Lopez Cruz"], ["Ana Lopez", ["Anq Lopez", 50]]]) {
     const [row] = resolve([pile]);
     assert.notEqual(row.unassigned, "mixed", pile.join("|"));
   }
@@ -155,4 +155,40 @@ test("the pages allowed for one student are what one grading request takes", () 
   const ask = (n) => analyzeInput.safeParse({ mode: "class_scan", assessmentId: "a", uploadIds: Array.from({ length: n }, (_, i) => "u" + i), pageGroups: [Array.from({ length: n }, (_, i) => i)] }).success;
   assert.equal(ask(C.MAX_PAGES_PER_STUDENT), true);
   assert.equal(ask(C.MAX_PAGES_PER_STUDENT + 1), false);
+});
+
+test("a vague name does not hide that two others differ", () => {
+  const maria = [student("mg", "Maria Garcia"), student("mz", "Maria Guzman")];
+  for (const [a, b, c] of [["Maria", "Maria Garcia", "Maria Guzman"], ["Maria Garcia", "Maria", "Maria Guzman"], ["M. Garcia", "Maria Garcia", "Mario Garcia"]])
+    for (const conf of [72, 80, 95]) {
+      const [row] = resolve([[[a, conf], [b, 96], [c, 90]]], maria);
+      assert.equal(row.unassigned, "mixed", `${a} / ${b} / ${c} at ${conf}`);
+      assert.equal(row.mixedAt, 2);
+    }
+});
+
+test("names that only look related are two children", () => {
+  for (const [a, b] of [["Alexander", "Alejandra"], ["Anthony", "Antonio"], ["Jose", "Joseph"], ["Isabel", "Isabella"], ["Christina", "Christine"], ["Andrew", "Andres"]])
+    assert.equal(resolve([[[a + " Ruiz", 96], [b + " Ruiz", 95]]], [student("a", a + " Ruiz")])[0].unassigned, "mixed", `${a} / ${b}`);
+  for (const [a, b] of [["Christopher", "Chris"], ["Alexander", "Alex"], ["Samuel", "Sam"], ["Michael", "Mike"], ["Michael", "Mikey"]])
+    assert.equal(resolve([[[a + " Ruiz", 96], [b + " Ruiz", 95]]], [student("a", a + " Ruiz")])[0].studentId, "a", `${a} / ${b}`);
+});
+
+test("the teacher's name printed on every sheet asks nothing, though a student shares it", () => {
+  const kids = ["Ana Lopez", "Ben Carter", "Cy Young", "Dee Park", "Maria Garcia"];
+  const rows = resolve(kids.map((k) => [k, "Mrs. Garcia"]), kids.map((k, i) => student("k" + i, k)));
+  assert.deepEqual(rows.map((r) => r.studentId), ["k0", "k1", "k2", "k3", "k4"]);
+});
+
+test("a whole second name counts even when it was read shakily and is off the roster", () => {
+  assert.equal(resolve([["Ana Lopez", ["Zoe Newkid", 45]]])[0].unassigned, "mixed");
+  assert.equal(resolve([["Ana Lopez", ["Zoe Newkid", 30]]])[0].studentId, "ana");
+});
+
+test("both papers of one student keep their pages on the student's record", () => {
+  const answer = [{ questionId: "q1", studentAnswer: "4", verdict: "match", confidence: 90 }];
+  const group = (key, ids) => ({ key, studentId: "ana", name: "Ana Lopez", pageUploadIds: ids, pageIndexes: [], responses: answer, confidence: 95, candidateIds: [], detectedName: "Ana Lopez" });
+  const a = { id: "t", classId: "c1", questions: [{ id: "q1", number: "1", text: "2+2", correctAnswer: "4" }], responses: [], uploadIds: [], studentUploadIds: { ana: ["old"] } };
+  const saved = C.applyScannedGroups(a, roster, "c1", [group("g0", ["u0"]), group("g1", ["u1"])]);
+  assert.deepEqual(saved.assessment.studentUploadIds.ana, ["old", "u0", "u1"]);
 });
