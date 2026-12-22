@@ -53,6 +53,7 @@ function world({ resolveError = null } = {}) {
       if (w.resolveError) return { data: null, error: w.resolveError };
       return { data: session && args.p_session === session.id && session.until > jar.now ? TEACHER : null, error: null };
     }
+    if (name === "get_workspace_json" && w.loadFails) return { data: null, error: { message: "database unavailable" } };
     if (name === "get_workspace_json") return { data: { classes: [{ id: "c", name: "of " + args.p_teacher }], students: [], assessments: [] }, error: null };
     return { data: null, error: null };
   };
@@ -83,6 +84,12 @@ test("view-as: writes stay refused after the 30 minutes run out, until the manag
   w.jar.now = 31 * 60;
   assert.equal(await server.owningTeacherId(), MANAGER, "reads have fallen back to the manager");
   await assert.rejects(server.writingTeacherId(), /changes are turned off/, "a write must still be refused: it would land in the manager's account");
+
+  // A load that fails leaves the teacher's classroom on screen, so nothing opens.
+  w.loadFails = true;
+  assert.ok((await workspace.GET()).status >= 500);
+  await assert.rejects(server.writingTeacherId(), /changes are turned off/);
+  w.loadFails = false;
 
   // Loading the classroom answers with the manager's own, and ends it.
   const loaded = await (await workspace.GET()).json();
@@ -225,12 +232,13 @@ const form = (o) => { const fd = new FormData(); for (const [k, v] of Object.ent
 test("admin reset removes the files first, then the rows; an unticked box does not keep scan history", async () => {
   const { actions, log } = adminActions();
   await actions.resetTeacher(form({ teacher_id: TEACHER, confirm: "RESET", keep_scans: "true" }));
-  assert.deepEqual(log[0], ["files", TEACHER, { revokeConsent: true }]);
-  assert.equal(log[1][0], "admin_reset_teacher");
-  assert.equal(log[1][1].p_keep_scans, true);
+  assert.deepEqual(log[0], ["audit", "reset_started"]);
+  assert.deepEqual(log[1], ["files", TEACHER, { revokeConsent: true }]);
+  assert.equal(log[2][0], "admin_reset_teacher");
+  assert.equal(log[2][1].p_keep_scans, true);
   log.length = 0;
   await actions.resetTeacher(form({ teacher_id: TEACHER, confirm: "RESET" }));
-  assert.equal(log[1][1].p_keep_scans, false);
+  assert.equal(log[2][1].p_keep_scans, false);
   log.length = 0;
   await assert.rejects(actions.resetTeacher(form({ teacher_id: TEACHER, confirm: "no" })));
   assert.deepEqual(log, []);
@@ -239,7 +247,10 @@ test("admin reset removes the files first, then the rows; an unticked box does n
 test("admin reset keeps the rows when the files could not be removed, so it can be run again", async () => {
   const { actions, log } = adminActions({ filesFail: true });
   await assert.rejects(actions.resetTeacher(form({ teacher_id: TEACHER, confirm: "RESET" })), /storage down/);
-  assert.deepEqual(log, []);
+  assert.deepEqual(log, [["audit", "reset_started"]]);
+  const down = adminActions({ auditFails: true });
+  await assert.rejects(down.actions.resetTeacher(form({ teacher_id: TEACHER, confirm: "RESET" })), /audit log/);
+  assert.deepEqual(down.log, [], "no file goes without a record of who asked");
 });
 
 test("dismissing an alert and saving a note are audited, and do not happen when they cannot be", async () => {

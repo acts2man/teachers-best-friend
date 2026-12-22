@@ -132,6 +132,8 @@ export function describeAudit(action: string, detail: Record<string, unknown> | 
     case "set_app_manager": return d.to === true ? "Granted app manager access" : d.to === false ? "Revoked app manager access" : "Changed app manager access";
     case "export_teacher_data": return `Downloaded the teacher’s data${d.format ? ` as ${String(d.format).toUpperCase()}` : ""}${num(d.students) != null ? ` (${num(d.students)} student${num(d.students) === 1 ? "" : "s"})` : ""}`;
     case "delete_account": return d.self_serve === true ? "A teacher deleted their own account" : "Deleted an account and everything in it";
+    case "reset_started": return "Started a reset of the account’s classroom data";
+    case "delete_account_started": return "Started deleting an account";
     case "acknowledge_alert": return "Dismissed a platform alert";
     case "lesson_orphan_sweep": return "Cleaned up lesson scans that were never collected";
     case "provider_backfill": return "Asked the AI provider to delete its leftover copies";

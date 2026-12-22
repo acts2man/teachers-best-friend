@@ -109,10 +109,6 @@ export async function GET() {
   try {
     const identity = await resolveOwningTeacher();
     const id = identity.id;
-    // A "view as" session that ran out: this answer is the manager's own
-    // classroom and replaces the teacher's on screen, so the cookie that was
-    // holding writes off has done its job. Nowhere else may clear it.
-    if (identity.lapsed) (await cookies()).delete(IMPERSONATION_COOKIE);
     let saved = await readWorkspace(id);
     if (!saved) saved = await initializeWorkspace(id, await firstWorkspace(id));
     if (!saved) throw new Error("The classroom could not be initialized.");
@@ -121,11 +117,17 @@ export async function GET() {
       const { data } = await supabaseAdmin().auth.admin.getUserById(id);
       impersonating = { teacherEmail: data?.user?.email ?? "this account" };
     }
+    const aiReady = Boolean((await aiConfig()).key);
+    // A "view as" session that ran out: this answer is the manager's own
+    // classroom and replaces the teacher's on screen, so the cookie that was
+    // holding writes off has done its job. Last, once nothing
+    // else can fail: a failed load leaves the teacher's classroom on screen.
+    if (identity.lapsed) (await cookies()).delete(IMPERSONATION_COOKIE);
     return Response.json(
       {
         workspace: saved.data,
         revision: saved.revision,
-        aiReady: Boolean((await aiConfig()).key),
+        aiReady,
         authProvider: authProvider(),
         impersonating,
       },

@@ -229,6 +229,14 @@ test("a lost file that cannot be removed is reported, not looped on", async () =
   assert.deepEqual((await res.json()).files_without_row.failures, ["503 from storage"]);
 });
 
+test("files Storage says nothing about, but did not remove, are a failed run", async () => {
+  const tables = { teacher_uploads: [], uploads: [], lost: ["t/a"] };
+  const fake = fakeSupabase(tables, new Set(["teacher-documents/t/a"]));
+  fake.storage.from = () => ({ remove: async () => ({ data: [], error: null }) });
+  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  assert.equal(res.status, 500);
+});
+
 test("the purge never touches the regression-fixtures bucket", async () => {
   const now = Date.now();
   const fixture = { ...upload("f", 15, now), bucket_id: "regression-fixtures" };

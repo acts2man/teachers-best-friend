@@ -51,6 +51,9 @@ export async function resetTeacher(fd: FormData) {
   if (str(fd, "confirm") !== "RESET") throw new Error("Type RESET to confirm");
   const teacher = str(fd, "teacher_id");
   if (!teacher) throw new Error("No account chosen");
+  // Recorded before anything goes: the database writes its own line only when
+  // it clears the rows, which is after the files are already gone.
+  await auditAdmin(admin.id, "reset_started", "teacher", teacher);
   // The files first, through the Storage API: SQL cannot delete them (Supabase
   // refuses, and that refusal is why this button never worked). Safe to run
   // again if the step after it fails.
@@ -83,6 +86,7 @@ export async function deleteAccount(fd: FormData) {
   const email = data?.user?.email ?? "";
   if (!email || str(fd, "confirm").trim().toLowerCase() !== email.toLowerCase())
     throw new Error("Type the account's email address to confirm");
+  await auditAdmin(admin.id, "delete_account_started", "teacher", teacherId);
   await deleteTeacherAccount(teacherId, { actorId: admin.id });
   revalidatePath("/admin"); revalidatePath("/admin/accounts"); revalidatePath("/admin/audit");
   // The page this was submitted from describes an account that no longer exists.

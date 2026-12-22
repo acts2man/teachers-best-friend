@@ -129,9 +129,13 @@ Deno.serve(async () => {
       break;
     }
     orphans.deleted += removed?.length ?? 0;
+    if ((removed?.length ?? 0) < paths.length) {
+      orphans.failures = [`${paths.length - (removed?.length ?? 0)} file(s) were not removed`];
+      break;
+    }
     if (paths.length < BATCH) break;
-    // Nothing moved, or out of time: stop, and let the next run try again.
-    if (!removed?.length || Date.now() - started > BUDGET_MS) {
+    // Out of time: stop, and let the next run carry on.
+    if (Date.now() - started > BUDGET_MS) {
       orphans.more = true;
       break;
     }

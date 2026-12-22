@@ -411,7 +411,7 @@ computer can share one scan. They are separate from the workspace.
 | `app_events` | 30 days | `20261012190000_app_events_and_regression_replay.sql:91-95` (09:50 UTC) |
 | Camera shots in IndexedDB | **No expiry** | `lib/scan-store.ts`; cleared on Done or Discard (`components/scan-camera.tsx:671`, `:688`, `:701`) |
 | Local scan draft | 7 days, checked only on read | `components/teacher-class-scan.tsx:99`, `:121` |
-| Files left with no row (12 Oct restore) | Until an admin runs the script | `scripts/admin/orphan-photos.mjs` (report, then a reviewed delete) |
+| Files left with no row (12 Oct restore) | Removed by the daily purge once over 14 days old (repo copy, 22 Dec 2026; §1.15) | `expired_documents_without_row`; `scripts/admin/orphan-photos.mjs` still reports them on demand |
 | Account deletion | Immediate | `lib/account-deletion.ts` (cancel billing first), `lib/account-deletion-server.ts:46-138`, `20260921235057_delete_teacher_account…sql` |
 
 ### 1.13 Where state lives
@@ -1045,7 +1045,7 @@ unassigned is always allowed.
   `components/teacher-app.tsx:322`. The cookie has no lifetime of its own (`impersonationCookie`):
   until 22 Dec 2026 it expired with the 30 minutes, which lifted the server's refusal at the very
   moment it was needed. It ends when the manager presses exit, or when `GET /api/workspace`
-  answers with their own classroom because the session has lapsed.
+  answers with their own classroom because the session has lapsed (not when that load fails).
 - **Guarded by:** `tests/security-audit.test.mjs`, `tests/admin-api-gate.test.mjs`, `tests/account-export.test.mjs` and
   `tests/account-deletion.test.mjs`.
 
