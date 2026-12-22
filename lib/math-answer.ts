@@ -64,11 +64,12 @@ const spaceFractions = (s: string) => s.replace(/(\d)\s*([\u00BC-\u00BE\u2150-\u
  * Without this the space was simply dropped, so "1 1/2" read as 11/2: a right
  * answer of 3/2 or 1.5 went to Unsure as "the value differs", and 11/2 passed
  * for 1 1/2. Only a proper fraction after a whole number that is not part of
- * something else ("x^2 1/2", "2.1 1/2" are left alone). A minus in front stays
+ * something else ("x^2 1/2", "2.1 1/2" are left alone). What follows may be a
+ * variable, a bracket or a unit: "1 1/2x" is 1.5x. A minus in front stays
  * in front of the bracket, so "-1 1/2" is -1.5.
  */
 const mixedNumbers = (s: string) =>
-  s.replace(/(^|[^\w.^)/\s]|[^\w.^)/\s]\s+|[a-z]\s*[=:]\s*|\b(?:is|or|and)\s+)(\d+)\s+(\d+)\s*\/\s*(\d+)(?![\w.^/(])/gi, (all, before, whole, n, d) =>
+  s.replace(/(^|[^\w.^)/\s]|[^\w.^)/\s]\s+|[a-z]\s*[=:]\s*|\b(?:is|or|and)\s+)(\d+)\s+(\d+)\s*\/\s*(\d+)(?![\d.^/])/gi, (all, before, whole, n, d) =>
     Number(n) < Number(d) ? `${before}(${whole}+${n}/${d})` : all,
   );
 
@@ -648,16 +649,26 @@ function quantity(raw: string): Quantity | null {
     .replace(/^(about|approximately|approx\.?|around|roughly|≈|~) ?/, "");
   const m = s.match(new RegExp(String.raw`^([-+]?)\s?(\$?)\s?([-+]?)\s?(${NUMBER})(?:\s?(%|°[cf]?|¢))?(?:\s?(.*))?$`));
   if (!m) return null;
-  const [, sign1, dollar, sign2, num, symbol, after = ""] = m;
+  const [, sign1, dollar, sign2, num, symbol, rest = ""] = m;
   if (sign1 && sign2) return null;
-  // "10^2", "4!": the number is only the start of the value. Read as 10 it made
-  // "10" pass for "10^2" and put "2^3" in Unsure against a key of 8.
-  if (/^\s*[\^!]/.test(after)) return null;
+  // "10^2 cm", "4!": the number is only the start of the value. Read as 10 it
+  // made "10" pass for "10^2" and put "2^3" in Unsure against a key of 8. A
+  // whole-number power is worked out here, not left to the evaluator, which
+  // cannot compare once a unit is written on one side only.
+  let size = numberValue(num);
+  let after = rest;
+  if (/^\s*[\^!]/.test(rest)) {
+    const power = rest.match(/^\s*(?:\^\s*\(?(-?\d+)\)?|(!))(?![\d^!.])\s*(.*)$/);
+    if (!power || !/^[\d.,]+$/.test(num)) return null;
+    if (power[2] && !(Number.isInteger(size) && size <= 20)) return null;
+    size = power[2] ? Array.from({ length: size }, (_, i) => i + 1).reduce((x, y) => x * y, 1) : Math.pow(size, Number(power[1]));
+    after = power[3];
+  }
   // Words only after the number: no digits, operators or brackets.
   if (/[\d=<>+*()[\]±,;:]|(^|\s)-/.test(after.replace(/\^\s*[23]\b/g, "")) || NOT_A_QUANTITY.test(after)) return null;
   // "5x", "5ab": a variable, not a unit.
   if (/^[a-z]{1,2}$/.test(after) && !unitWord(after)) return null;
-  const value = (sign1 === "-" || sign2 === "-" ? -1 : 1) * numberValue(num);
+  const value = (sign1 === "-" || sign2 === "-" ? -1 : 1) * size;
   if (!Number.isFinite(value)) return null;
   const unit = dollar ? "$" : symbol ? (UNIT_WORDS[symbol] ?? symbol) : unitOf(after);
   return { value, unit };

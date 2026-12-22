@@ -909,8 +909,8 @@ unassigned is always allowed.
   and each score is still cut to its own trait's top. Saving a rubric goes through
   `applyRubricEdit` (`lib/teacher-workflow.ts`): a trait whose top score changed keeps its levels,
   has its percentages worked out again and goes back to the teacher to confirm; a level above the
-  new top is cleared. The panel says how many confirmed scores that affects, and how many belong to
-  traits the new rubric no longer has, before saving. Re-making a test as a writing test also
+  new top is cleared. Before saving, the panel says how many confirmed scores need confirming again
+  and how many are removed (above the new top, or on a trait that is gone). Re-making a test as a writing test also
   clears the old test's student progress (`createWriting`).
 - **Writing trait grid** (Michael, 11 Nov 2026, "option A"; review of #217): a writing
   test's Class analysis tab shows rubric traits down the side, score levels **0..max**

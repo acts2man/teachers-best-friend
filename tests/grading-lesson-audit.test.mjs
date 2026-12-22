@@ -71,7 +71,7 @@ for (const [answer, finalAnswer] of [["3/4", "3/4"], ["", "7"], ["[unreadable]",
   });
 
 test("a real blank is still a blank", () => {
-  for (const answer of ["", "(blank)", "No answer.", "______", "not attempted"]) {
+  for (const answer of ["", "(blank)", "No answer.", "______", "not attempted", "unanswered", "(blank); (blank)", "; "]) {
     const { r } = grade("3/4", { answer, finalAnswer: "", verdict: "blank" });
     assert.equal(r.match, 0, answer);
     assert.equal(r.confidence, 100, answer);
@@ -83,7 +83,7 @@ test("a mixed number equals its improper fraction and decimal", () => {
   for (const [a, b] of [
     ["1 1/2", "3/2"], ["1 1/2", "1.5"], ["1½", "3/2"], ["1 ½", "1.5"], ["2 1/4", "9/4"], ["2.25", "2 1/4"], ["4 5/8", "37/8"],
     ["-1 1/2", "-3/2"], ["x = 1 1/2", "3/2"], ["1 1/3", "4/3"], ["2 1/2 cups", "2.5 cups"], ["½", "0.5"], ["(1 1/2, 3)", "(1.5, 3)"],
-    ["x > 1 1/2", "x > 1.5"], ["1 1/2; 4", "3/2; 4"],
+    ["x > 1 1/2", "x > 1.5"], ["y = 1 1/2x", "y = 1.5x"], ["4 1/2(x+1)", "4.5(x+1)"], ["1 1/2; 4", "3/2; 4"],
   ]) {
     assert.equal(M.provablyDifferent(a, b), false, `${a} vs ${b}`);
     assert.equal(M.compareAnswers(a, b), "same", `${a} vs ${b}`);
@@ -91,7 +91,7 @@ test("a mixed number equals its improper fraction and decimal", () => {
 });
 
 test("a mixed number is not the digits run together", () => {
-  for (const [a, b] of [["1 1/2", "11/2"], ["1½", "11/2"], ["1 1/2", "1/2"], ["2 1/4", "21/4"], ["-1 1/2", "1 1/2"], ["-1 1/2", "-1/2"], ["2 1/2 cups", "2 1/3 cups"]]) {
+  for (const [a, b] of [["1 1/2", "11/2"], ["1½", "11/2"], ["1 1/2", "1/2"], ["2 1/4", "21/4"], ["-1 1/2", "1 1/2"], ["-1 1/2", "-1/2"], ["2 1/2 cups", "2 1/3 cups"], ["y = 1 1/2x", "y = 11/2x"]]) {
     assert.equal(M.provablyDifferent(a, b), true, `${a} vs ${b}`);
     assert.equal(M.compareAnswers(a, b), "different", `${a} vs ${b}`);
     assert.equal(M.sameReading(a, b), false, `${a} vs ${b}`);
@@ -99,9 +99,9 @@ test("a mixed number is not the digits run together", () => {
 });
 
 test("a power is compared by its value, not its base", () => {
-  for (const [a, b] of [["10", "10^2"], ["2^2", "2^3"], ["5", "5³"], ["10^3", "10^2"], ["9", "2^3"]])
+  for (const [a, b] of [["10", "10^2"], ["2^2", "2^3"], ["5", "5³"], ["10^3", "10^2"], ["9", "2^3"], ["10^2", "-10^2 m"], ["9^2", "10^2 cm"], ["5", "2^3 units"], ["13!", "12"], ["10^2 m", "10 m"]])
     assert.equal(M.provablyDifferent(a, b), true, `${a} vs ${b}`);
-  for (const [a, b] of [["2^3", "8"], ["100", "10²"], ["3^2 cm", "9 cm"], ["4!", "24"], ["12 cm^2", "12 square centimeters"], ["12 cm²", "12"]])
+  for (const [a, b] of [["2^3", "8"], ["100", "10²"], ["3^2 cm", "9 cm"], ["4!", "24"], ["8", "2^3 cookies"], ["100", "10^2 cm"], ["0.01", "10^-2"], ["12 cm^2", "12 square centimeters"], ["12 cm²", "12"]])
     assert.equal(M.provablyDifferent(a, b), false, `${a} vs ${b}`);
 });
 
@@ -162,8 +162,10 @@ test("changing a trait's top score sends its confirmed scores back and drops the
   assert.deepEqual(r2, a.responses[1], "an unchanged top score leaves the score alone");
   assert.equal(D.reconcileEvidence([student], a)[0].evidence[0].score, 75);
   assert.equal(D.reconcileEvidence([student], assessment)[0].evidence[0].score, 50, "only the still-confirmed trait counts");
-  assert.equal(W.applyRubricEdit(a, [trait("new", 4)]).orphaned, 2, "replacing the traits says how many confirmed scores go");
-  assert.equal(W.applyRubricEdit(a, a.rubric).orphaned, 0);
+  assert.equal(W.applyRubricEdit(a, [trait("new", 4)]).removed, 2, "replacing the traits says how many confirmed scores go");
+  assert.equal(W.applyRubricEdit(a, a.rubric).removed, 0);
+  const cut = W.applyRubricEdit(a, [trait("t1", 3), trait("t2", 4)]);
+  assert.deepEqual([cut.reopened, cut.removed], [0, 1], "a cleared score is counted as removed, not as needing a confirm");
   const lowered = W.applyRubricEdit(a, [trait("t1", 3), trait("t2", 4)]).assessment.responses[0];
   assert.deepEqual([lowered.rubricScore, lowered.match, lowered.verified], [undefined, undefined, false], "a level above the new top is never guessed");
 });
@@ -200,7 +202,8 @@ test("the student report only says Confirmed when the teacher confirmed every an
 });
 
 test("re-saving a taught lesson keeps it taught, and re-making a writing test clears its old progress", () => {
-  assert.match(read("components/teacher-planning.tsx"), /completed: savedCopy\?\.completed \?\? false/);
+  // Not when the lesson was generated again or moved to a new date: that one is still to teach.
+  assert.match(read("components/teacher-planning.tsx"), /completed: !!savedCopy\?\.completed && !regenerated && savedCopy\.date === date,/);
   const scan = read("components/teacher-scan.tsx");
   const body = scan.slice(scan.indexOf("async function createWriting"), scan.indexOf("async function saveStudentManually"));
   assert.match(body, /students: editing \? reconcileEvidence\(w\.students, a\) : w\.students/);

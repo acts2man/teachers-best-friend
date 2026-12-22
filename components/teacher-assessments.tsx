@@ -2648,15 +2648,15 @@ function WritingRubricPanel({
           </div>
         </div>
       ))}
-      {dirty && edit.orphaned + edit.reopened > 0 && (
+      {dirty && edit.removed + edit.reopened > 0 && (
         <div className="review-notice" role="status">
           <Target size={18} />
           <p>
-            {edit.orphaned > 0 &&
+            {edit.removed > 0 &&
               "Saving removes " +
-                edit.orphaned +
-                (edit.orphaned === 1 ? " score" : " scores") +
-                " you already confirmed, because those traits are no longer in the rubric. "}
+                edit.removed +
+                (edit.removed === 1 ? " score" : " scores") +
+                " you already confirmed: the trait is gone, or the score is above its new top score. "}
             {edit.reopened > 0 &&
               edit.reopened +
                 (edit.reopened === 1 ? " confirmed score" : " confirmed scores") +

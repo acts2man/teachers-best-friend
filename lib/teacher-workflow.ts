@@ -558,10 +558,15 @@ export type RecognizedResponse = {
  */
 function readText(text: string | undefined, key: string): "nothing" | "unreadable" | "answer" {
   const t = (text ?? "").trim().toLowerCase();
-  if (!t || /^[_\s]+$/.test(t)) return "nothing";
+  if (!t || /^[_\s;]+$/.test(t)) return "nothing";
   if (t === key.trim().toLowerCase()) return "answer";
   const words = t.replace(/^[[(<{]+|[\])>}.]+$/g, "").trim();
-  if (/^(?:(?:left |is )?blank|empty|no (?:answer|response|work)(?: given| written| shown)?|not (?:answered|attempted))$/.test(words))
+  // Every part of a multi-part answer blank is a blank: "(blank); (blank)".
+  if (t.includes(";")) {
+    const parts = t.split(";").filter((p) => p.trim()).map((p) => readText(p, ""));
+    if (parts.every((p) => p === "nothing")) return "nothing";
+  }
+  if (/^(?:(?:left |is )?blank|empty|unanswered|nothing(?: written)?|no (?:answer|response|work)(?: given| written| shown)?|not (?:answered|attempted))$/.test(words))
     return "nothing";
   if (/^[?\s;,]*\?[?\s;,]*$/.test(t) || /^(?:unreadable|illegible|not (?:visible|legible|readable))\b/.test(words)) return "unreadable";
   return "answer";
@@ -897,22 +902,28 @@ export function setWritingScore(
  * the way answers do when the key changes (applyAnswerKey). A level above the
  * new top score is cleared rather than guessed. Nothing else is touched.
  *
- * `reopened` is how many confirmed scores that sends back; `orphaned` how many
- * belong to a trait the new rubric no longer has (reading a rubric from a photo
- * replaces every trait), which the teacher is told before saving.
+ * Counted for the teacher to be told before saving (R6): `reopened` confirmed
+ * scores to confirm again, and `removed` confirmed scores that are lost -- above
+ * the new top score, or on a trait the new rubric no longer has (reading a
+ * rubric from a photo replaces every trait).
  */
 export function applyRubricEdit(
   a: Assessment,
   rubric: RubricDimension[],
-): { assessment: Assessment; reopened: number; orphaned: number } {
+): { assessment: Assessment; reopened: number; removed: number } {
   const before = new Map(rubricDimensions(a).map((d) => [d.id, d.max]));
   const changed = new Map(rubric.filter((d) => before.has(d.id) && before.get(d.id) !== d.max).map((d) => [d.id, d.max]));
+  const kept = new Set(rubric.map((d) => d.id));
   let reopened = 0;
+  let removed = a.responses.filter(
+    (r) => r.verified && r.rubricScore !== undefined && before.has(r.questionId) && !kept.has(r.questionId),
+  ).length;
   const responses = a.responses.map((r) => {
     const max = changed.get(r.questionId);
     if (max === undefined || r.rubricScore === undefined) return r;
-    if (r.verified) reopened++;
     const fits = r.rubricScore <= max;
+    if (r.verified && fits) reopened++;
+    if (r.verified && !fits) removed++;
     return {
       ...r,
       rubricScore: fits ? r.rubricScore : undefined,
@@ -921,11 +932,7 @@ export function applyRubricEdit(
       verified: false,
     };
   });
-  const kept = new Set(rubric.map((d) => d.id));
-  const orphaned = a.responses.filter(
-    (r) => r.verified && r.rubricScore !== undefined && before.has(r.questionId) && !kept.has(r.questionId),
-  ).length;
-  return { assessment: { ...a, rubric, responses }, reopened, orphaned };
+  return { assessment: { ...a, rubric, responses }, reopened, removed };
 }
 
 /** Confirms every scored dimension for one student at its current level, so the
