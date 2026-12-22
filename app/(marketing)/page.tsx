@@ -441,9 +441,8 @@ export default async function LandingPage() {
           <details>
             <summary>Can it grade essays or open-ended work?</summary>
             <p>
-              Not yet. It’s built for work with an answer key — math, short-answer,
-              fill-in, multiple choice. Extended writing is a different problem and we’d
-              rather do it right than early.
+              Yes, with your rubric. Add a writing assignment and the app suggests a
+              score for each rubric trait. You can change any of them.
             </p>
           </details>
         </div>
