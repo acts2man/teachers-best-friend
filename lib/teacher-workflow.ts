@@ -3,6 +3,7 @@ import { withFirstWorkDated } from "./school-year";
 import { plainCell } from "./csv-safe";
 import { isSecondChoice, withoutStandardNote } from "./standard-match";
 import { shownErrorType } from "./error-types";
+import { averageScores, latestThree, recordScore, rubricScore4, standardScore, type EvidenceTests, type StandardScore } from "./rubric-evidence";
 import { masteryLevel4, masteryPercent, type MasteryLevel as MasteryLevelName } from "./mastery-levels";
 import type {
   AnswerRegion,
@@ -1623,14 +1624,17 @@ export function standardAverage4(a: Assessment, responses: StudentResponse[], co
  * A record from a Standards-Based test reads 0–4, from that test's confirmed
  * answers on the standard -- not from the stored whole percent, which can
  * cross a 0–4 cut when rounded (3.45 is stored as 86, which reads 3.4) --
- * falling back to the stored percent over 25 if the test is gone. Everything
- * else reads as the percent it always did.
+ * falling back to the stored percent over 25 if the test is gone. A writing
+ * test's record reads as its 0–4 rubric score, in either mode (Troy, 22 Dec
+ * 2026). Everything else reads as the percent it always did.
  */
 export function evidenceShown(
   w: Pick<Workspace, "assessments">,
   studentId: string,
   e: Pick<Evidence, "score" | "standard" | "assessmentId">,
 ): { sbg: false; percent: number } | { sbg: true; score4: number; text: string } {
+  const rubric = rubricScore4(w.assessments, studentId, e);
+  if (rubric !== null) return { sbg: true, score4: rubric, text: score4Text(rubric) + " / 4" };
   const a = e.assessmentId ? w.assessments.find((x) => x.id === e.assessmentId) : undefined;
   if (!a || !isSbg(a)) return { sbg: false, percent: e.score };
   const confirmed = a.responses.filter((r) => r.studentId === studentId && r.verified);
@@ -1645,7 +1649,9 @@ export function evidenceShown(
  * one of them is from a Standards-Based test it reads 0–4 -- the mean of the
  * rows' own 0–4 values -- with the 0–4 level. Otherwise it stays a percentage,
  * and `mixed` says some of those records are 0–4 tests counted as score × 25,
- * which the screen says out loud. A level needs three records, as before.
+ * `rubric` that some are writing scores counted at the same place in their
+ * level (rubricPercent); the screen says either out loud. A level needs three
+ * records, as before.
  */
 export function standardHeadline(
   w: Pick<Workspace, "assessments">,
@@ -1654,9 +1660,9 @@ export function standardHeadline(
 ):
   | { kind: "none" }
   | { kind: "sbg"; score4: number; text: string; level: MasteryLevelName | "Building evidence" }
-  | { kind: "percent"; percent: number; mixed: boolean } {
+  | { kind: "percent"; percent: number; mixed: boolean; rubric: boolean } {
   const all = student.evidence.filter((e) => e.standard === code);
-  const latest = [...all].sort((a, b) => a.date.localeCompare(b.date)).slice(-3);
+  const latest = latestThree(student, code);
   if (!latest.length) return { kind: "none" };
   const shown = latest.map((e) => evidenceShown(w, student.id, e));
   if (shown.every((s) => s.sbg)) {
@@ -1670,8 +1676,9 @@ export function standardHeadline(
   }
   return {
     kind: "percent",
-    percent: masteryPercent(latest.reduce((sum, e) => sum + e.score, 0) / latest.length),
-    mixed: shown.some((s) => s.sbg),
+    percent: masteryPercent(standardScore(student, code, w.assessments)!.percent),
+    mixed: latest.some((e, i) => shown[i].sbg && rubricScore4(w.assessments, student.id, e) === null),
+    rubric: latest.some((e) => rubricScore4(w.assessments, student.id, e) !== null),
   };
 }
 
@@ -1807,6 +1814,8 @@ export type ProgressPoint = {
   score: number;
   records: number;
   standards: string[];
+  /** The day holds a writing score, counted at its rubric level. */
+  writing: boolean;
 };
 
 /**
@@ -1825,22 +1834,24 @@ export type ProgressPoint = {
  * Costs nothing. Every record here was written when a teacher confirmed
  * grading they had already paid for.
  */
-export function progressOverTime(student: Student): ProgressPoint[] {
-  const byDate = new Map<string, { total: number; records: number; standards: Set<string> }>();
+export function progressOverTime(student: Student, tests: EvidenceTests): ProgressPoint[] {
+  const byDate = new Map<string, { scores: StandardScore[]; standards: Set<string> }>();
   for (const e of student.evidence) {
     if (!e.date) continue;
-    const day = byDate.get(e.date) || { total: 0, records: 0, standards: new Set<string>() };
-    day.total += e.score;
-    day.records += 1;
+    const day = byDate.get(e.date) || { scores: [], standards: new Set<string>() };
+    day.scores.push(recordScore(tests, student.id, e));
     if (e.standard) day.standards.add(e.standard);
     byDate.set(e.date, day);
   }
   return [...byDate.entries()]
     .map(([date, day]) => ({
       date,
-      score: Math.round(day.total / day.records),
-      records: day.records,
+      // Averaged as Overall is, then one percentage line so that days compare:
+      // a day of writing alone is its 0–4 average at that rubric level.
+      score: Math.round(averageScores(day.scores)!.percent),
+      records: day.scores.length,
       standards: [...day.standards].sort(),
+      writing: day.scores.some((s) => s.score4 !== null),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

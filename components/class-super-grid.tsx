@@ -208,6 +208,8 @@ export function SuperGridView({
 const shown = (s: Score) => (s.score4 !== null ? score4Text(s.score4) : s.percent + "%");
 
 function Cell({ label, cell, scope, onOpen }: { label: string; cell: SuperGridCell; scope: "class" | "student"; onOpen: () => void }) {
+  // Its name is what it shows, then where it is, so a teacher who controls the
+  // screen by voice can say what they see (WCAG 2.5.3).
   // One student's cell rests on few answers: it says so (design 4).
   const qs = (scope === "student" ? "on " : "") + cell.questions + " question" + (cell.questions === 1 ? "" : "s");
   const tap = {
@@ -218,32 +220,37 @@ function Cell({ label, cell, scope, onOpen }: { label: string; cell: SuperGridCe
   } as const;
   if (!cell.questions)
     return (
-      <div className="dok-cell level-none" {...tap} aria-label={`${label}, DOK ${cell.dok}: not tested`}>
-        <span className="dok-cell-dok">DOK {cell.dok}</span>
+      <div className="dok-cell level-none" {...tap}>
+        <span className="dok-cell-dok">DOK {cell.dok}</span>{" "}
         <span className="dok-cell-empty">Not Tested</span>
+        <span className="sr-only">, {label}</span>
       </div>
     );
   if (!cell.level)
     return (
-      <div className="dok-cell level-none" {...tap} aria-label={`${label}, DOK ${cell.dok}: not graded yet, ${qs}`}>
-        <span className="dok-cell-dok">DOK {cell.dok}</span>
-        <span className="dok-cell-empty">Not graded yet</span>
+      <div className="dok-cell level-none" {...tap}>
+        <span className="dok-cell-dok">DOK {cell.dok}</span>{" "}
+        <span className="dok-cell-empty">Not graded yet</span>{" "}
         <small>{qs}</small>
+        <span className="sr-only">, {label}</span>
       </div>
     );
   return (
     <div
       className={"dok-cell level-" + cell.level.tone}
       {...tap}
-      aria-label={`${label}, DOK ${cell.dok}: ${cell.score4 !== null ? score4Text(cell.score4) + " out of 4" : cell.percent + "%"}, ${cell.level.level}, ${cell.level.advice}, ${qs}`}
     >
-      <span className="dok-cell-dok">DOK {cell.dok}</span>
-      <strong>{shown(cell)}</strong>
+      <span className="dok-cell-dok">DOK {cell.dok}</span>{" "}
+      <strong>{shown(cell)}</strong>{" "}
       <span className="dok-cell-advice" title={cell.level.advice}>
         <span className="advice-full">{cell.level.advice}</span>
         <span className="advice-short">{shortAdvice(cell.level.advice)}</span>
-      </span>
+      </span>{" "}
       <small>{qs}</small>
+      <span className="sr-only">
+        , {label}, {cell.level.level}
+        {cell.score4 !== null ? ", out of 4" : ""}
+      </span>
     </div>
   );
 }
