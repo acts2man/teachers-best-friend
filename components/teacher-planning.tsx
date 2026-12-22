@@ -654,7 +654,7 @@ export function ReteachView() {
         !!savedCopy?.completed &&
         !regenerated &&
         savedCopy.date === date &&
-        savedCopy.studentIds.join() === group.map((s) => s.id).join(),
+        [...savedCopy.studentIds].sort().join() === group.map((s) => s.id).sort().join(),
       studentIds: group.map((s) => s.id),
       origin: custom ? (edited ? "edited" : "ai") : "template",
       ...(custom ? { custom } : {}),

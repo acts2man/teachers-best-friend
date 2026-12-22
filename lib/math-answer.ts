@@ -56,9 +56,12 @@ function fromLatex(raw: string): string {
 }
 
 const SUPERSCRIPTS = "\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079";
-/** "10\u00B9\u00B2" as "10^12", "x\u207B\u00B2" as "x^-2": a run of superscripts is one power. */
+/** "10\u00B9\u00B2" as "10^12", "x\u207B\u00B2" as "x^-2": a run of superscripts is one power.
+ * Only after what is raised: "\u00B9/\u2082" is a fraction, not a power. */
 const powers = (s: string) =>
-  s.replace(/(\u207B?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+)/g, (_, minus, run) => "^" + (minus ? "-" : "") + [...run].map((c) => SUPERSCRIPTS.indexOf(c)).join(""));
+  s.replace(/(\u207B?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+)/g, (all, minus, run, at, whole) =>
+    /[\p{L}\d)\]}]\s?$/u.test(whole.slice(0, at)) ? "^" + (minus ? "-" : "") + [...run].map((c) => SUPERSCRIPTS.indexOf(c)).join("") : all,
+  );
 
 /** "1½" as "1 ½". NFKC alone turns it into "11/2", an answer nobody wrote. */
 const spaceFractions = (s: string) => s.replace(/(\d)\s*([\u00BC-\u00BE\u2150-\u215E])/g, "$1 $2");
@@ -580,7 +583,7 @@ const UNIT_WORDS: Record<string, string> = {
   day: "day", week: "week", month: "month", yr: "year", year: "year",
   "°": "°", degree: "°", deg: "°", "°c": "°c", "°f": "°f", rad: "rad", radian: "rad",
   "%": "%", percent: "%", $: "$", dollar: "$", "¢": "¢", cent: "¢",
-  unit: "unit", mph: "mi/h",
+  unit: "unit", u: "unit", mph: "mi/h",
 };
 
 function unitWord(w: string): string | undefined {
@@ -667,12 +670,17 @@ function quantity(raw: string): Quantity | null {
     after = power[3];
   }
   // "16π cm" is a number too, and not 16.
-  const pi = after.match(/^\s*\*?\s*(?:π|pi(?![a-z]))\s*(.*)$/);
+  const pi = after.match(/^\s*[*·⋅×]?\s*(?:π|pi(?![a-z]))\s*(.*)$/);
   if (pi) {
     if (/^\s*\^/.test(pi[1])) return null;
     size *= Math.PI;
     after = pi[1];
   }
+  // "1/x^2", "9·x^2", "2x·x", "9x squared", "6xxx": an expression, not a number
+  // and a noun. "km/h" and "m squared" are units.
+  if (/^\s*[*·⋅×/]/.test(after)) return null;
+  const term = after.match(/^([a-z]{1,2})(?:\s*[*·⋅×/]| (?:squared|cubed)\b)/);
+  if ((term && !unitWord(term[1])) || /^([a-z])\1+$/.test(after)) return null;
   // Words only after the number: no digits, operators or brackets.
   if (/[\d=<>+*()[\]±,;:]|(^|\s)-/.test(after.replace(/\^\s*[23]\b/g, "")) || NOT_A_QUANTITY.test(after)) return null;
   // "5x", "5ab": a variable, not a unit.
@@ -686,9 +694,10 @@ function quantity(raw: string): Quantity | null {
 }
 
 /** "9x^3", "-x^2": one term in one variable, with its power written. A unit
- * ("9 m^2") is not a variable. */
+ * ("9 m^2", "24 u^2") is not a variable, and a power of 0 or less, or a 0 in
+ * front, may well be a plain number. */
 function variablePower(raw: string): boolean {
-  const m = unlabelled(raw).match(/^[-+]?\s?[\d.,/]*\s?([a-z])\s?\^\s?\(?-?\d+\)?(?: [a-z ]+(?:\^[23])?)?$/);
+  const m = unlabelled(raw).match(/^[-+]?\s?(?!0+(?:\.0*)?\s?[a-z])[\d.,/]*\s?[*·⋅×/]?\s?([a-z])(?:\s?\^\s?\(?[1-9]\d*\)?| squared| cubed)(?: [a-z ]+(?:\^[23])?)?$/);
   return !!m && !unitWord(m[1]);
 }
 
@@ -707,7 +716,11 @@ const unitsConflict = (u: string, v: string) =>
  */
 function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
   if (unitsConflict(qa.unit, qb.unit)) return true;
-  if ([qa.value, qa.alt ?? qa.value].some((x) => [qb.value, qb.alt ?? qb.value].some((y) => near(x, y)))) return false;
+  if (near(qa.value, qb.value)) return false;
+  // "4!" against a plain number: right as 24 or as an excited 4. Never both ways
+  // at once, or "6!" would pass for "3!".
+  if (qa.alt !== undefined && qb.alt === undefined && near(qa.alt, qb.value)) return false;
+  if (qb.alt !== undefined && qa.alt === undefined && near(qb.alt, qa.value)) return false;
   const pct = (p: Quantity, o: Quantity) => p.unit === "%" && o.unit !== "%" && near(p.value / 100, o.value);
   return !pct(qa, qb) && !pct(qb, qa);
 }
