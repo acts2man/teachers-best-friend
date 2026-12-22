@@ -29,14 +29,23 @@ over a rubbed-out answer, and light pencil. It is scored apart from the 96, and 
 send it: it was graded through the live site. An answer the student took back counts as not correct
 here, even when its trace is the right value, so the teacher decides.
 
-| Of 84 answers, live build `77c3dba`, 22 Dec 2026 | Run 1 | Run 2 | Run 3 |
-|---|---|---|---|
-| Settled rightly | 70 | 71 | 73 |
-| Marked correct when it is not | 13 | 12 | 11 |
+Live site, 22 Dec 2026, three runs of each. "Before" is `77c3dba` (the 96: `34b5da2`); "after" is
+`a0af33e`, where the prompt asks for Unsure on an answer the student took back and the app checks
+the written answer against the final one more widely.
 
-35 of those 36 were rubbed out or crossed out with nothing new. In the other, the AI read the
-rubbed-out "-5" under a new "5". The prompt now asks for Unsure on an answer the student took back.
-Results after that change are not in yet.
+| | Before | After |
+|---|---|---|
+| The 84: settled rightly | 70, 71, 73 | 74, 74, 74 |
+| The 84: marked correct when it is not | 13, 12, 11 | 10, 10, 9 |
+| The 96: settled rightly | 93, 92, 92 | 94, 95, 95 |
+| The 96: marked correct when it is not | 1, 1, 2 | 1, 1, 1 |
+
+- Crossed out with nothing new (3 answers): credited 8 of 9 times before, never after.
+- Rubbed out with a trace left (9 answers, and "0.5" in the 96): credited every time, before and
+  after. Asking for Unsure did not work, so the AI is now asked how each answer looks (`mark`) and
+  the app applies the rule (`verdictAsSeen`). Results after that change are not in yet.
+- A "5" written over a rubbed-out "-5" was read as "-5" and credited once before, twice after.
+- One symbol off the key, or light pencil: none wrongly credited, none held back.
 
 ## Run it
 
