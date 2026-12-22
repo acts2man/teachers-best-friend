@@ -11,6 +11,7 @@ import { canonicalHosts, hostGuardEnforced } from "@/lib/canonical-host";
 export { HttpError };
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { removeTeacherFiles } from "@/lib/teacher-files";
 import { removeTeacherFixtures } from "@/lib/regression/fixture-purge";
 import type { Assessment, Workspace } from "@/lib/teacher-types";
 import { withAssessmentDefaults } from "@/lib/workspace-safety";
@@ -89,10 +90,23 @@ export function authProvider() {
 // viewing" check the teacher app banner reads).
 export const IMPERSONATION_COOKIE = "tbf_impersonate";
 
+/** How the cookie is set, in both places that start a session. No maxAge on
+ * purpose: see assertNotImpersonating(). The 30-minute limit on what can be
+ * READ is the database row's expires_at, which no cookie can extend. */
+export const impersonationCookie = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: true,
+  path: "/",
+} as const;
+
 export type OwningIdentity = {
   id: string;
   impersonating: boolean;
   realId: string;
+  /** The cookie is there but its session has ended or expired (the database
+   * answered, and said so -- never set when the check itself failed). */
+  lapsed?: boolean;
 };
 
 /**
@@ -122,6 +136,7 @@ export async function resolveOwningTeacher(): Promise<OwningIdentity> {
         );
         if (!error && data)
           return { id: data as string, impersonating: true, realId };
+        if (!error) return { id: realId, impersonating: false, realId, lapsed: true };
       }
     } catch {
       // Any failure here just falls through to the real identity below —
@@ -148,7 +163,10 @@ export async function owningTeacherId() {
  * write the teacher's students, evidence and assessments into the manager's
  * own account, and sync_workspace would then delete whatever the manager
  * actually owned. Refusing on the cookie means only an explicit "stop
- * viewing" (which clears it) can re-enable writing.
+ * viewing", or loading one's own classroom again (GET /api/workspace), which
+ * both clear it, can re-enable writing. For that the cookie has to outlive the
+ * session: impersonationCookie sets no maxAge. It used to carry the session's
+ * own 30 minutes, so the browser dropped it at the moment it began to matter.
  */
 export async function assertNotImpersonating(action: GuardedAction) {
   if (!hasSupabaseConfig()) return;
@@ -836,13 +854,13 @@ export async function deleteAllDocuments(ownerId: string) {
       .select("object_path")
       .eq("owner_id", ownerId);
     if (error) throw error;
-    const paths = (rows || []).map((row) => row.object_path);
-    if (paths.length) {
-      const { error: objectError } = await supabase.storage
-        .from(DOCUMENT_BUCKET)
-        .remove(paths);
-      if (objectError) throw objectError;
-    }
+    // The folder, not just the rows: the select above stops at 1,000 rows, and
+    // a file whose row was never written has none (lib/teacher-files.ts).
+    await removeTeacherFiles(
+      supabase.storage.from(DOCUMENT_BUCKET),
+      ownerId,
+      (rows || []).map((row) => row.object_path),
+    );
     const { error: deleteError } = await supabase
       .from("teacher_uploads")
       .delete()
