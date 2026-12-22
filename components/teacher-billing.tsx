@@ -154,13 +154,15 @@ export function BillingView() {
       if (mine !== latest.current) return;
       setState(d as State);
       setFailed("");
+      if (asked && !d.credits) toast.error("Your credits still couldn’t be loaded. Try again in a minute.");
     } catch (e) {
       if (mine !== latest.current) return;
       const message = describeFailure(e, "Couldn’t load your plan.");
       setFailed(message);
       if (asked) toast.error(message);
     } finally {
-      setLoading(false);
+      // An older read must not end the wait: the page would call them Free.
+      if (mine === latest.current) setLoading(false);
     }
   }, []);
 

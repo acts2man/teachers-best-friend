@@ -41,13 +41,20 @@ async function open(width, height, path, bank) {
     bank.reads = (bank.reads || 0) + 1;
     return bank.down ? r.fulfill(json({ error: "down" }, 500)) : r.fulfill(json({ plan_id: bank.plan, quota: bank.quota, used: bank.used, remaining: Math.max(0, bank.quota - bank.used), can_scan: bank.used < bank.quota, viewing: Boolean(bank.viewing) }));
   });
-  await ctx.route("**/api/billing/state", (r) => r.fulfill(json({
+  await ctx.route("**/api/billing/state", async (r) => {
+    bank.states = (bank.states || 0) + 1;
+    if (bank.slowSecond && bank.states === 2) await new Promise((ok) => setTimeout(ok, 1500));
+    await r.fulfill(json({
     billingEnabled: false,
     plans: [["tier1", "Tier 1", 1999, 500], ["tier2", "Tier 2", 2999, 1000], ["tier3", "Tier 3", 3999, 1500]].map(([id, name, price_cents, scan_quota]) => ({ id, name, price_cents, scan_quota })),
     current: { planId: bank.plan, planName: bank.planName, quota: bank.quota, status: "active", periodEnd: "2020-01-01", hasCustomer: false, hasSubscription: false },
     credits: bank.noSummary ? null : { planId: bank.plan, planName: bank.planName, quota: bank.quota, used: bank.used, remaining: Math.max(0, bank.quota - bank.used), held: bank.held, periodEnd: "2027-01-01", uses: bank.uses },
-  })));
+    }));
+  });
   const page = await ctx.newPage();
+  await page.addInitScript(() => new MutationObserver(() => {
+    if (/YOUR PLAN\s*Free/.test(document.querySelector('[data-tour="plan"]')?.textContent || "")) window.__saidFree = true;
+  }).observe(document, { childList: true, subtree: true }));
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(BASE + path, { waitUntil: "networkidle" });
@@ -142,16 +149,19 @@ const contrast = (page, sel) => page.evaluate((sel) => {
   bank.noSummary = true;
   await announce();
   await plan.getByText("couldn’t be loaded").waitFor({ timeout: 3000 }).then(() => check(true, "plan page: usage that did not load is said, not shown as zero"), () => check(false, "plan page: usage that did not load is said, not shown as zero"));
+  await plan.getByRole("button", { name: "Try again" }).click();
+  await page.getByText("still couldn’t be loaded").waitFor({ timeout: 3000 }).then(() => check(true, "plan page: a second failure is said too"), () => check(false, "plan page: a second failure is said too"));
   await ctx.close();
 }
 
 // Coming back from checkout: said once. It used to repeat for ever, because
 // each meter read made the page announce again.
 {
-  const bank = beta();
+  const bank = { ...beta(), slowSecond: true };
   const { ctx, page } = await open(1366, 768, "/billing?checkout=done", bank);
   await page.locator('[data-tour="plan"]').getByText("Where your credits went").waitFor({ timeout: 10000 });
   await page.waitForTimeout(1200);
+  check(bank.states >= 2 && !(await page.evaluate(() => window.__saidFree)), "back from checkout: never called Free while a newer read is on its way", `${bank.states} reads`);
   const reads = bank.reads;
   await page.waitForTimeout(1500);
   check(bank.reads === reads, "back from checkout: the page settles instead of reading for ever", `${reads} then ${bank.reads}`);
