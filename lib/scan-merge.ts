@@ -186,7 +186,7 @@ export function mergeMatching(base: Matching | null, server: Matching, local: Ma
   // An undone page leaves with its answers: a graded row holding it goes
   // whole (its other pages wait to be graded again), as on one device. After
   // the overlaps, so what such a row said about its other pages is heard first.
-  const kept = settleOverlaps(rows, baseRows).flatMap((g) => {
+  const kept = settleOverlaps(rows, baseRows, [serverRows, localRows]).flatMap((g) => {
     const pages = g.pageUploadIds.filter((id) => !removed.has(id));
     if (pages.length === g.pageUploadIds.length) return [g];
     if (!pages.length || g.responses.length) return [];
@@ -251,20 +251,30 @@ export function alignRun<N extends { page: number }>(run: ShownRun<N>, ids: stri
  * renamed, or both split it. The split is kept (it tells two children apart);
  * with two different splits, the account's. A student only the dropped row named
  * becomes a question on the rows that hold its pages, never lost in silence.
+ *
+ * Two rows that one device already had with the same page did not meet here:
+ * the same picture was added twice and given to two students. Both stay.
  */
-function settleOverlaps(rows: Row[], base: Map<string, ResolvedGroup>): ResolvedGroup[] {
+function settleOverlaps(rows: Row[], base: Map<string, ResolvedGroup>, sides: Map<string, ResolvedGroup>[]): ResolvedGroup[] {
+  const meetOn = (a: ResolvedGroup, b: ResolvedGroup) =>
+    a.pageUploadIds.some(
+      (id) =>
+        b.pageUploadIds.includes(id) &&
+        !sides.some((m) => [a, b].every((g) => m.get(g.key)?.pageUploadIds.includes(id))),
+    );
   const group = rows.map((_, i) => i);
   const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
-  const holder = new Map<string, number>();
+  const holders = new Map<string, number[]>();
   let meet = false;
   rows.forEach((r, i) => {
-    for (const id of r.g.pageUploadIds) {
-      const other = holder.get(id);
-      if (other === undefined) holder.set(id, i);
-      else if (root(other) !== root(i)) {
-        group[root(i)] = root(other);
-        meet = true;
-      }
+    for (const id of new Set(r.g.pageUploadIds)) {
+      const others = holders.get(id) ?? [];
+      for (const other of others)
+        if (root(other) !== root(i) && meetOn(rows[other].g, r.g)) {
+          group[root(i)] = root(other);
+          meet = true;
+        }
+      holders.set(id, [...others, i]);
     }
   });
   if (!meet) return rows.map((r) => r.g);
@@ -279,19 +289,15 @@ function settleOverlaps(rows: Row[], base: Map<string, ResolvedGroup>): Resolved
     const isNew = (r: Row) => !base.has(r.g.key);
     const bothNew = cluster.some((r) => isNew(r) && r.onServer) && cluster.some((r) => isNew(r) && r.onLocal);
     const useLocal = !cluster.some((r) => isNew(r) && r.onServer) && cluster.some((r) => isNew(r) && r.onLocal);
-    const taken = new Set<string>();
     const winners: ResolvedGroup[] = [];
     const losers: Row[] = [];
     for (const r of cluster) {
-      if ((useLocal ? r.onLocal : r.onServer) && !r.g.pageUploadIds.some((id) => taken.has(id))) {
-        winners.push(r.g);
-        r.g.pageUploadIds.forEach((id) => taken.add(id));
-      } else losers.push(r);
+      if ((useLocal ? r.onLocal : r.onServer) && !winners.some((w) => meetOn(w, r.g))) winners.push(r.g);
+      else losers.push(r);
     }
     for (const g of winners) {
-      const pages = new Set(g.pageUploadIds);
       const others = losers
-        .filter((r) => r.g.pageUploadIds.some((id) => pages.has(id)))
+        .filter((r) => meetOn(g, r.g))
         .filter((r) => {
           const was = base.get(r.g.key);
           const samePaper = same(r.g.pageUploadIds, g.pageUploadIds);

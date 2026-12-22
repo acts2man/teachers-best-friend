@@ -52,7 +52,7 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { writingRowSaved, writingScored, replaceWritingResponses, foldWritingStudent, withCreatedWritingStudents } = bundle("lib/teacher-workflow.ts");
+const { pagesFiledTwice, writingRowSaved, writingScored, replaceWritingResponses, foldWritingStudent, withCreatedWritingStudents } = bundle("lib/teacher-workflow.ts");
 const { defaultRubric } = bundle("lib/writing-rubrics.ts");
 const { pagesWithoutRow } = bundle("lib/scan-session.ts");
 const { reconcileEvidence } = bundle("lib/teacher-data.ts");
@@ -72,6 +72,14 @@ function scored(studentId, howMany = RUBRIC.length) {
   }));
 }
 const page = (bodyId) => ({ key: bodyId, label: "Page", bodyId, stripId: null, pages: 1 });
+
+test("one paper saved to two students from two devices is found", () => {
+  const a = { studentUploadIds: { chloe: ["s2"], ella: ["s1", "s2"], ben: ["s3"] } };
+  assert.equal(pagesFiledTwice(a, "chloe", ["s2"]), true);
+  assert.equal(pagesFiledTwice(a, "ben", ["s3"]), false);
+  assert.equal(pagesFiledTwice(a, "amelia", ["s2"]), false, "not saved to them here");
+  assert.equal(pagesFiledTwice({}, "ben", ["s3"]), false);
+});
 
 // --- B2 / SF5: writingRowSaved ---
 

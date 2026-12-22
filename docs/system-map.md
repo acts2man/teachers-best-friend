@@ -562,7 +562,8 @@ computer can share one scan. They are separate from the workspace.
     students becomes a question on both (`unassigned: "clash"`, both offered); a page or row one
     removed stays removed. There is no "later one wins". Rows are the same paper only when
     their key matches AND every page was already that row's (`samePapers`): every grading numbers
-    its rows from `group-0`, and the same file scanned again keeps its id. After a reload `base` is only the
+    its rows from `group-0`, and the same file scanned again keeps its id. One picture given to two
+    students stays with both (`settleOverlaps`). After a reload `base` is only the
     page ids the account had (`tbf.scan-synced.<id>`), so two different answers then always ask.
     `tests/invariants/two-devices-one-scan.test.mjs` (random edits), `tests/scan-two-devices-hook.test.mjs`,
     `scripts/browser-check/two-devices.mjs`;
@@ -588,7 +589,10 @@ computer can share one scan. They are separate from the workspace.
     (`sync.clear(taken)`). A match changed elsewhere in the seconds before that device is told is
     looked for before each essay is filed and before the scan is cleared (`changedPapers`): that
     paper is left on screen and the teacher is told, with whose scores to check if it was already
-    saved;
+    saved. A device that wakes to find the class finished on the other one files nothing more
+    (`sayFinished`), and names any student whose pages were also saved to someone else
+    (`pagesFiledTwice`). Its own late save does not put the class back (`closing`), and it leaves
+    the note of a device that took over;
   - a poll asked before one of this device's own saves or clears, and answered after it, is
     dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the
     screen until a later poll, and brought a cleared or already saved scan back

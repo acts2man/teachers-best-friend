@@ -59,6 +59,30 @@ test("the same choice on both devices is not a question", () => {
   assert.equal(settled(out.groups[0]), "dee");
 });
 
+test("one picture given to two students stays with both, whatever either device changes", () => {
+  // The same file added twice keeps one page id, so two rows hold it.
+  const twins = scan([row("group-0", ["p1"], "ana"), row("group-1", ["p1"], "ben"), row("group-2", ["p2", "p3"], "cy")]);
+  const who = (s) => s.groups.map((g) => [g.key, settled(g)]);
+  const edited = choose(twins, "group-2", "dee");
+  for (const [server, local] of [[twins, edited], [edited, twins], [choose(twins, "group-1", "eli"), edited]])
+    for (const base of [twins, null]) {
+      if (!base && server !== edited && local !== twins) continue;
+      const out = S.mergeSessions(server, local, "me", base);
+      assert.deepEqual(who(out).slice(0, 2), [["group-0", "ana"], ["group-1", server.groups[1].studentId]]);
+    }
+  // Also beside a paper split on the other device, which does settle an overlap.
+  const mixed = scan([row("group-0", ["p1", "p2"], "ana"), row("group-1", ["p1"], "ben")]);
+  const split = copy(mixed);
+  split.groups.splice(0, 1, row("group-0-1", ["p1"], "ana"), row("group-0-2", ["p2"], null, { unassigned: "split" }));
+  split.groups = M.alignRows(split.groups, split.pageUploadIds);
+  for (const [server, local] of [[split, choose(mixed, "group-0", "dee")], [choose(mixed, "group-0", "dee"), split]]) {
+    const out = S.mergeSessions(server, local, "me", mixed);
+    assert.deepEqual(out.groups.map((g) => g.key), ["group-0-1", "group-0-2", "group-1"]);
+    assert.equal(settled(out.groups[2]), "ben");
+    assert.equal(out.groups[0].unassigned, "clash", "the renamed half is asked about");
+  }
+});
+
 test("a paper split on one device stays split, whatever the other changed", () => {
   const two = scan([row("group-0", ["p1", "p2"], "ana"), row("group-1", ["p3"], "ben")]);
   const split = copy(two);

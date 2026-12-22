@@ -150,7 +150,7 @@ function device(a, name, session = null) {
     session,
     paused: false,
     render() {
-      d.out = react.render(hook, { assessmentId: "t", device: name, session: d.session, apply: (s) => (d.session = s), paused: d.paused });
+      d.out = react.render(hook, { assessmentId: "t", device: name, session: d.session, apply: (s) => (d.session = s), paused: d.paused, closing: d.closing });
       return d.out;
     },
     set(s) {
@@ -644,6 +644,21 @@ test("a note taken back as the other device saves is gone from the account", asy
   one.set({ ...one.session, grading: null });
   await pass(20000, one, two);
   for (const s of [a.state, one.session, two.session]) assert.equal(s.grading, null);
+});
+
+test("a class finished on the other device is not put back by the one still saving it", async () => {
+  const { a, one, two } = await bothHave(matched());
+  Object.assign(one, { paused: true, closing: true });
+  assert.equal(await one.out.claim(), "ok");
+  // Out of reach for long enough, and the other device saves the class.
+  two.set(null);
+  await two.out.clear();
+  assert.equal(a.state, null);
+  // The note's next beat.
+  one.set({ ...one.session, grading: { device: "one", at: Date.now() + 30000 } });
+  await pass(5000, one);
+  assert.equal(one.out.current(), null, "it is told");
+  assert.equal(a.state, null, "and the class is not back on the account");
 });
 
 test("a note dated an hour ahead does not hold the class", () => {

@@ -245,7 +245,9 @@ function settleClear(assessmentId: string, url: string): Promise<boolean> {
  *
  * `paused` holds off applying the other device's changes while this device is
  * in the middle of something (uploading, grading, saving) -- this device is the
- * one writing then. Without account storage (a host with no Supabase) it does
+ * one writing then. `closing`: it is saving the class, so a scan cleared on the
+ * other device meanwhile was saved there and does not go back up from here.
+ * Without account storage (a host with no Supabase) it does
  * nothing and the local draft carries on as before.
  */
 export function useScanSession({
@@ -255,6 +257,7 @@ export function useScanSession({
   session,
   apply,
   paused,
+  closing = false,
 }: {
   assessmentId: string;
   /** This browser's id, so it can release only its own grading note. */
@@ -265,6 +268,7 @@ export function useScanSession({
   session: ScanSession | null;
   apply: (next: ScanSession | null) => void;
   paused: boolean;
+  closing?: boolean;
 }) {
   const [available, setAvailable] = useState(true);
   // Whether the first pull from the account has come back yet, exposed to the
@@ -297,10 +301,12 @@ export function useScanSession({
   const latest = useRef(session);
   const applyRef = useRef(apply);
   const pausedRef = useRef(paused);
+  const closingRef = useRef(closing);
   useEffect(() => {
     latest.current = session;
     applyRef.current = apply;
     pausedRef.current = paused;
+    closingRef.current = closing;
   });
   /** Puts `next` on screen. `latest` moves with it, not on the next render: a
    * save already waiting its turn would send the scan from before, and a class
@@ -397,9 +403,10 @@ export function useScanSession({
             // What is on screen now: it may have changed since this was sent.
             const now = latest.current ?? state;
             const theirs = parseSession(remote.state);
-            if (!theirs && (pausedRef.current || !base.current)) {
+            if (!theirs && ((pausedRef.current && !closingRef.current) || !base.current)) {
               // Cleared there while this device is part-way through its own
-              // work (scanning, grading): that work goes up as a new scan.
+              // work (scanning, grading): that work goes up as a new scan. Not
+              // while it saves the class: the other device has saved it.
               revision.current = remote.revision;
               scan.current = "";
               agree(null);

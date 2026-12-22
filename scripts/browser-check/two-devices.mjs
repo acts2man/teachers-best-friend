@@ -360,6 +360,27 @@ await Promise.all([
     await one.save.click();
     ok(await until(() => a.session.state === null, 8000), "with the copy discarded, it saves on the first tap");
   }),
+  scenario("one picture under two students, open on two devices", async (make, ok) => {
+    const a = account({ state: matching(row(0, "Amelia R."), row(1, "Benjamin L.", { pageUploadIds: ["s0"] }), row(2, "Chloe M.")) });
+    const [one, two] = [await tab(await make(a)), await tab(await make(a))];
+    await one.choose(2, "Ella S.");
+    await one.page.waitForTimeout(2500);
+    ok(same(await one.whose(), [idOf("Amelia R."), idOf("Benjamin L."), idOf("Ella S.")]), "a correction on one device drops neither student");
+    await two.look();
+    ok(await until(async () => same(await two.whose(), [idOf("Amelia R."), idOf("Benjamin L."), idOf("Ella S.")])), "on the other one too");
+    await one.save.click();
+    ok(await until(() => one.page.getByText("3 students graded").count(), 8000), "and all three are saved");
+  }),
+  scenario("the class finished elsewhere while this one is saving", async (make, ok) => {
+    const a = account({ state: three() });
+    a.saveMs = 3000;
+    const one = await tab(await make(a));
+    await one.save.click();
+    await one.page.waitForTimeout(1200);
+    a.session = { ...a.session, revision: a.session.revision + 1, state: null };
+    ok(await until(() => one.page.getByText("Your other device finished this class").count(), 10000), "it says so");
+    ok(await until(async () => (await one.whose()).length === 0), "and the scan goes from the screen");
+  }),
   scenario("Start over beside pages it has not seen", async (make, ok) => {
     const a = account();
     const one = await tab(await make(a));
