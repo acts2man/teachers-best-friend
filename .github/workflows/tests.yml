@@ -57,15 +57,25 @@ jobs:
   # camera and matching work were found that way and neither would have been
   # caught by the suite above.
   #
-  # Not all of them run here -- the full set takes far too long for every push.
-  # This is the set that covers the paths where being wrong is SILENT: a page
-  # attached to the wrong student, work that disappears, or a button that looks
-  # like it did nothing. They assert on-screen position, not just that an
-  # element exists, because an element rendered below the fold passed a 148/148
-  # suite once.
+  # Every check runs, split over five machines so the job takes minutes, not the
+  # better part of an hour. It used to be a hand-kept list of 12 out of 78, and
+  # the check that proves the October data-loss fix (class-scan-other-classes)
+  # was not on it: it had stopped matching the app and nobody noticed for weeks.
+  # A new script in scripts/browser-check/ now joins by existing; leaving one
+  # out means adding it to SKIP below, with the reason.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      # One failing part must not hide what the others found.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    env:
+      # Not a real project. The sign-in pages need an address to be configured,
+      # and every request to it is answered by the checks themselves.
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_browser_checks
     steps:
       - uses: actions/checkout@v5
 
@@ -108,22 +118,33 @@ jobs:
       - name: Browser checks
         env:
           BASE_URL: http://127.0.0.1:3180
+          PART: ${{ matrix.part }}
+          PARTS: 5
+        # Not run here:
+        #   chromium, make-fixture    helpers, not checks.
+        #   add-student-work-camera   one of its 176 assertions ("412x915 2 math
+        #       slow: the camera button is in the viewport") is a scroll-timing
+        #       race that fails at random, here and on main. A gate that goes
+        #       red at random teaches everyone to ignore it. Make it wait for
+        #       the scroll to settle, then take it off this list.
         run: |
-          fail=0
-          # add-student-work-camera is deliberately NOT here yet. It is the
-          # richest check in the repo (176 assertions) but one of them --
-          # "412x915 2 math slow: the camera button is in the viewport" -- is a
-          # scroll-timing race that measured top=1095 on a failing run and 810
-          # on a passing one, on this branch AND on main. A gate that goes red
-          # at random is the furniture CLAUDE.md warns about, and it would
-          # teach everyone to ignore this job. Stabilise that assertion (wait
-          # for the scroll to settle rather than a fixed sleep), then add it.
-          for c in scan-safety class-scan-other-classes keep-matching add-student-work upload-reload page-mixup writing-class-set confirm-matches remove-student-photos rename-student failure-injection routes; do
+          SKIP="chromium make-fixture add-student-work-camera"
+          # The slowest first, so each machine gets one of them.
+          SLOW="scan-safety failure-injection back-to-assessments writing-class-set upload-reload keep-matching background-upload reread-confirm phone-overlap-audit grading-speed background-upload-failed confirm-bar-overlap"
+          for c in $SLOW; do
+            test -f "scripts/browser-check/$c.mjs" || { echo "SLOW names $c, which does not exist"; exit 1; }
+          done
+          rest=$(ls scripts/browser-check/*.mjs | xargs -n1 basename -s .mjs | grep -vxF "$(tr ' ' '\n' <<< "$SKIP $SLOW")")
+          mine=$(printf '%s\n' $SLOW $rest | awk -v p="$PART" -v n="$PARTS" '(NR - 1) % n == p - 1')
+          test -n "$mine" || { echo "no checks picked"; exit 1; }
+          echo "Part $PART of $PARTS:" $mine
+          failed=""
+          for c in $mine; do
             echo "::group::$c"
-            if node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; fail=1; fi
+            if timeout 900 node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; failed="$failed $c"; fi
             echo "::endgroup::"
           done
-          exit $fail
+          if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
 
       - name: Server log on failure
         if: failure()

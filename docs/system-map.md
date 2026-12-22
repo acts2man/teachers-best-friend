@@ -428,7 +428,7 @@ computer can share one scan. They are separate from the workspace.
 | AI request/response payloads | — | `scans.params/result` (48 hours) |
 | "Grade on their own" | — | `student_responses.graded_alone` (since `20261013120000`) |
 
-### 1.14 Production monitoring (built 2026-12-14, not yet live)
+### 1.14 Production monitoring (live since 14 Dec 2026; its database checks still need `MONITOR_TOKEN`)
 
 Nothing alerted anyone when production broke before this. `.github/workflows/production-monitor.yml`
 runs `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network and checks:
@@ -513,7 +513,8 @@ deletes anything the payload leaves out.
     workspaces through a model of the deletes; every `save({...w, students: …})` in
     `components/` is checked for the one-class list;
   - `tests/class-scan-keeps-other-classes.test.mjs`;
-  - `scripts/browser-check/class-scan-other-classes.mjs`, in CI since 22 Dec 2026: the real
+  - `scripts/browser-check/class-scan-other-classes.mjs`, in CI since 22 Dec 2026 (as every
+    script in that folder now is, bar those the `browser` job's SKIP list names): the real
     screen, two classes, reading what the save sends;
   - `tests/invariants/workspace-field-round-trip.test.mjs`, which pins the list of tables
     `sync_workspace` deletes from.
@@ -1056,6 +1057,20 @@ fails the whole save if one statement touches the same row twice.
   live unique indexes on `public.standards` after replaying every migration, the payload
   `distinct on`, the delete, and the catalog loader's de-duplication all use the same four
   fields). Proven on the database by `supabase/checks/custom-standards-round-trip.sql`.
+
+**R15. The app's own doors refuse, whatever the database would do.** A write from another
+website, an admin action by a non-admin, another teacher's file or scan in progress, and a
+call past the daily money cap are each turned away in our code first.
+- **Why:** `app/api/scans/session/route.ts` and the admin actions use the service role, where
+  row-level security does not apply. On 22 Dec 2026 five of these checks could be deleted
+  with the whole suite green.
+- **Enforced by:** `guardOrigin` first in every write route; `requireAdmin` /
+  `requireAppManager` first in every action in `app/admin/actions.ts`; the owner filters in
+  `lib/teacher-server.ts` and the scan-session route; `enforceSpendGate`; the typed email in
+  `app/api/account/delete/route.ts`.
+- **Guarded by:** `tests/write-routes-check-origin.test.mjs` and
+  `tests/owner-and-admin-gates.test.mjs`, which read the routes and actions from the source
+  tree so a new one is covered on arrival, and `tests/spend-gate.test.mjs`.
 
 ---
 
