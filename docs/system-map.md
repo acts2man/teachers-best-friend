@@ -19,7 +19,8 @@ same day `main` at `0d7195d` was confirmed serving by the Deployed version workf
 R4, G13, the writing rubric editor, points and the reteach Focus line re-checked 2026-12-22 against
 the readiness audit (merged as `bc1c313`, live the same day). R4's part order and written units,
 the pasted answer key and the gradebook's "Graded" column written the same day on
-`claude/project-thread-1b2606`, not yet merged.
+`claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
+and the two contradictions in R4 written the same day on the same branch, not yet merged.
 
 Contents:
 
@@ -907,6 +908,11 @@ unassigned is always allowed.
     the screen says so (`unplacedNumbers`).
   - A `match` that read no answer ("", "?", "[unreadable]") and a `blank` that came with an
     answer both contradict themselves, so both are Unsure, with the text kept (`readText`).
+  - Two more contradictions the real AI made in the live accuracy run (22 Dec 2026). A `match`
+    whose written answer (or choice letter) has the same shape as its final answer but other digits, and differs from
+    the key ("4x + 7" given as "2x+7", `misreadFinal`), is Unsure. An `other` that is a plain number
+    equal to the key ("1.25" for 5/4) stays "other", uncredited, but
+    no mistake is suggested for it.
   - A question that is missing, reported twice, or short of parts becomes Unsure
     (`teacher-workflow.ts:518-520`).
   - The verdict rules are in `lib/analyze-shared.ts:187-188`.
@@ -917,6 +923,7 @@ unassigned is always allowed.
     fractions, LaTeX `\frac`/`\dfrac`/mixed numbers, Unicode minus and `x =` prefixes, plus a
     check that skipped answers go to Unsure;
   - `tests/grading-followups.test.mjs`: swapped parts and wrong units;
+  - `tests/verdict-contradictions.test.mjs`: the two contradictions from the live run;
   - `tests/grading-lesson-audit.test.mjs`: empty matches, written "blanks", mixed numbers,
     powers, points, rubrics above 4 points;
   - `tests/sign-flip-latex.test.mjs`, `tests/grading-verdicts.test.mjs`,
@@ -1491,6 +1498,14 @@ Where a small change has the widest effect, roughly in order.
    `scripts/browser-check/lesson-plan-next.mjs`.
 
 ## Lesson Planning: data-driven follow-ups (Ricky, 7 and 13 Nov 2026; merged to `main` in #219)
+
+- **A wrong answer to a bare sum gets a note.** `lib/lesson-check.ts` works out practice and
+  exit-ticket questions that are only a sum ("What is 6 × 7?") in the browser (no AI, nothing
+  sent, nothing stored): "Check this answer: 6 × 7 is 42, not 48." beside the answer key, and a
+  line above the tabs. Word problems and sums inside worked answers are not judged: a rounded
+  step or a wrong sum printed on purpose looks the same as a slip, and a false alarm is worse
+  than a miss. No note is not a sign that an answer was checked. Tests:
+  `tests/lesson-check.test.mjs`, `scripts/browser-check/lesson-slips.mjs`.
 
 - **The page is the class's data, then two ways to act on it.** `/lessons` opens on the class
   super grid, then a green **Data-Driven Lesson Planning** block: **Reteach a Standard** (starts on

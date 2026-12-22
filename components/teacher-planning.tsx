@@ -104,6 +104,7 @@ import {
   lessonAudience,
   type LessonContent,
 } from "@/lib/teacher-lessons";
+import { arithmeticSlip, lessonSlips } from "@/lib/lesson-check";
 import { priorities } from "@/lib/teacher-data";
 import { MASTERY_LEVELS, lessonIntent as intentFrom } from "@/lib/mastery-levels";
 import { forStudents, lessonFocus } from "@/lib/teacher-class-analysis";
@@ -601,6 +602,7 @@ export function ReteachView() {
   const content = s
       ? custom || (hasCuratedLesson(s) ? lessonContent(s) : null)
       : null,
+    slips = content ? lessonSlips(content) : [],
     group =
       audience === "saved"
         ? students.filter((st) => savedPlan?.studentIds.includes(st.id))
@@ -1416,6 +1418,13 @@ export function ReteachView() {
                     }}
                   />
                 ) : (
+                <>
+                {slips.length > 0 && (
+                  <p className="slip-note lesson-slips" role="status">
+                    {slips.length === 1 ? "One printed answer looks wrong" : slips.length + " printed answers look wrong"}:{" "}
+                    {slips.map((x) => (x.section === "exit" ? "exit ticket" : "practice") + " question " + (x.index + 1)).join(", ")}. Check before you print. You can change an answer under Edit lesson.
+                  </p>
+                )}
                 <Tabs value={lessonTab} onValueChange={setLessonTab}>
                   <TabsList className="text-tabs">
                     <TabsTrigger value="lesson">Lesson flow</TabsTrigger>
@@ -1637,6 +1646,7 @@ export function ReteachView() {
                                 <MathText text={p.a} />
                               </div>
                             )}
+                            {answerKeys && <SlipNote item={p} />}
                           </div>
                         </article>
                       ))}
@@ -1659,6 +1669,7 @@ export function ReteachView() {
                             <details className="answer-detail">
                               <summary>Teacher answer key</summary>
                               <p><MathText text={p.a} /></p>
+                              <SlipNote item={p} />
                             </details>
                           </div>
                         </article>
@@ -1754,6 +1765,7 @@ export function ReteachView() {
                     </TabsContent>
                   )}
                 </Tabs>
+                </>
                 )}
                 <div className="ai-plan-cta">
                   <span className="soft-icon">
@@ -2448,6 +2460,12 @@ function ReteachStart({
   );
 }
 
+/** A sum in the printed answer that does not add up (lib/lesson-check.ts). */
+function SlipNote({ item }: { item: { q: string; a: string } }) {
+  const slip = arithmeticSlip(item);
+  return slip ? <p className="slip-note">Check this answer: {slip}</p> : null;
+}
+
 function LessonEditor({
   content,
   onChange,
@@ -2503,6 +2521,7 @@ function LessonEditor({
                 })
               }
             />
+            <SlipNote item={item} />
           </div>
           <button
             className="icon-button"
