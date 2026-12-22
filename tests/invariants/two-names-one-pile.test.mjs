@@ -210,3 +210,21 @@ test("the same children together in several piles are not lines printed on the s
   for (const students of [[], [student("ana", "Ana Lopez")], roster])
     for (const row of resolve([pile, pile, pile], students)) asked(row);
 });
+
+test("names in another alphabet are compared as written", () => {
+  assert.equal(resolve([["Ana Lopez", "Иван Петров"]])[0].unassigned, "mixed");
+  assert.equal(resolve([["李明", "王芳"]], [student("a", "李明"), student("b", "王芳")])[0].unassigned, "mixed");
+  assert.notEqual(resolve([["李明", "李明"]], [student("a", "李明")])[0].unassigned, "mixed");
+});
+
+test("the same words in another order are not always one child", () => {
+  for (const [a, b] of [["Juan Carlos Perez", "Carlos Juan Perez"], ["Ana Maria Lopez", "Maria Ana Lopez"], ["Ana de la Cruz", "Ana L."], ["Jose Garcia", "J"]])
+    assert.equal(resolve([[a, b]], [student("a", a)])[0].unassigned, "mixed", `${a} / ${b}`);
+});
+
+test("a line on every sheet asks nothing when students have two papers each, or few names were read", () => {
+  const two = roster.slice(0, 4).flatMap((s) => [[s.name, "Hope Always"], [s.name, "Hope Always"]]);
+  assert.ok(resolve(two).every((r) => r.studentId));
+  const few = [["Ana Lopez", "Hope Always", "Room Twelve"], ["Ben Carter", "Hope Always", "Room Twelve"], ...Array(4).fill(["", "Hope Always", "Room Twelve"])];
+  assert.ok(resolve(few).every((r) => r.unassigned !== "mixed"));
+});

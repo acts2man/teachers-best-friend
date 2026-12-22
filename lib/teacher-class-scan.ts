@@ -945,6 +945,9 @@ export function matchRosterStudent(
  * other's work was filed under him.
  */
 function maySamePerson(a: string, b: string, students: Student[], clear: boolean): boolean {
+  // Letters nameParts cannot read (Cyrillic, Chinese): the same as written, or
+  // not the same. Comparing nothing with nothing would make everyone one child.
+  if (!nameWords(a).length || !nameWords(b).length) return a.trim().toLowerCase() === b.trim().toLowerCase();
   if (clear && !sameWords(a, b) && !(givenNamesAgree(a, b) && familyNamesAgree(a, b))) return false;
   const ma = matchRosterStudent(a, students);
   const mb = matchRosterStudent(b, students);
@@ -959,15 +962,22 @@ function maySamePerson(a: string, b: string, students: Student[], clear: boolean
   return Math.max(rosterFit(a, b), rosterFit(b, a)) >= FUZZY_FLOOR;
 }
 
-/** The words of a name, a hyphen dividing two of them. */
-const nameWords = (name: string) => normalizeName(name.replace(/-/g, " ")).split(" ").filter(Boolean);
+/** The words of a name, a hyphen dividing two of them, without the "de la" of
+ * a family name (whose L is nobody's initial). */
+const PARTICLES = new Set(["de", "del", "la", "las", "los", "y"]);
+function nameWords(name: string): string[] {
+  const words = normalizeName(name.replace(/-/g, " ")).split(" ").filter(Boolean);
+  const own = words.filter((w) => !PARTICLES.has(w));
+  return own.length ? own : words;
+}
 
-/** The same words in any order ("Garcia Lopez, Jose", "Jose Garcia Lopez"), or
- * the same letters spaced differently ("GarciaLopez"). */
+/** The same words, family name first or last ("Garcia Lopez, Jose", "Jose Garcia
+ * Lopez"), or the same letters spaced differently ("GarciaLopez"). Not any
+ * order: Juan Carlos and Carlos Juan are two children. */
 function sameWords(a: string, b: string): boolean {
   const [x, y] = [nameWords(a), nameWords(b)];
   if (x.join("") === y.join("")) return true;
-  return x.length > 1 && [...x].sort().join(" ") === [...y].sort().join(" ");
+  return x.length === y.length && x.some((_, i) => [...x.slice(i), ...x.slice(0, i)].join(" ") === y.join(" "));
 }
 
 /** Whether every word of the shorter name is in the longer one, allowing an
@@ -976,7 +986,8 @@ function sameWords(a: string, b: string): boolean {
  * (givenNamesAgree). "Juan Li" and "Juan Reiz" are two children. */
 function familyNamesAgree(a: string, b: string): boolean {
   const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
-  if (short.length < 2) return true; // a given name alone fits any family name
+  // A given name alone fits any family name; a lone letter says too little.
+  if (short.length < 2) return short[0].length > 1 || long.length < 2;
   const fits = (x: string, y: string) => {
     const [s, l] = x.length <= y.length ? [x, y] : [y, x];
     return s === l || (s.length === 1 && l.startsWith(s)) || shortFormPair(x, y) ||
@@ -1178,16 +1189,18 @@ export function resolveScannedGroups(
       (s) => !!s && (m.score ?? 0) >= PREFILL_SCORE && givenNamesAgree(nm, s.name),
     );
   };
-  // Each of the three has a name of its own: the same three children together
-  // in three piles (a stack sorted by page number) are not three mottoes.
-  const besideOthers = (nm: string) =>
+  // And in two of them a name seen in fewer piles than the line: the same three
+  // children together in three piles (a stack sorted by page number) are not
+  // three mottoes.
+  const pilesWith = (nm: string) => groupsWithName.get(norm(nm))?.size ?? 0;
+  const besideOthers = (nm: string, rarer = false) =>
     [...(groupsWithName.get(norm(nm)) ?? [])].filter((g) =>
       allPiles[g].some((p) => {
         const other = nameOf.get(p)?.name.trim();
-        return !!other && norm(other) !== norm(nm) && groupsWithName.get(norm(other))?.size === 1;
+        return !!other && norm(other) !== norm(nm) && (!rarer || pilesWith(other) < pilesWith(nm));
       }),
     ).length;
-  const printed = (nm: string) => besideOthers(nm) > 2 && !onRoster(nm);
+  const printed = (nm: string) => besideOthers(nm) > 2 && besideOthers(nm, true) > 1 && !onRoster(nm);
 
   // The group's name is the best of its pages' reads, not simply the first with
   // text: a name unique to this group beats one that recurs across groups (the
