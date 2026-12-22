@@ -197,16 +197,16 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - **Banked progress.** Progress is saved after each batch as `{graded, nextBatch, scanId,
   layout, inFlight, jobs}` (`record()` in `gradePages`, `components/teacher-class-scan.tsx`), keyed by
   **whole-scan group index**. Batches run three at a time; `jobs` is **every** job sent and not
-  yet banked, each with the groups it was sent for, so a resume waits on all of them. (Until
+  yet banked (`jobsStillOut`), each with the groups it was sent for, so a resume waits on all of them. (Until
   22 Dec 2026 only the first batch not yet back was kept, in `scanId`/`inFlight`, which are still
   written for a tab running the older build; the other two were sent to the AI again.) `layout`
   is the body upload ids of every group those indexes refer to (`groupLayout`, `lib/scan-session.ts`).
 - **Resume.** `gradeCaptured` asks `planResume(progress, pageIds)` (`lib/scan-session.ts`):
   - `resume` only when the pages on screen are exactly the layout's pages in the same
     order; the run then uses the **saved** grouping, never one re-derived from the piles,
-    plans only the students not yet graded (`planRemainingBatches`, whole-scan numbering),
-    and waits on a saved job only if it was sent for exactly the students of a batch it
-    plans (`savedJobFor`). A waited-on job that fails is sent again at once. Since 14 Dec 2026
+    keeps each saved job's students together and waits on it, and plans afresh only the
+    students no usable job covers (`planResumedBatches`, whole-scan numbering). A job naming a
+    student who is already graded, unknown, or in another job is ignored. A waited-on job that fails is sent again at once. Since 14 Dec 2026
     (`storedScanReply`, `lib/scan-poll.ts`) that includes a job whose result the 48-hour
     `purge_scan_payloads` cleared: the poll route answers a `complete` row with no result as
     `failed` at once, where it used to answer `analyzing` until the browser's 13-minute
@@ -253,10 +253,14 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     same as two tabs polling.
   - **Retention.** The result goes in `scans.result` with the same 48-hour clear, counted from when
     the scan started. The provider's copy is deleted sooner than before.
-  - **The page-mixup check** (`pagesMayBelongElsewhere`) needs the name read on each pile, which is never
-    stored. The collector turns it into student ids itself (`seen_fits`, `keep_seen_fits`) and
-    `collectScan` puts them back on the result the teacher's return reads. They go the moment the
-    `class_scan_sessions` row does (trigger `class_scan_sessions_forget_seen_fits`).
+  - **The page-mixup check** (`pagesMayBelongElsewhere`) needs the name read on each pile, which is
+    never stored. `collectScan`, whoever called it, keeps which student ids it could be
+    (`scan_seen_fits`, `keep_seen_fits`) and puts them back on a stored result read later, so a
+    lost reply no longer skips the check either. Kept only for a job the scan in progress waits
+    on, and gone the moment its answers are banked, or the class is saved, started over or expires
+    (trigger `class_scan_sessions_forget_seen_fits`). `keep_seen_fits` answering "not wanted" also
+    stops a background collect that a save or start-over overtook, before it stores or charges
+    anything.
   - **What it does not do.** It does not send the batches that had not been sent yet: the browser
     still does that when the teacher returns. A job sent in the last second before the tab closed
     may not have reached the saved scan (800 ms debounce) and is then sent again, free to the teacher.
@@ -520,7 +524,8 @@ computer can share one scan. They are separate from the workspace.
 | AI provider's copy of a background response | Deleted automatically by the provider within ~10 min (`store: false`, `lib/analyze-server.ts`); we also delete it on collect/failure and stamp `scans.provider_deleted_at` (`app/api/analyze/[scanId]`). A poll that finds it gone (404/410) re-reads the scan and fails it (releasing its pages) only while it is still `analyzing` -- a parallel poll may have delivered it -- and skips the DELETE for the id it knows is gone. | `lib/provider-retention.ts`; migration `20261117023655_provider_deleted_at.sql`; one-time admin backfill `app/api/admin/provider-backfill` clears the pre-store:false backlog, skipping only a job that could still be in flight (`analyzing` **and** < 1h old) -- an `analyzing` orphan older than an hour (production has four, created Oct-Nov 2026) IS cleaned up -- ordering by `provider_delete_attempts` then age, and giving up on a row after 5 failed deletes (`gaveUp`). Completeness is two counts, not one: `remaining` (`provider_response_id is not null and provider_deleted_at is null and provider_delete_attempts < 5`, expect 0) and `given_up` (same but `>= 5`, expect 0; if >0, list the ids for a human). The regression runner fails a case whose poll 404/410s rather than polling forever. The provider's own abuse-monitoring logs follow its up-to-30-day API policy and are not ours to shorten. **No cron.** |
 | Lesson scans the browser never collected | Failed after > 1h, and the credit each owes released | A background lesson request returns its scan id in the POST response; if the browser loses that response (`status 0` -- a dropped connection, a slept phone) it never polls, so the row sits `status='analyzing'` forever and a credit stays spent (Ricky, 16 Nov 2026: flow scan `7108d98b…`). Client side, `generateAI` (`components/teacher-planning.tsx`) retries the **full** lesson by its captured scan id on a retryable failure (`resumeScan`, never on `job-failed`). Server side, admin `POST /api/admin/lesson-orphan-sweep` (`lib/lesson-orphan.ts`) looks at every stale (`stage='lesson'`, `analyzing`, no result, > 1h old) lesson scan. A charged `full` orphan (told apart by `billable`, not params) is failed and its own `gen:<id>` charge released, at any age. A lost `flow` version is failed, and the run's `full` credit released by `gen:<full scan id>` when that full is `complete` and billable, **only when the link is certain**: the flow's `params.lessonRun` is still there and the run's full is found. `purge_scan_payloads` wipes `params` nightly after 48 h, so a flow orphan older than that cannot be linked: it is **never failed or refunded by the sweep**, stays `analyzing`, and is reported in `needsReview: [{id, teacherId, createdAt}]` (dry run and apply) for a person to resolve by hand (e.g. Ricky's `7108d98b…`, whose run's full credit `gen:8b461293…` needs a manual release). Held rows stay first by age, so 200+ of them would block the batch -- a known follow-up. The credit is released **before** the scan is marked failed, so a crash between the two retries cleanly rather than stranding the credit. **Dry run by default** (projects `wouldFail`/`wouldRefund`, changes nothing); `?apply=1` writes (`failed`/`refunded`). Guarded on `released_at`, counted only on a real row change, repeatable, **no cron**, no migration. Does not touch the provider copy (`provider` retention owns that). |
 | `class_scan_sessions` | 7 days | 09:30 UTC job (above) |
-| `scan_collections` (background collector: scan, teacher and test ids, times; `seen_fits` = which student ids a pile's name could be) | 3 days; `seen_fits` goes as soon as the class is saved, started over or expires | `request_scan_collection` deletes old rows; trigger on `class_scan_sessions` |
+| `scan_collections` (background collector: scan, teacher and test ids, times) | 3 days | `request_scan_collection` deletes old rows |
+| `scan_seen_fits` (which student ids the name on a pile could be) | Until those answers are banked, or the class is saved, started over or expires (7 days) | trigger on `class_scan_sessions` |
 | `app_events` | 30 days | `20261012190000_app_events_and_regression_replay.sql:91-95` (09:50 UTC) |
 | Camera shots in IndexedDB | **No expiry** | `lib/scan-store.ts`; cleared on Done or Discard (`components/scan-camera.tsx:671`, `:688`, `:701`) |
 | Local scan draft | 7 days, checked only on read | `components/teacher-class-scan.tsx:99`, `:121` |

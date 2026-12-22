@@ -125,8 +125,9 @@ comes back (`docs/system-map.md` section 1.6). The same data, in the same place,
 48 hours from when the scan started; the AI provider's copy is deleted sooner. It is done only for
 a scan in progress the teacher has neither saved nor started over. The name read on each
 pile is not stored here either: only which of the teacher's students it could be
-(`scan_collections.seen_fits`, student ids), deleted with the scan in progress above --
-when the class is saved or started over, or after at most 3 days. The message between the
+(`scan_seen_fits`, student ids), deleted as soon as the teacher's own device has the answers,
+or the class is saved or started over, and in any case with the scan in progress above after
+7 days. The message between the
 database and the app holds a one-use code and a status word, nothing about a student.
 
 ### Deleting the whole account
