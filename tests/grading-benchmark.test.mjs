@@ -34,10 +34,10 @@ test("a model that calls everything a match: every blank and every provable diff
   const s = scoreRun(gradeWith(saysMatch));
   assert.equal(s.passed, false);
   assert.equal(s.missedCorrect, 0, "no right answer is held back");
-  // The 11 left are words, choices, "any number between", swapped parts and a wrong unit, which the app
+  // The 9 left are words, choices, "any number between" and an unsolved equation, which the app
   // cannot prove wrong. A rise means a guard was lost; a fall means one was gained
   // (lower this number).
-  assert.equal(s.falseCorrect, 11);
+  assert.equal(s.falseCorrect, 9);
   assert.ok(!s.misses.some((m) => m.truth === "blank" && m.settled === "correct"));
 });
 

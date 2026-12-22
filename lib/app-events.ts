@@ -373,7 +373,7 @@ export const clientEventSchema = z.object({
   scanId: z.string().max(80).regex(/^[A-Za-z0-9_-]*$/).optional(),
   // Small, structured facts only: numbers, booleans and short enum-like words.
   detail: z
-    .record(z.union([z.number(), z.boolean(), z.string().max(60).regex(/^[A-Za-z0-9_.:/ -]*$/)]))
+    .record(z.string(), z.union([z.number(), z.boolean(), z.string().max(60).regex(/^[A-Za-z0-9_.:/ -]*$/)]))
     .refine((d) => Object.keys(d).length <= 12)
     // Then narrower still: only known keys may carry a string, in their shape.
     .transform(scrubDetail)

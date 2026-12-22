@@ -17,7 +17,9 @@ same day `main` at `0d7195d` was confirmed serving by the Deployed version workf
 (run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) the scan-session save notice (§1.11) and the camera's lost-photo notices (§1.1) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged. Section 3 item 9 re-checked 2026-12-22 on Next 16.5.3 with its browser checks (PR #252).
 
 R4, G13, the writing rubric editor, points and the reteach Focus line re-checked 2026-12-22 against
-the readiness-audit branch `claude/project-thread-1b2606`, not yet merged.
+the readiness audit (merged as `bc1c313`, live the same day). R4's part order and written units,
+the pasted answer key and the gradebook's "Graded" column written the same day on
+`claude/project-thread-1b2606`, not yet merged.
 
 Contents:
 
@@ -594,7 +596,7 @@ asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from Gi
 
 - **Site up and current:** `GET /api/version` answers with a commit, and that commit is `main`
   once `main` is 30 minutes old (`checkSite`).
-- **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
+- **Smoke** (a check that cannot tell prints `UNPROVEN` and is not counted as passed): `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
   version" runs after a push).
 - **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`). With no
   Authorization header it answers check names and pass/fail only (`publicHealth`), remembered for
@@ -684,6 +686,10 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   `components/canonical-redirect.tsx`), except `/reset-password` and except while that browser holds
   an unfinished scan (`lib/unfinished-here.ts`): storage and sign-in belong to one address and do not
   follow. Changing it again: the runbook in `README.md`.
+- **A change to an account that does not exist is refused** (`NO_SUCH_ACCOUNT`) and leaves no audit line:
+  status, plan, admin and app-manager role (`20261222100000_missing_accounts_and_long_support_messages.sql`).
+  The same file caps a support message at 10,000 characters; the form stops there too
+  (`MAX_MESSAGE`, `lib/support-client.ts`).
 - **Every admin action that changes or reads out something writes its audit line first** and does
   not run if it cannot (`lib/admin-audit.ts`), unless the database function writes its own.
 - **On Netlify every page carries** a frame rule (`frame-ancestors 'self'`), `nosniff`, a referrer
@@ -883,6 +889,15 @@ unassigned is always allowed.
     different number of values (± counts as two) or "x is 5" vs "x is 6" is.
     A mixed number is the whole plus the fraction ("1 1/2" and "1½" are 3/2, never 11/2),
     and a power is its value ("10" is not "10^2") -- since the 22 Dec 2026 audit.
+    On a question whose wording asks for several things the order counts ("-3; 2" is not "2; -3"), except
+    for solutions that share a letter ("x = 2; x = -3") or answer one question
+    ("solve", "name two"; `partsInOrder`); the second solve of a key compares
+    the same way. The unit is also read from everything the student wrote (`wrongUnit`),
+    because the model is asked to leave units out of `finalAnswer`; an answer with a wrong
+    unit gets its own group, so credit for "12 cm³" never reaches "12 m³".
+    Pasted keys and typed student answers share one reader (`parseAnswerKey`). When a test
+    uses a number twice and the text does not give one answer for each, none is placed and
+    the screen says so (`unplacedNumbers`).
   - A `match` that read no answer ("", "?", "[unreadable]") and a `blank` that came with an
     answer both contradict themselves, so both are Unsure, with the text kept (`readText`).
   - A question that is missing, reported twice, or short of parts becomes Unsure
@@ -894,6 +909,7 @@ unassigned is always allowed.
   - `tests/invariants/never-correct-when-wrong.test.mjs`: a fuzz over integers, decimals,
     fractions, LaTeX `\frac`/`\dfrac`/mixed numbers, Unicode minus and `x =` prefixes, plus a
     check that skipped answers go to Unsure;
+  - `tests/grading-followups.test.mjs`: swapped parts and wrong units;
   - `tests/grading-lesson-audit.test.mjs`: empty matches, written "blanks", mixed numbers,
     powers, points, rubrics above 4 points;
   - `tests/sign-flip-latex.test.mjs`, `tests/grading-verdicts.test.mjs`,
