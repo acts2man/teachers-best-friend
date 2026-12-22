@@ -50,8 +50,11 @@
 
 /* The current product centers on one assignment and one student at a time. */
 :root { --teacher-focus: hsl(calc(158deg + var(--th)) calc(38% * var(--ts)) 25.3%); }
-.brand-mark {width:46px;height:46px;flex:0 0 46px;background:hsl(calc(80deg + var(--th)) calc(46% * var(--ts)) 94.9%);border-radius:12px;padding:4px;box-shadow:none}
-.brand-mark img {width:100%;height:100%;object-fit:contain}
+/* The logo (components/brand-logo.tsx). Fixed colors: never tinted by the theme. */
+.brand-logo{display:block;width:176px;max-width:100%}
+.brand-logo img{display:block;width:100%;height:auto}
+.brand-logo.on-dark{width:198px;padding:9px 12px;border-radius:12px;background:#fff}
+.auth-brand .brand-logo.on-dark{width:250px;padding:12px 16px;border-radius:14px}
 .workspace-content {max-width:1440px;padding:28px 34px 50px}
 .page-heading {margin-bottom:26px;align-items:flex-start}
 .page-heading h1 {font-size:clamp(1.75rem,2.5vw,2.2rem);line-height:1.2;letter-spacing:-.045em}
@@ -568,7 +571,6 @@ html[data-theme="blossom"]{--th:195deg;--ts:.85}
 html[data-theme="coral"]{--th:-115deg;--ts:.95}
 html[data-theme="honey"]{--th:-100deg;--ts:1}
 html[data-theme="slate"]{--th:65deg;--ts:.18}
-.brand-mark img{filter:hue-rotate(var(--th)) saturate(var(--ts))}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:6px}
 .theme-swatch{display:flex;flex-direction:column;gap:8px;padding:10px;border:2px solid hsl(calc(132deg + var(--th)) calc(10% * var(--ts)) 90.4%);border-radius:12px;background:#fff;text-align:left;transition:border-color .2s,transform .2s;cursor:pointer}
 .theme-swatch:hover{transform:translateY(-2px)}

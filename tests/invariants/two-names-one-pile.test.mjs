@@ -192,3 +192,46 @@ test("both papers of one student keep their pages on the student's record", () =
   const saved = C.applyScannedGroups(a, roster, "c1", [group("g0", ["u0"]), group("g1", ["u1"])]);
   assert.deepEqual(saved.assessment.studentUploadIds.ana, ["old", "u0", "u1"]);
 });
+
+test("one given name, two family names: two children, on the roster or not", () => {
+  for (const [a, b] of [["Juan Li", "Juan Reiz"], ["Maria Garcia", "Maria Guzman"], ["Maria Garcia", "Maria Garza"], ["Jose Li", "Jose Lin"], ["Ana Lopez Cruz", "Ana Lopez Vega"], ["Alexander Kim", "Alexa Kim"], ["Robert Kim", "Roberto Kim"]])
+    for (const students of [[student("a", a)], [student("b", b)], []])
+      assert.equal(resolve([[a, b]], students)[0].unassigned, "mixed", `${a} / ${b} with ${students.map((s) => s.name)}`);
+});
+
+test("one child with two family names, written in different ways, is asked nothing", () => {
+  for (const other of ["Jose G.", "J. Garcia", "Garcia Lopez, Jose", "Jose Garcia", "Jose Lopez", "Jose Garcia-Lopez", "Jose Garcla Lopez", "Jose GarciaLopez", "Jose"])
+    assert.equal(resolve([["Jose Garcia Lopez", other]], [student("j", "Jose Garcia Lopez")])[0].unassigned, undefined, other);
+  assert.equal(resolve([[["Ana Gonzalez", 96], ["Ana Gonzales", 90]]], [student("a", "Ana Gonzalez")])[0].studentId, "a");
+});
+
+test("the same children together in several piles are not lines printed on the sheet", () => {
+  const pile = ["Ana Lopez", "Ben Carter", "Cy Young"];
+  for (const students of [[], [student("ana", "Ana Lopez")], roster])
+    for (const row of resolve([pile, pile, pile], students)) asked(row);
+});
+
+test("names in another alphabet are compared as written", () => {
+  assert.equal(resolve([["Ana Lopez", "Иван Петров"]])[0].unassigned, "mixed");
+  assert.equal(resolve([["李明", "王芳"]], [student("a", "李明"), student("b", "王芳")])[0].unassigned, "mixed");
+  assert.equal(resolve([["Ana Lopez", "Иван Lopez"]])[0].unassigned, "mixed");
+  assert.notEqual(resolve([["李明", "李明"]], [student("a", "李明")])[0].unassigned, "mixed");
+});
+
+test("the same words in another order are not always one child", () => {
+  for (const [a, b] of [["Juan Carlos Perez", "Carlos Juan Perez"], ["Ana Maria Lopez", "Maria Ana Lopez"], ["Ana de la Cruz", "Ana L."], ["Jose Garcia", "J"], ["Jose Garcia", "Jose Martin"]])
+    assert.equal(resolve([[a, b]], [student("a", a)])[0].unassigned, "mixed", `${a} / ${b}`);
+});
+
+test("a line on every sheet asks nothing when students have two papers each, or few names were read", () => {
+  const two = roster.slice(0, 4).flatMap((s) => [[s.name, "Hope Always"], [s.name, "Hope Always"]]);
+  assert.ok(resolve(two).every((r) => r.studentId));
+  const few = [["Ana Lopez", "Hope Always", "Room Twelve"], ["Ben Carter", "Hope Always", "Room Twelve"], ...Array(4).fill(["", "Hope Always", "Room Twelve"])];
+  assert.ok(resolve(few).every((r) => r.unassigned !== "mixed"));
+});
+
+test("a first name alone is not the child of an initial and another family name", () => {
+  for (const [a, b, kids] of [["Jose", "J. Martin", ["Jose Garcia", "Juan Martin"]], ["Eli", "E. Martinez", ["Eli Garcia", "Ema Martinez"]], ["Ana", "A. Martin", ["Ana Lopez"]]])
+    for (const pile of [[a, b], [b, a]])
+      assert.equal(resolve([pile], kids.map((k) => student(k, k)))[0].unassigned, "mixed", pile.join(" / "));
+});

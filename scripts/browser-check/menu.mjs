@@ -107,7 +107,10 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     await page.goto(`${BASE}/lessons`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Or start from scratch" }).click();
     await page.waitForURL(/start=scratch/, { timeout: 8000 });
-    check((await page.locator(".page-tabs").count()) > 0, `${tag}: Or start from scratch opens the builder`);
+    // The address changes before the builder is drawn, so wait for it to appear.
+    const builder = page.locator(".page-tabs").first();
+    await builder.waitFor({ timeout: 8000 }).catch(() => {});
+    check(await builder.isVisible(), `${tag}: Or start from scratch opens the builder`);
 
     // Student Reports.
     const nav2 = await menu();

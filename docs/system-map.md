@@ -252,15 +252,17 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   can be split at `mixedAt`. Names count when read at ≥ 70%; at any confidence
   when they could be a rostered student; or, for a whole name (two words), at ≥ 40%. Every name
   is held against every other. Two clearly read names are one person only when the given name
-  is the same, a known short form or an initial (Alexander / Alejandra are two), so a misread
+  is the same, a known short form or an initial (Alexander / Alejandra are two) and the family
+  names agree, bar one letter (`familyNamesAgree`: Juan Li / Juan Reiz are two), so a misread
   letter in a child's own given name also asks. A line printed beside different names in three
   or more piles (`printed`, counted across the whole scan) is nobody's name, unless it is a
   rostered student's own. Undoing a page re-reads the question only while it is open: once the
   teacher has answered, the answer stands. Before, the most confident name won and the other child's pages were filed
   under it with no notice (a forgotten "Next student"). A split of such a row matches each half
-  by its own name, and asks again if a half still holds two. Known limit: two children who
-  share a given name and a surname that reads alike, only one of them on the roster; and a
-  second child who is off the roster and whose name was read shakily as one word only. `tests/invariants/two-names-one-pile.test.mjs`,
+  by its own name, and asks again if a half still holds two. Known limits: a second
+  child who is off the roster and whose name was read shakily as one word only; whose clearly read
+  family name is one letter from, or the start of, the first child's ("Martin" / "Martinez"); or
+  who wrote an initial that fits either of the first child's family names. `tests/invariants/two-names-one-pile.test.mjs`,
   `scripts/browser-check/unsure-papers.mjs`.
 - **A paper longer than the rest of a stack** (22 Dec 2026) whose extra pages start with one
   that has no name is marked `unassigned: "long"` and splits after the usual length
@@ -1434,6 +1436,19 @@ Where a small change has the widest effect, roughly in order.
   off a paper that starts with `=`, `+`, `-` or `@` stays text instead of running as a formula.
 - The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
   the legal drafts in `content/legal/` still do.
+
+## The logo (written 2026-12-22 against `claude/project-thread-7kp3xc`, built, not yet live)
+
+- Every on-screen logo is `BrandLogo` (`components/brand-logo.tsx`, one file:
+  `public/brand/gradelume-logo.png`): public header and footer, `/login`, `/reset-password`, the app
+  sidebar and its loading screen, and the admin sidebar. Its dark green letters vanish on the dark
+  panels, so those pass `plate`, which puts the logo on white in every color theme. The theme does
+  not tint it. The tab icon is `public/brand/gradelume-favicon.png`; home-screen icons are in
+  `public/icons/`. Guard: `tests/brand-logo.test.mjs`.
+- Only the logo changed. The written name is still "A Teacher's Best Friend" in page titles, the
+  installed app's name (its home-screen label is "Best Friend"), printed footers, the student report, the data export and the legal pages.
+
+---
 
 ## 4. Open gaps
 

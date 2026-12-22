@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/marketing/site-header";
 import { MarketingMotion } from "@/components/marketing/motion";
 import "../tbf-tokens.css";
 import "./marketing.css";
+import { BrandLogo } from "@/components/brand-logo";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -37,13 +38,8 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         <footer className="mk-footer">
           <div className="mk-wrap mk-footer-grid">
             <div className="mk-foot-brand">
-              <Link href="/" className="mk-brand" aria-label="A Teacher’s Best Friend — home">
-                <span className="mk-brand-mark">
-                  <img src="/brand/teacher-book.png" alt="" width="40" height="40" />
-                </span>
-                <span className="mk-brand-word">
-                  A Teacher’s <em>Best Friend</em>
-                </span>
+              <Link href="/" className="mk-brand" aria-label="GradeLume — home">
+                <BrandLogo />
               </Link>
               <p className="mk-foot-tagline">
                 Photograph the worksheet. See what to reteach. Built by two
