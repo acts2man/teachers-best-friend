@@ -31,6 +31,8 @@ await ctx.route("**/api/quota", r => r.fulfill({
 
 const page = await ctx.newPage();
 const errors = [];
+// Anything pushed here fails the run. Until 22 Dec 2026 it only printed.
+const problems = [];
 page.on("console", m => { if (m.type() === "error") errors.push(m.text().slice(0,180)); });
 page.on("pageerror", e => errors.push("UNCAUGHT: " + String(e).slice(0,180)));
 
@@ -46,6 +48,8 @@ const home = await look("/app");
 
 console.log("=== APP SHELL ===");
 console.log("h1:", home.h1);
+if (home.h1 !== "Your workspace") problems.push(`/app opened on "${home.h1}"`);
+if (!(await page.locator(".quota-meter").count())) problems.push("no credits meter on /app");
 console.log("sidebar links:", (await page.locator("nav a, .nav-link a, a.nav-link").allInnerTexts()).join(" | ").slice(0,200));
 console.log("quota meter present:", await page.locator(".quota-meter").count() > 0);
 if (await page.locator(".quota-meter").count()) {
@@ -68,6 +72,7 @@ for (const [text, expect] of DEST) {
     const v = await look(text);
     console.log(`OK    ${text.padEnd(18)} -> ${expect.padEnd(14)} h1="${v.h1}" (${v.chars} chars)`);
   } catch (e) {
+    problems.push(`${text} did not open ${expect}`);
     console.log(`FAIL  ${text.padEnd(18)} -> ${expect.padEnd(14)} ${String(e).split("\n")[0].slice(0,110)}`);
   }
 }
@@ -77,6 +82,7 @@ console.log("\n=== BUTTON-REACHED SCREENS ===");
 for (const p of ["/students","/scan","/diagnostics","/resources","/settings","/support"]) {
   await page.goto(BASE + p, { waitUntil: "networkidle", timeout: 25000 });
   const v = await look(p);
+  if (v.chars <= 300) problems.push(`${p} is nearly empty (${v.chars} chars)`);
   console.log(`${v.chars > 300 ? "OK   " : "THIN "} ${p.padEnd(14)} h1="${v.h1}" (${v.chars} chars)`);
 }
 
@@ -89,4 +95,9 @@ await page.screenshot({ path: join(OUT, "shot-students.png"), fullPage: false })
 console.log("\n=== CONSOLE ERRORS (excluding blocked supabase.co calls) ===");
 const real = errors.filter(e => !/supabase\.co|net::|Failed to fetch|ERR_|Failed to load resource/i.test(e));
 console.log(real.length ? real.join("\n") : "none");
+problems.push(...real);
 await browser.close();
+if (problems.length) {
+  console.log(`\n${problems.length} problem(s):\n${problems.join("\n")}`);
+  process.exit(1);
+}

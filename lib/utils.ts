@@ -32,3 +32,12 @@ export async function readJson(response: Response): Promise<any> {
     );
   }
 }
+
+/**
+ * Finish with an answer whose content is not wanted. One left unread, sent with
+ * no-store as every private answer is, keeps its connection open for as long as
+ * the page is (seen in Chromium, 22 Dec 2026).
+ */
+export function dropBody(response: Response): void {
+  void response.text().catch(() => {});
+}

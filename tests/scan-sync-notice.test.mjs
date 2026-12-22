@@ -104,7 +104,7 @@ function harness(answers) {
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method || "GET";
     calls.push(method);
-    const a = answers[method].shift();
+    const a = await answers[method].shift();
     if (a === "network") throw new TypeError("Failed to fetch");
     return { status: a.status, ok: a.status >= 200 && a.status < 300, json: async () => a.body };
   };
@@ -226,6 +226,48 @@ test("a device that keeps losing the conflict race is told on the second round",
   out = h.react.render(h.H.useScanSession, props);
   assert.deepEqual(h.calls, ["GET", "PUT", "PUT", "GET", "PUT", "PUT"]);
   assert.match(out.saveProblem, /isn’t reaching your account/, "second round: said");
+});
+
+// An answer the account gave before this device's own save or Start over, but
+// which arrives after it, is out of date (`writes` in the hook).
+const later = () => {
+  let land;
+  return [new Promise((r) => (land = r)), (body) => land({ status: 200, body })];
+};
+const empty = { status: 200, body: { state: null, revision: 0 } };
+
+test("an answer from before this device's save does not clear the screen", async () => {
+  const [slow, land] = later();
+  const h = harness({ GET: [empty, slow, empty, empty], PUT: [{ status: 200, body: { revision: 1 } }] });
+  const applied = [];
+  const props = { assessmentId: "a7", device: "d1", session: null, apply: (s) => applied.push(s), paused: false };
+  h.react.render(h.H.useScanSession, props);
+  await runTimers(h); // first look: nothing on the account, nothing here
+  const poll = h.timers.splice(0);
+  for (const t of poll) t(); // the second look is asked, and is slow
+  h.react.render(h.H.useScanSession, { ...props, session });
+  await runTimers(h); // meanwhile the teacher's page is saved
+  assert.equal(h.calls.at(-1), "PUT");
+  land({ state: null, revision: 0 });
+  for (let k = 0; k < 5; k++) await h.flush();
+  assert.deepEqual(applied, [], "the page just scanned stays on the screen");
+});
+
+test("a slow first look that Start over overtakes still leaves the next page saved", async () => {
+  const [slow, land] = later();
+  const h = harness({ GET: [slow, empty, empty], PUT: [{ status: 200, body: { revision: 1 } }], DELETE: [{ status: 200, body: {} }] });
+  const applied = [];
+  const props = { assessmentId: "a8", device: "d1", session, apply: (s) => applied.push(s), paused: false };
+  const out = h.react.render(h.H.useScanSession, props);
+  await runTimers(h); // the first look is asked, and is slow
+  await out.clear(); // Start over
+  const next = { ...session, piles: [[{ ...session.piles[0][0], key: "k2", bodyId: "b2", stripId: "s2" }]] };
+  h.react.render(h.H.useScanSession, { ...props, session: next }); // and a new page
+  land({ state: session, revision: 4 }); // the scan that was just cleared
+  for (let k = 0; k < 5; k++) await h.flush();
+  assert.deepEqual(applied, [], "the cleared scan does not come back");
+  await runTimers(h); // the next look counts as the first, so the page goes up
+  assert.equal(h.calls.filter((c) => c === "PUT").length, 1, h.calls.join());
 });
 
 test("the class-scan panel shows the save problem as an alert", () => {

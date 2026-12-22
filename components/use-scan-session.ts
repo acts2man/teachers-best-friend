@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dropBody } from "@/lib/utils";
 import {
   mergeSessions,
   parseSession,
@@ -126,6 +127,10 @@ export function useScanSession({
     pausedRef.current = paused;
   });
   const saving = useRef(false);
+  // Counts this device's own writes, when each starts and when it lands. A read
+  // that was asked for before one and answered after it describes an account
+  // that no longer exists, and `pull` drops it.
+  const writes = useRef(0);
   // A save that did not land, said out loud (lib/scan-sync-notice.ts), and
   // whether the next check should send the same scan again. Cleared by the
   // next save that lands.
@@ -152,6 +157,7 @@ export function useScanSession({
   const put = useCallback(
     async (first: ScanSession): Promise<void> => {
       saving.current = true;
+      writes.current++;
       let state = first;
       try {
         // Two tries: the second is the merge after a conflict.
@@ -161,7 +167,10 @@ export function useScanSession({
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ assessmentId, state, baseRevision: revision.current }),
           });
-          if (r.status === 503) return setAvailable(false);
+          if (r.status === 503) {
+            dropBody(r);
+            return setAvailable(false);
+          }
           if (r.status === 409) {
             // The other device saved first. Keep both sides' work and try again.
             const remote = (await r.json()) as Remote;
@@ -199,6 +208,7 @@ export function useScanSession({
         failed({ kind: "network" });
       } finally {
         saving.current = false;
+        writes.current++;
       }
     },
     [assessmentId, device, failedKey, failed],
@@ -206,6 +216,7 @@ export function useScanSession({
 
   const pull = useCallback(async () => {
     if (saving.current) return;
+    const asked = writes.current;
     // Settle the loaded flag and flag the error on EVERY way the account can
     // fail to answer -- the fetch throwing (offline), a non-ok status
     // (500/401/...), or a body that is not the JSON we expect (a proxy error
@@ -236,6 +247,7 @@ export function useScanSession({
       setErrorState(true);
       return;
     }
+    if (!r.ok) dropBody(r);
     if (r.status === 503) return setAvailable(false);
     if (!r.ok) {
       setLoadedState(true);
@@ -252,6 +264,11 @@ export function useScanSession({
     }
     try {
       setErrorState(false);
+      // Out of date (see `writes`): taken at its word, "nothing here" from before
+      // our first save wiped the pages off the screen, and the scan from before
+      // a "Start over" came back. The next check asks again, and
+      // counts as the first look if this one would have been.
+      if (writes.current !== asked) return;
       const first = !loaded.current;
       loaded.current = true;
       if (first) setLoadedState(true);
@@ -374,11 +391,14 @@ export function useScanSession({
     setSaveProblem("");
     revision.current = 0;
     markSynced(assessmentId, false);
+    writes.current++;
     if (!available) return;
     try {
-      await fetch(url, { method: "DELETE" });
+      await (await fetch(url, { method: "DELETE" })).text();
     } catch {
       // The row expires on its own after 7 days.
+    } finally {
+      writes.current++;
     }
   }, [url, available, assessmentId]);
 

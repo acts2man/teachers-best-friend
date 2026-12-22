@@ -1,5 +1,5 @@
 "use client";
-import { readJson } from "@/lib/utils";
+import { dropBody, readJson } from "@/lib/utils";
 
 /**
  * The teacher-facing view of the scan meter.
@@ -33,7 +33,10 @@ export function announceScanComplete() {
 export async function fetchQuota(): Promise<Quota | null> {
   try {
     const r = await fetch("/api/quota", { cache: "no-store" });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      dropBody(r);
+      return null;
+    }
     const d = await readJson(r);
     if (typeof d?.quota !== "number") return null;
     return {

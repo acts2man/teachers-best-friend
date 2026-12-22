@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { analyzeRequest, resumeScan, isRetryableAnalyzeError } from "@/lib/analyze-client";
 import { uploadFile, type UploadOptions } from "@/lib/upload-client";
-import { readJson } from "@/lib/utils";
+import { dropBody, readJson } from "@/lib/utils";
 import { splitForClassScan, uprightPage } from "@/lib/image-prep";
 import { isPdf, keepPdfMark, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
 import { PAGES_KEPT, describeFailure, useOnline } from "@/lib/connection";
@@ -1929,11 +1929,11 @@ export function ClassScanPanel({
   async function releaseStack(ids: string[]) {
     if (!ids.length) return;
     try {
-      await fetch("/api/scans/release", {
+      dropBody(await fetch("/api/scans/release", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ uploadIds: ids }),
-      });
+      }));
       setPaidIds((prev) => {
         const next = new Set(prev);
         for (const id of ids) next.delete(id);
