@@ -1,5 +1,13 @@
 import type { NextConfig } from "next";
 
+const SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+];
+
 const nextConfig: NextConfig = {
   // Netlify sets COMMIT_REF, BRANCH and CONTEXT during the build, not in the
   // function runtime, so /api/version read them as null. next.config runs at
@@ -18,6 +26,14 @@ const nextConfig: NextConfig = {
     // set at build scope in Netlify, alongside CONTEXT. Empty is handled as
     // "fail loud in production" -- see hostRefusal().
     CANONICAL_HOST: process.env.CANONICAL_HOST ?? "",
+  },
+  // Netlify only: the ChatGPT Sites build may be shown inside another page.
+  // No other site may put this app in a frame (an admin button could be clicked
+  // through one), and a page address -- which can carry a student id -- is not
+  // sent on to other sites.
+  async headers() {
+    if (!process.env.NETLIFY) return [];
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   /**
    * Redirects here run BEFORE routing, so a source that matches a real page

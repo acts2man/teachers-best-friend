@@ -120,6 +120,13 @@ async function loadPurge(fake) {
  * update by id, and Storage remove(). */
 function fakeSupabase(tables, bucket) {
   return {
+    // expired_documents_without_row (its SQL is proven by
+    // scripts/db/isolation-checks.sql): the files a test names as lost.
+    async rpc(name, { p_limit }) {
+      if (name !== "expired_documents_without_row") return { data: null, error: { message: "no such function " + name } };
+      const lost = (tables.lost ?? []).filter((p) => bucket.has("teacher-documents/" + p));
+      return { data: lost.slice(0, p_limit).map((object_path) => ({ object_path })), error: null };
+    },
     from(table) {
       const rows = tables[table];
       const q = { filters: [], lim: Infinity };
@@ -136,7 +143,7 @@ function fakeSupabase(tables, bucket) {
     },
     storage: {
       from(name) {
-        return { remove(paths) { for (const p of paths) bucket.delete(name + "/" + p); return Promise.resolve({ error: null }); } };
+        return { remove(paths) { const gone = paths.filter((p) => bucket.delete(name + "/" + p)); return Promise.resolve({ data: gone.map((n) => ({ name: n })), error: null }); } };
       },
     },
   };
@@ -199,6 +206,46 @@ test("a storage failure leaves the rows for the next run, stops after one pass, 
   assert.equal(body.teacher_uploads.more, true);
   assert.deepEqual(body.teacher_uploads.failures, ["teacher-documents: 503 from storage"]);
   assert.ok(tables.teacher_uploads.every((r) => r.purged_at === null), "nothing marked purged that is still there");
+});
+
+// 22 Dec 2026 audit: a file whose row was lost was invisible to the purge.
+test("the purge also removes old files that no upload row names, in as many batches as it takes", async () => {
+  const lost = Array.from({ length: 450 }, (_, i) => "t/lost" + i);
+  const tables = { teacher_uploads: [upload("u13", 13, Date.now())], uploads: [], lost };
+  const bucket = new Set([...lost, "t/u13"].map((p) => "teacher-documents/" + p));
+  const res = await (await loadPurge(fakeSupabase(tables, bucket)))(new Request("http://fake/"));
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.deepEqual(body.files_without_row, { due: 450, deleted: 450 });
+  assert.deepEqual([...bucket], ["teacher-documents/t/u13"]);
+});
+
+test("a lost file that cannot be removed is reported, not looped on", async () => {
+  const tables = { teacher_uploads: [], uploads: [], lost: ["t/a"] };
+  const fake = fakeSupabase(tables, new Set(["teacher-documents/t/a"]));
+  fake.storage.from = () => ({ remove: async () => ({ data: null, error: { message: "503 from storage" } }) });
+  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  assert.equal(res.status, 500);
+  assert.deepEqual((await res.json()).files_without_row.failures, ["503 from storage"]);
+});
+
+test("files Storage says nothing about, but did not remove, are a failed run", async () => {
+  const tables = { teacher_uploads: [], uploads: [], lost: ["t/a"] };
+  const fake = fakeSupabase(tables, new Set(["teacher-documents/t/a"]));
+  fake.storage.from = () => ({ remove: async () => ({ data: [], error: null }) });
+  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  assert.equal(res.status, 500);
+});
+
+test("one lost file that never goes does not keep the others past their time", async () => {
+  const lost = Array.from({ length: 450 }, (_, i) => "t/l" + i);
+  const bucket = new Set(lost.map((p) => "teacher-documents/" + p));
+  const fake = fakeSupabase({ teacher_uploads: [], uploads: [], lost }, bucket);
+  const real = fake.storage.from("teacher-documents");
+  fake.storage.from = () => ({ remove: (paths) => real.remove(paths.filter((p) => p !== "t/l0")) });
+  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  assert.equal(res.status, 500);
+  assert.deepEqual([...bucket], ["teacher-documents/t/l0"]);
 });
 
 test("the purge never touches the regression-fixtures bucket", async () => {

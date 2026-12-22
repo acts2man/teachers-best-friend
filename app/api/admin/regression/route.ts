@@ -9,6 +9,7 @@
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { auditAdmin } from "@/lib/admin-audit";
 import { BUILD_REF } from "@/lib/build-info";
 import { aiConfig, apiError, guardOrigin, HttpError, normalizeWorkspace } from "@/lib/teacher-server";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -64,6 +65,12 @@ export async function POST(request: Request) {
     if (!parsed.success) throw new HttpError(400, "That request isn't one the replay understands.");
     const b = parsed.data;
     const svc = createServiceClient();
+
+    // What spends money, or copies or removes a teacher's student work, goes on
+    // the audit log first. "step" and "finish-run" belong to a logged run.
+    if (b.action === "start-run") await auditAdmin(admin, "regression_start_run", "regression", null);
+    if (b.action === "copy-fixtures" || b.action === "create-cases" || b.action === "revoke")
+      await auditAdmin(admin, "regression_" + b.action.replace("-", "_"), "assessment", b.assessmentId);
 
     if (b.action === "summary") {
       const [{ data: cases }, { data: runs }] = await Promise.all([

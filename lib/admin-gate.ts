@@ -123,3 +123,22 @@ export async function currentIsAppManager(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Whether to show the "Grant app manager" button. Narrower than
+ * currentIsAppManager(): any admin may view an account, but the database lets
+ * only an app manager make another one (admin_set_app_manager), so an admin who
+ * is not one saw a button that always failed. Display-only, like the above.
+ */
+export async function currentCanGrantAppManager(): Promise<boolean> {
+  try {
+    const userId = await getSessionUserId();
+    if (!userId) return false;
+    const { data, error } = await supabaseAdmin().rpc("is_app_manager", {
+      p_user: userId,
+    });
+    return !error && Boolean(data);
+  } catch {
+    return false;
+  }
+}

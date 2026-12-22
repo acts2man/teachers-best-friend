@@ -109,6 +109,37 @@ Deno.serve(async () => {
     if (failures.length) out.failures = failures;
   }
 
+  // Files no live row names: the bytes were stored and the row was lost, or
+  // the row went and the file did not. The loop above can never see them, and
+  // the 14 days are promised for the photo, not for its row.
+  const orphans: Report = { due: 0, deleted: 0 };
+  report.files_without_row = orphans;
+  for (;;) {
+    const { data, error } = await db.rpc("expired_documents_without_row", { p_limit: BATCH });
+    if (error) {
+      orphans.error = error.message;
+      break;
+    }
+    const paths = ((data ?? []) as { object_path: string }[]).map((r) => r.object_path).filter(Boolean);
+    if (paths.length === 0) break;
+    orphans.due += paths.length;
+    const { data: removed, error: rmError } = await db.storage.from("teacher-documents").remove(paths);
+    if (rmError) {
+      orphans.failures = [rmError.message];
+      break;
+    }
+    const gone = removed?.length ?? 0;
+    orphans.deleted += gone;
+    // One that will not go is reported, but does not hold up the rest.
+    if (gone < paths.length) orphans.failures = [`${paths.length - gone} file(s) were not removed`];
+    if (gone === 0 || paths.length < BATCH) break;
+    // Out of time: stop, and let the next run carry on.
+    if (Date.now() - started > BUDGET_MS) {
+      orphans.more = true;
+      break;
+    }
+  }
+
   // A run that could not delete everything it was due to answers 500, so the
   // call's own record (net._http_response) shows it. pg_cron marks the job
   // "succeeded" either way: it only records that the request was sent.

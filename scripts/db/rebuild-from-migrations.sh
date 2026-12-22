@@ -90,5 +90,12 @@ if [ "$roundtrip" != "Rebuild check" ]; then
   exit 1
 fi
 echo "Workspace save/reload round trip on the rebuilt database: ok."
+# Two made-up teachers: neither may read or change anything of the other's, and
+# a reset or a deletion leaves nothing behind. Rolled back at the end.
+if ! "${PSQL[@]}" -d "$DB" -At -f "$ROOT/scripts/db/isolation-checks.sql" 2>"$WORK/err"; then
+  grep -v NOTICE "$WORK/err" >&2 || true
+  echo "FAILED: scripts/db/isolation-checks.sql" >&2
+  exit 1
+fi
 [ -n "${KEEP:-}" ] && echo "Server left running: psql -h $WORK -p $PORT -U postgres -d $DB"
 exit 0

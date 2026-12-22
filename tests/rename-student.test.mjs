@@ -50,7 +50,8 @@ test("caps the length like adding a student does", () => {
   const r = C.renameStudent(ws(), "s1", "x".repeat(200));
   assert.equal(r.ok, true);
   assert.equal(r.name.length, C.STUDENT_NAME_MAX);
-  assert.equal(C.STUDENT_NAME_MAX, 80);
+  // students_display_label_check: 1 to 60. At 80, a 61-character name failed the save.
+  assert.equal(C.STUDENT_NAME_MAX, 60);
 });
 
 test("refuses a blank name", () => {
