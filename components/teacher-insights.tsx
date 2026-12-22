@@ -1895,8 +1895,8 @@ export function StudentsView() {
                               plainCell(s.name).replace(/"/g, '""') +
                               '",' +
                               catalog
-                                // Percentages, for a gradebook: a writing score is its
-                                // share of the rubric's points, as recorded.
+                                // Percentages, for a gradebook: a 0–4 score is its
+                                // share of the points, as recorded.
                                 .map((c) => mastery(s, c.code, []) ?? "")
                                 .join(","),
                           )

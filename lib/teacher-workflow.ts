@@ -1759,7 +1759,8 @@ export function standardAverage4(a: Assessment, responses: StudentResponse[], co
  * A record from a Standards-Based test reads 0–4, from that test's confirmed
  * answers on the standard -- not from the stored whole percent, which can
  * cross a 0–4 cut when rounded (3.45 is stored as 86, which reads 3.4) --
- * falling back to the stored percent over 25 if the test is gone. A writing
+ * falling back to the stored percent over 25 if none are there. If the test
+ * itself is gone, the record reads as its plain percent. A writing
  * test's record reads as its 0–4 rubric score, in either mode (Troy, 22 Dec
  * 2026). Everything else reads as the percent it always did.
  */
@@ -1777,12 +1778,11 @@ export function evidenceShown(
  * The Standard Tracker's headline for one student and standard, so it never
  * contradicts the rows under it (#184 review). It averages the same latest
  * three records the percentage headline always has (masteryRaw). When every
- * one of them is from a Standards-Based test it reads 0–4 -- the mean of the
- * rows' own 0–4 values -- with the 0–4 level. Otherwise it stays a percentage,
- * and `mixed` says some of those records are 0–4 tests counted as score × 25,
- * `rubric` that some are writing scores counted at the same place in their
- * level (rubricPercent); the screen says either out loud. A level needs three
- * records, as before.
+ * one of them is a 0–4 score (Standards-Based or writing) it reads 0–4 -- the
+ * mean of the rows' own 0–4 values -- with the 0–4 level. Otherwise it stays a
+ * percentage, and `mixed` says some of those records are 0–4 scores, counted at
+ * the same place in their level (rubricPercent); the screen says so. A level
+ * needs three records, as before.
  */
 export function standardHeadline(
   w: Pick<Workspace, "assessments">,
@@ -1977,7 +1977,7 @@ export function progressOverTime(student: Student, tests: EvidenceTests): Progre
     .map(([date, day]) => ({
       date,
       // Averaged as Overall is, then one percentage line so that days compare:
-      // a day of writing alone is its 0–4 average at that rubric level.
+      // a day of 0–4 scores alone is their average at that rubric level.
       score: Math.round(averageScores(day.scores)!.percent),
       records: day.scores.length,
       standards: [...day.standards].sort(),

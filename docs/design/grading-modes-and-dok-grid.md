@@ -259,12 +259,12 @@ A student's standard score there mixes tests that may have been graded in differ
 - Evidence stays a percentage. An SBG test writes `average / 4 × 100`, which is exactly the mean of its `match` values, so `reconcileEvidence` does not change.
 - These screens keep percentage levels.
 
-**The cost:** a student at 2.5 is "Approaching" on the SBG test and "Beginning" (62.5%) on the heatmap. The alternative is a **class-wide** choice of how cross-test screens read: either all percentages or all 0–4. That needs a class setting (another column) and a rule for converting old percentage evidence to 0–4. This is Question A1 for Ricky.
+**The cost:** a student at 2.5 is "Approaching" on the SBG test and "Beginning" (62.5%) on the heatmap. The alternative is a **class-wide** choice of how cross-test screens read: either all percentages or all 0–4. That needs a class setting (another column) and a rule for converting old percentage evidence to 0–4. This was Question A1; see the answer in 1.6 above the first table.
 
 **Unchanged in both modes:**
 - alignment ("Standards alignment 90%" is about questions, not students);
 - name-match confidence;
-- the student card's 70% wording, until Question A1 is answered.
+- the student card's 70% count, which stays on plain percentages.
 
 ---
 
@@ -387,7 +387,7 @@ At 390px a five-column table (standard plus four DOK columns) leaves about 65px 
 
 **Grading modes**
 
-- **A1.** When a test is graded 0–4, should the **heatmap and student pages** (which mix many tests) also show 0–4? Or should they stay in percentages? If they stay in percentages, a student can be "Approaching" on the 0–4 test and "Beginning" on the heatmap for the same work, because the cut-offs are different. If they switch, we need one setting for the whole class, and we would convert older percentage tests to 0–4.
+- **A1 (superseded: each 0–4 record now reads at its own level, see 1.6).** When a test is graded 0–4, should the **heatmap and student pages** (which mix many tests) also show 0–4? Or should they stay in percentages? If they stay in percentages, a student can be "Approaching" on the 0–4 test and "Beginning" on the heatmap for the same work, because the cut-offs are different. If they switch, we need one setting for the whole class, and we would convert older percentage tests to 0–4.
 - **A2.** The AI can only say right, blank or "other". On a 0–4 test, every "other" answer will need you to pick 0, 1, 2 or 3 (answers grouped, so one tap per group). Is that fine? Or would you like the AI to *suggest* a score for you to confirm? Suggesting a score is new and we would need to test how often it is right.
 - **A3.** A test already graded with points (say 2 of 3 points) shows as the nearest whole score (3) when switched to 0–4, marked "converted -- check", until you confirm it. Is "nearest whole score" the right conversion?
 - **A4.** Should the mode be chosen when the test is set up, switchable later, or both? Should a new test start in the mode you used last?
@@ -413,7 +413,7 @@ Each item is one PR, with the "This is proven when" first and a test that fails 
 | G1 | The mode itself | `gradingMode` field, the migration in 1.5, the persistence-guard and round-trip tests, the rolled-back check file, and the switch on the test. Scores unchanged. |
 | G2 | Grading in 0–4 | Score and level functions that know the mode (SBG cuts in `lib/mastery-levels.ts` beside the percentage ones), 0–4 buttons in Grade by question and per answer, the "converted" marking. |
 | G3 | Every per-test screen and report in 0–4 | Everything in the 1.6 table, including CSV and printed reports. Browser check at phone and computer sizes. |
-| (G4) | Cross-test screens in 0–4 | Only if Ricky says yes to A1: a class setting (another column, same migration pattern) and converting percentage evidence. |
+| (G4) | Cross-test screens in 0–4 | Done without a class setting: each 0–4 record reads at its own level (see 1.6). |
 
 **DOK grid: 4 PRs.**
 
