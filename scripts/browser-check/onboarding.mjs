@@ -348,6 +348,54 @@ const endings = (phone) => [
     ok(!(await page.getByRole("dialog").count()), "the welcome does not come back up");
     ok(inOwn(state) && state.w.settings.onboarding.status === "skipped", "and the ending is saved");
   }),
+  run("tab closed part-way", phone, NEW, {}, async ({ page, state, ctx }, ok) => {
+    await makeClass(page);
+    await page.getByRole("button", { name: "Show me around" }).click();
+    await waitStep(page, "start");
+    ok(state.w.activeClassId === "demo" && state.w.settings.onboarding.status === "started", "is in the sample class while it runs");
+    await page.close();
+    const next = await ctx.newPage();
+    await next.goto(`${BASE}/scan`, { waitUntil: "domcontentloaded" });
+    await next.locator(".view-enter").waitFor();
+    await next.waitForTimeout(1200);
+    ok(inOwn(state) && state.w.settings.onboarding.status === "skipped" && !(await next.locator(".tour").count()), "opens in their own class next time");
+  }),
+  run("changing their mind during a slow save", phone, NEW, { delay: 1500 }, async ({ page, state }, ok) => {
+    await makeClass(page);
+    await page.getByRole("button", { name: "Show me around" }).click();
+    await page.keyboard.press("Escape");
+    ok(await page.getByRole("button", { name: "look around myself" }).isDisabled(), "the other answer waits");
+    await waitStep(page, "start");
+    await page.getByRole("button", { name: "End walkthrough" }).click();
+    await ended(page);
+    await page.waitForTimeout(800);
+    ok(inOwn(state) && state.w.settings.onboarding.status === "skipped", "and then it can be ended");
+  }),
+  run("someone else's left in the tab", phone, NEW, {}, async ({ page }, ok) => {
+    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => sessionStorage.setItem("gradelume:walkthrough", JSON.stringify({ step: "grid", at: Date.now() })));
+    await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+    await page.getByText("Welcome to GradeLume").waitFor();
+    ok(!(await page.locator(".tour").count()), "a new account gets its welcome first");
+  }),
+  run("shown around again from their own class", phone, { status: "skipped", at: NEW.at }, { workspace: { classes: [...fixture.classes, { id: "a", name: "A", grade: 4, framework: "California", demo: false }, { id: "b", name: "B", grade: 4, framework: "California", demo: false }], activeClassId: "b" } }, async ({ page, state }, ok) => {
+    await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+    await page.locator(".setup-list").getByRole("button", { name: "Show me around" }).click();
+    await waitStep(page, "start");
+    ok(state.w.activeClassId === "demo", "uses the sample class");
+    while ((await stepOf(page)) !== "go-classes") {
+      const id = await stepOf(page);
+      await settled(page);
+      await page.locator(".tour-actions .action").click();
+      await page.waitForFunction((was) => document.querySelector(".tour")?.getAttribute("data-step") !== was, id);
+      await page.waitForSelector(".tour-card");
+    }
+    await settled(page);
+    await page.getByRole("button", { name: "End walkthrough" }).click();
+    await ended(page);
+    ok(state.w.activeClassId === "b", "and goes back to the class they were in");
+    ok(!phone || !(await page.locator('[data-tour="nav-classes"]').isVisible()), "with the menu closed again");
+  }),
   run("started again from How to use", phone, { status: "skipped", at: NEW.at }, { delay: 700 }, async ({ page, state }, ok) => {
     await page.goto(`${BASE}/guide`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Start the walkthrough" }).click();

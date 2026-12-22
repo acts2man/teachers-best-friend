@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, Compass, Play } from "lucide-react";
-import { TOUR_PARTS, endOnboarding, ownClass, setupItems, withOnboarding, type SetupItem } from "@/lib/onboarding";
+import { TOUR_PARTS, endOnboarding, ownClass, restartWalkthrough, setupItems, withOnboarding, type SetupItem } from "@/lib/onboarding";
 import { frameworkOptions } from "@/lib/states";
 import type { GradingMode } from "@/lib/grading-mode";
 import { ClassGradingModeField } from "../grading-mode-choice";
 import { useTeacher } from "../teacher-context";
 import { Action, Modal, Pick } from "../teacher-shared";
-import { closeWelcome, setTour, useTour, useWelcomeClosed } from "./tour-store";
+import { closeWelcome, firstArrival, setTour, useTour, useWelcomeClosed } from "./tour-store";
 import { Walkthrough } from "./walkthrough";
 
 /** Welcome on a new account, and the walkthrough on any. One of these sits in the app shell. */
@@ -19,9 +19,19 @@ export function Onboarding() {
   useEffect(() => {
     if (readOnly && tour) setTour(null);
   }, [readOnly, tour]);
+  const status = w.settings.onboarding?.status;
+  useEffect(() => {
+    if (!firstArrival() || readOnly) return;
+    // The tab was closed part-way: that ended it, and they must not be left in
+    // the sample class.
+    if (status === "started" && !tour) void save(endOnboarding(w, "skipped"));
+    // Left in this tab by someone else, or never saved: the welcome comes first.
+    if (status === "new" && tour) setTour(null);
+    // Only what the app was opened with is looked at.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (readOnly) return null;
   if (tour) {
-    const status = w.settings.onboarding?.status;
     const stop = () => {
       // Off the sample test first, so the save does not make it the test to
       // pick up again on Overview (lib/last-worked-on.ts).
@@ -31,16 +41,16 @@ export function Onboarding() {
     const leave = () => {
       stop();
       // Someone having a second look has nothing to record.
-      if (status === "new" || status === "started") void save(endOnboarding(w, "skipped"));
+      if (status === "new" || status === "started") void save(endOnboarding(w, "skipped", tour.home));
     };
     const finish = async () => {
       stop();
-      await save(endOnboarding(w, "done"));
+      await save(endOnboarding(w, "done", tour.home));
       go("/app");
     };
     return <Walkthrough tour={tour} onMove={setTour} onLeave={leave} onFinish={tour.part ? leave : finish} />;
   }
-  if (closed || w.settings.onboarding?.status !== "new") return null;
+  if (closed || status !== "new") return null;
   return <Welcome />;
 }
 
@@ -51,9 +61,10 @@ export function useStartWalkthrough() {
     if (readOnly || busy) return;
     if (part) return setTour({ step: TOUR_PARTS.find((p) => p.part === part)!.first, part });
     // Saved before moving: the next screen starts from what is saved by then.
-    if (w.settings.onboarding?.status === "skipped") await save(withOnboarding(w, "started"));
+    // A teacher from before onboarding stays in the class they are in.
+    if (w.settings.onboarding) await save(restartWalkthrough(w));
     go("/app");
-    setTour({ step: TOUR_PARTS[0].first });
+    setTour({ step: TOUR_PARTS[0].first, home: w.activeClassId });
   };
 }
 
@@ -71,6 +82,8 @@ function Welcome() {
   const named = { ...w, settings: { ...w.settings, teacherName: teacher.trim(), school: school.trim() } };
 
   function skip() {
+    // Not across a save on its way: this one would be refused.
+    if (busy) return;
     closeWelcome();
     void save(endOnboarding(named, "skipped"));
   }
@@ -113,7 +126,7 @@ function Welcome() {
               <input value={school} maxLength={200} autoComplete="organization" onChange={(e) => setSchool(e.target.value)} />
             </label>
             <div className="welcome-actions">
-              <button type="button" className="welcome-skip" onClick={skip}>Skip setup</button>
+              <button type="button" className="welcome-skip" disabled={busy} onClick={skip}>Skip setup</button>
               <Action type="submit">Continue <ArrowRight size={16} /></Action>
             </div>
           </form>
@@ -134,7 +147,7 @@ function Welcome() {
             </label>
             <ClassGradingModeField value={mode} onChange={setMode} />
             <div className="welcome-actions">
-              <button type="button" className="welcome-skip" onClick={() => setPage("look")}>I’ll do this later</button>
+              <button type="button" className="welcome-skip" disabled={busy} onClick={() => setPage("look")}>I’ll do this later</button>
               <Action type="submit" disabled={busy || !name.trim()}>Create class <ArrowRight size={16} /></Action>
             </div>
           </form>
@@ -147,7 +160,7 @@ function Welcome() {
               <li><Check size={16} /> Stop whenever you like. You can start it again from How to use.</li>
             </ul>
             <div className="welcome-actions">
-              <button type="button" className="welcome-skip" onClick={skip}>I’ll look around myself</button>
+              <button type="button" className="welcome-skip" disabled={busy} onClick={skip}>I’ll look around myself</button>
               <Action disabled={busy} onClick={() => void begin()}><Play size={16} /> Show me around</Action>
             </div>
           </>

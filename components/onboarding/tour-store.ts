@@ -14,6 +14,8 @@ export type Tour = {
   back?: boolean;
   /** One part on its own, from How to use. */
   part?: string;
+  /** The class it was started from, to go back to. */
+  home?: string;
 };
 
 const KEY = "gradelume:walkthrough";
@@ -22,6 +24,7 @@ const KEEP_MS = 30 * 60 * 1000;
 
 let tour: Tour | null | undefined;
 let welcomeClosed = false;
+let arrived = false;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 
@@ -53,6 +56,13 @@ export function setTour(next: Tour | null) {
 export function closeWelcome() {
   welcomeClosed = true;
   tell();
+}
+
+/** True once for each time the app is loaded. */
+export function firstArrival(): boolean {
+  const first = !arrived;
+  arrived = true;
+  return first;
 }
 
 function subscribe(l: () => void) {

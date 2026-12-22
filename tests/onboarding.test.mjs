@@ -33,7 +33,7 @@ test("only a brand-new account starts as new", () => {
   assert.match(route, /async function firstWorkspace[\s\S]*?withOnboarding\(createDemoWorkspace\(\), "new"\)/);
   assert.equal(createDemoWorkspace().settings.onboarding, undefined, "the sample itself carries no status");
   const screen = readFileSync("components/onboarding/onboarding.tsx", "utf8");
-  assert.match(screen, /if \(readOnly\) return null;[\s\S]*?w\.settings\.onboarding\?\.status !== "new"\) return null/);
+  assert.match(screen, /if \(readOnly\) return null;[\s\S]*?status !== "new"\) return null/);
 });
 
 test("every step's target is in the app", () => {
@@ -72,14 +72,18 @@ test("a remembered step that no longer applies moves on", () => {
 test("finishing or skipping moves a new teacher to their own class, and an existing one nowhere", () => {
   const w = createDemoWorkspace();
   const fresh = O.withOnboarding({ ...w, classes: [...w.classes, own] }, "started", now);
-  const done = O.endOnboarding(fresh, "done", now);
+  const done = O.endOnboarding(fresh, "done", undefined, now);
   assert.equal(done.activeClassId, "mine");
   assert.equal(done.settings.onboarding.status, "done");
   assert.deepEqual(done.students, w.students);
-  const skipped = O.endOnboarding(fresh, "skipped", now);
+  const skipped = O.endOnboarding(fresh, "skipped", undefined, now);
   assert.deepEqual([skipped.activeClassId, skipped.settings.onboarding.status], ["mine", "skipped"]);
-  assert.equal(O.endOnboarding(O.withOnboarding(w, "started", now), "done", now).activeClassId, "demo", "no class of their own yet");
-  const old = O.endOnboarding({ ...w, classes: [...w.classes, own] }, "done", now);
+  assert.equal(O.endOnboarding(O.withOnboarding(w, "started", now), "done", undefined, now).activeClassId, "demo", "no class of their own yet");
+  const second = { ...own, id: "second" };
+  const again = O.restartWalkthrough({ ...skipped, classes: [...skipped.classes, second], activeClassId: "second" }, now);
+  assert.deepEqual([again.activeClassId, again.settings.onboarding.status], ["demo", "started"], "shown around again in the sample class");
+  assert.equal(O.endOnboarding(again, "done", "second", now).activeClassId, "second", "and back to the class it was started from");
+  const old = O.endOnboarding({ ...w, classes: [...w.classes, own] }, "done", undefined, now);
   assert.equal(old.activeClassId, "demo");
   assert.equal(O.showsSetup(old), false, "and gets no set-up list");
 });

@@ -117,7 +117,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - `name_strip`, `catalog` and `key_check` are free (`lib/page-ledger.ts:31`), within limits (§1.17).
 - A failed run releases only the pages it never graded: `ungradedReservations`
   (`lib/teacher-class-scan.ts:1251-1268`), applied at `components/teacher-class-scan.tsx:830`.
-- **What the teacher sees** (22 Dec 2026, built, not yet live). `components/credits-meter.tsx` shows the
+- **What the teacher sees** (22 Dec 2026, live since 22 Dec). `components/credits-meter.tsx` shows the
   balance at the top of the sidebar and, under 768px, in the top bar. It is the server's number:
   `/api/quota` calls `scan_quota_status()`, which counts with `current_period_scan_count()`, the same
   function `charge_pages` refuses on, so pages held for a running scan are already off it. It asks for
@@ -1574,7 +1574,9 @@ Where a small change has the widest effect, roughly in order.
   before this: it is offered the walkthrough on Overview and How to use, never sent through it.
 - **Welcome** (`components/onboarding/onboarding.tsx`): name and school, a first class, then the
   offer of a walkthrough. The class is saved while the sample class stays open; `endOnboarding` moves
-  the teacher to their own however it ends: declined, ended part-way or finished.
+  the teacher to their own however it ends: declined, ended part-way or finished, or the tab closed on it
+  (put right the next time the app is opened). Shown around again, they go into the sample class and
+  back to the class they came from.
 - **Never while viewing another teacher's account:** `readOnly` hides the welcome, the list and every
   start button, and drops a walkthrough left running in that tab.
 - **Walkthrough** (`walkthrough.tsx`; steps in `lib/onboarding.ts`): lights the element carrying the

@@ -24,6 +24,12 @@ export function withOnboarding(w: Workspace, status: OnboardingStatus, now: Date
   };
 }
 
+/** Shown around again: in the sample class, where there are tests to open. */
+export function restartWalkthrough(w: Workspace, now: Date = new Date()): Workspace {
+  const sample = w.classes.find((c) => c.demo);
+  return withOnboarding(sample ? { ...w, activeClassId: sample.id } : w, "started", now);
+}
+
 /** The first class the teacher made themselves, or null while there is only the sample. */
 export function ownClass(w: Pick<Workspace, "classes">) {
   return w.classes.find((c) => !c.demo) ?? null;
@@ -32,16 +38,18 @@ export function ownClass(w: Pick<Workspace, "classes">) {
 /**
  * Onboarding is over: finished, or skipped at any point. A new teacher standing
  * in the sample class is moved to their own, so their first real work never
- * lands among the made-up students. An existing teacher keeps the class they
- * were in, and is not handed a set-up list they never asked for.
+ * lands among the made-up students: back to `home`, the class they started it
+ * from, or their first. A teacher from before all this, with nothing recorded,
+ * keeps the class they are in and is not handed a set-up list they never asked
+ * for.
  */
-export function endOnboarding(w: Workspace, status: "skipped" | "done", now: Date = new Date()): Workspace {
+export function endOnboarding(w: Workspace, status: "skipped" | "done", home?: string, now: Date = new Date()): Workspace {
   if (!w.settings.onboarding) {
     const next = withOnboarding(w, status, now);
     return { ...next, settings: { ...next.settings, onboarding: { ...next.settings.onboarding!, hideSteps: true } } };
   }
   const active = w.classes.find((c) => c.id === w.activeClassId);
-  const own = ownClass(w);
+  const own = w.classes.find((c) => c.id === home && !c.demo) ?? ownClass(w);
   return withOnboarding(active?.demo && own ? { ...w, activeClassId: own.id } : w, status, now);
 }
 

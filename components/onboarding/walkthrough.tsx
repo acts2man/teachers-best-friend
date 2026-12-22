@@ -69,19 +69,19 @@ function placeCard(box: Box | null, w: number, h: number): CSSProperties {
   return { top: best!.top, left: best!.left };
 }
 
-/** Takes everything but the card, and what is to be tapped, out of reach of a
- * screen reader as the cover does for a finger. Gives back the way to undo it. */
-function isolate(keep: HTMLElement | null): () => void {
+/** Takes everything but the card, the app's messages, and what is to be tapped,
+ * out of reach of a screen reader as the cover does for a finger. Gives back
+ * the way to undo it. */
+function isolate(target: HTMLElement | null): () => void {
+  const keep = [target, ...document.querySelectorAll(".tour, section[aria-live]:has([data-sonner-toaster]), section[aria-label^=Notifications]")].filter((el) => el !== null);
   const off: Element[] = [];
-  for (let node: Element = keep ?? document.body; ; node = node.parentElement!) {
-    const around = node === document.body ? (keep ? [] : [...node.children]) : [...node.parentElement!.children].filter((x) => x !== node);
-    for (const el of around)
-      if (!el.classList.contains("tour") && !el.hasAttribute("inert")) {
-        el.setAttribute("inert", "");
-        off.push(el);
-      }
-    if (node === document.body || node.parentElement === document.body) break;
-  }
+  const hide = (el: Element) => {
+    if (keep.includes(el) || el.hasAttribute("inert")) return;
+    if (keep.some((k) => el.contains(k))) return [...el.children].forEach(hide);
+    el.setAttribute("inert", "");
+    off.push(el);
+  };
+  [...document.body.children].forEach(hide);
   return () => off.forEach((el) => el.removeAttribute("inert"));
 }
 
@@ -243,7 +243,11 @@ export function Walkthrough({ tour, onMove, onLeave, onFinish }: { tour: Tour; o
   }, [ready, step, wait]);
 
   // The end of the last step is the end of the walkthrough, however it is closed.
-  const end = lastStep ? onFinish : onLeave;
+  function end() {
+    // Not left open over the screen they carry on with.
+    setOpenMobile(false);
+    (lastStep ? onFinish : onLeave)();
+  }
   // The keyboard reaches the card and the lit thing, and nothing covered.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -265,7 +269,7 @@ export function Walkthrough({ tour, onMove, onLeave, onFinish }: { tour: Tour; o
   }, [step, end]);
 
   function next() {
-    if (lastStep) return onFinish();
+    if (lastStep) return end();
     // The same tap the teacher would have made, for one who would rather press Next.
     // Focus first: that is what opens a tab.
     if (step.tap && target.current && !lost) {
@@ -306,7 +310,7 @@ export function Walkthrough({ tour, onMove, onLeave, onFinish }: { tour: Tour; o
             <span style={{ width: ((index + 1) / steps.length) * 100 + "%" }} />
           </div>
           <div className="tour-actions">
-            {(!lastStep || wait === "slow") && <button type="button" className="tour-leave" onClick={onLeave}>End walkthrough</button>}
+            {(!lastStep || wait === "slow") && <button type="button" className="tour-leave" onClick={end}>End walkthrough</button>}
             {index > 0 && (
               <button type="button" className="tour-back" aria-label="Back" onClick={() => move(-1)}>
                 <ArrowLeft size={16} />
