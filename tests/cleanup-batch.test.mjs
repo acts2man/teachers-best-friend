@@ -162,7 +162,16 @@ test("Netlify serves the manifest as application/manifest+json", () => {
 // ---------------------------------------------------------------
 
 test("the marketing close says 36 free credits, not twenty", () => {
-  const page = readFileSync("app/(marketing)/page.tsx", "utf8");
-  assert.match(page, /Thirty-six credits free/);
-  assert.doesNotMatch(page, /Twenty credits free/);
+  // The close is a shared part since the December 2026 rebuild, on the home and teachers pages.
+  const close = readFileSync("components/marketing/desk-close.tsx", "utf8");
+  assert.match(close, /36 pages free every month/);
+  for (const f of ["page.tsx", "for-teachers/page.tsx"]) assert.match(readFileSync("app/(marketing)/" + f, "utf8"), /<DeskClose \/>/, f);
+  for (const f of [
+    "components/marketing/desk-close.tsx", "components/marketing/living-stack.tsx", "lib/marketing-plans.ts",
+    "app/(marketing)/page.tsx", "app/(marketing)/pricing/page.tsx", "app/(marketing)/for-teachers/page.tsx",
+  ]) {
+    const text = readFileSync(f, "utf8");
+    assert.doesNotMatch(text, /Twenty credits free/i, f);
+    for (const [, n] of text.matchAll(/(\d+) (?:pages|credits)[^.]{0,20}(?:free|every month)/g)) assert.equal(n, "36", f);
+  }
 });

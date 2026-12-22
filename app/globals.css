@@ -1182,6 +1182,7 @@ math.math-inline{font-size:1.1em;math-style:normal}
 
 /* The teaching-approach switch, now inside Lesson Flow. */
 .lesson-flow-approach{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.lesson-flow-approach .modality-tabs{margin-top:0}
 .lesson-flow-approach .eyebrow{font-size:12px;letter-spacing:.04em;color:#647069}
 
 /* Plan your Next Unit. */

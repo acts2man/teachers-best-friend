@@ -17,7 +17,7 @@ function Notice() {
   const deleted = useSearchParams().get("deleted") === "1";
   if (!deleted) return null;
   return (
-    <div className="mk-wrap" role="status">
+    <div className="m-notice" role="status">
       <p className="deleted-notice">
         <Check size={18} aria-hidden="true" />
         Your account and your classroom data have been deleted.

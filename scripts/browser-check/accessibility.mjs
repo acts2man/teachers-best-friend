@@ -113,7 +113,7 @@ const PAGES = [
   "/app", "/library", "/classes", "/lessons", "/reports?id=" + student, "/standards", "/guide", "/scan", "/diagnostics",
   "/students", "/students?id=" + student, "/resources", "/settings",
   ...["questions", "coverage", "key", "responses", "analysis"].map((t) => "/assessments?id=" + test + "&tab=" + t),
-  "/", "/contact",
+  "/", "/for-teachers", "/for-districts", "/pricing", "/contact", "/legal/privacy",
 ];
 
 try {

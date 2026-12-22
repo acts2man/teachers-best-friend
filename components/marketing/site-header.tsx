@@ -1,36 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 
 const LINKS = [
-  { href: "/#how", label: "How it works" },
-  { href: "/#privacy", label: "Privacy" },
-  { href: "/#pricing", label: "Pricing" },
-  { href: "/#districts", label: "For districts" },
+  { href: "/", label: "Home" },
+  { href: "/for-teachers", label: "For teachers" },
+  { href: "/for-districts", label: "For districts" },
+  { href: "/pricing", label: "Pricing" },
 ];
 
-/* The top bar is a thin hairline at rest; once the page scrolls it gains a
-   backdrop blur and a rule so it reads as a surface, not a stripe. Below
-   860px the nav folds into a menu so Sign in and every section stay
-   reachable. */
+/* A white bar that floats over every page, so it always reads as its own thing
+   whatever color is behind it. Below 900px the links fold into a menu. */
 export function SiteHeader() {
-  const [scrolled, setScrolled] = useState(false);
+  const path = usePathname();
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    const onResize = () => { if (window.innerWidth > 860) setOpen(false); };
+    const onResize = () => { if (window.innerWidth > 900) setOpen(false); };
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {
@@ -42,40 +34,28 @@ export function SiteHeader() {
   const close = () => setOpen(false);
 
   return (
-    <header className={`mk-header${scrolled || open ? " is-scrolled" : ""}${open ? " is-open" : ""}`}>
-      <div className="mk-wrap mk-nav">
-        <Link
-          href="/"
-          className="mk-brand"
-          onClick={close}
-          aria-label="GradeLume — home"
-        >
+    <header className={open ? "m-header is-open" : "m-header"}>
+      <div className="m-bar">
+        <Link href="/" className="m-brand" onClick={close} aria-label="GradeLume — home">
           <BrandLogo />
         </Link>
-        <nav aria-label="Main">
-          {LINKS.map((l) => <Link key={l.href} href={l.href}>{l.label}</Link>)}
+        <nav id="m-menu" aria-label="Main">
+          {LINKS.map((l) => (
+            <Link key={l.href} href={l.href} onClick={close} aria-current={path === l.href ? "page" : undefined}>{l.label}</Link>
+          ))}
+          <Link href="/login" className="m-signin" onClick={close}>Sign in</Link>
         </nav>
-        <div className="mk-nav-actions">
-          <Link href="/login" className="mk-login">Sign in</Link>
-          <Link href="/signup" className="btn btn-mark btn-sm">Start free</Link>
-          <button
-            type="button"
-            className="mk-menu-btn"
-            aria-expanded={open}
-            aria-controls="mk-mobile-nav"
-            aria-label={open ? "Close menu" : "Open menu"}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
-      <div id="mk-mobile-nav" className="mk-mobile-nav" hidden={!open}>
-        <nav aria-label="Main, mobile">
-          {LINKS.map((l) => <Link key={l.href} href={l.href} onClick={close}>{l.label}</Link>)}
-          <Link href="/login" onClick={close}>Sign in</Link>
-        </nav>
-        <Link href="/signup" className="btn btn-mark" onClick={close}>Start free — 36 pages</Link>
+        <Link href="/signup" className="m-btn m-go" onClick={close}>Start free</Link>
+        <button
+          type="button"
+          className="m-burger"
+          aria-expanded={open}
+          aria-controls="m-menu"
+          aria-label={open ? "Close menu" : "Open menu"}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+        </button>
       </div>
     </header>
   );
