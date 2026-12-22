@@ -947,7 +947,8 @@ export function matchRosterStudent(
 function maySamePerson(a: string, b: string, students: Student[], clear: boolean): boolean {
   // Letters nameParts cannot read (Cyrillic, Chinese): the same as written, or
   // not the same. Comparing nothing with nothing would make everyone one child.
-  if (!nameWords(a).length || !nameWords(b).length) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  const unread = (n: string) => !nameWords(n).length || /(?!\p{Script=Latin})\p{L}/u.test(n);
+  if (unread(a) || unread(b)) return a.trim().toLowerCase() === b.trim().toLowerCase();
   if (clear && !sameWords(a, b) && !(givenNamesAgree(a, b) && familyNamesAgree(a, b))) return false;
   const ma = matchRosterStudent(a, students);
   const mb = matchRosterStudent(b, students);
@@ -955,7 +956,9 @@ function maySamePerson(a: string, b: string, students: Student[], clear: boolean
   const ids = (m: RosterMatch) => (m.student ? [m.student.id] : (m.candidates ?? []).map((c) => c.id));
   if (ids(ma).some((id) => ids(mb).includes(id))) return true;
   if (ids(ma).length && ids(mb).length && strong(ma) && strong(mb)) return false;
-  if (clear) return true;
+  // Whole names agree word by word. A lone word beside an initial does not say
+  // enough ("Jose" and "J. Martin"), so it is still held to the spelling below.
+  if (clear && Math.min(nameWords(a).length, nameWords(b).length) > 1) return true;
   // "Maria Garcia" and "Maria Garcia Lopez": one family name left off.
   const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
   if (short.length > 1 && short[0] === long[0] && short.every((w) => long.includes(w))) return true;
