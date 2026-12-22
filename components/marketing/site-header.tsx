@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 
 const LINKS = [
   { href: "/#how", label: "How it works" },
@@ -47,15 +48,9 @@ export function SiteHeader() {
           href="/"
           className="mk-brand"
           onClick={close}
-          aria-label="A Teacher’s Best Friend — home"
+          aria-label="GradeLume — home"
         >
-          <span className="mk-brand-mark">
-            {/* same asset as the sign-in page and the app sidebar */}
-            <img src="/brand/teacher-book.png" alt="" width="40" height="40" />
-          </span>
-          <span className="mk-brand-word">
-            A Teacher’s <em>Best Friend</em>
-          </span>
+          <BrandLogo />
         </Link>
         <nav aria-label="Main">
           {LINKS.map((l) => <Link key={l.href} href={l.href}>{l.label}</Link>)}

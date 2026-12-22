@@ -1419,6 +1419,19 @@ Where a small change has the widest effect, roughly in order.
 
 ---
 
+## The logo (written 2026-12-22 against `claude/project-thread-7kp3xc`, built, not yet live)
+
+- Every on-screen logo is `BrandLogo` (`components/brand-logo.tsx`, one file:
+  `public/brand/gradelume-logo.png`): public header and footer, `/login`, `/reset-password`, the app
+  sidebar and its loading screen, and the admin sidebar. Its dark green letters vanish on the dark
+  panels, so those pass `plate`, which puts the logo on white in every color theme. The theme does
+  not tint it. The tab icon is `public/brand/gradelume-favicon.png`; home-screen icons are in
+  `public/icons/`. Guard: `tests/brand-logo.test.mjs`.
+- Only the logo changed. The written name is still "A Teacher's Best Friend" in page titles, the
+  installed app's name (its home-screen label is "Best Friend"), printed footers, the student report, the data export and the legal pages.
+
+---
+
 ## 4. Open gaps
 
 These are ways the code breaks the rules today. Each one is reproduced or confirmed by
