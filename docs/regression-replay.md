@@ -6,6 +6,8 @@ change is measured on the founders' actual papers before anyone says it worked.
 It runs **inside the app**, on the server, with the OpenAI key that already lives in the
 Netlify environment. Nothing runs in GitHub Actions and no key is stored anywhere new.
 The old golden-set workflow is retired (`scripts/golden-set/README.md`).
+A made-up class with known answers, run from a computer instead of the app, is in
+`scripts/grading-benchmark/README.md`.
 
 ## What a case is
 
