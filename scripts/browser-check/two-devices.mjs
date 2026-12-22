@@ -378,8 +378,18 @@ await Promise.all([
     await one.save.click();
     await one.page.waitForTimeout(1200);
     a.session = { ...a.session, revision: a.session.revision + 1, state: null };
-    ok(await until(() => one.page.getByText("Your other device finished this class").count(), 10000), "it says so");
+    ok(await until(() => one.page.getByText("so this one stopped").count(), 10000), "it says so");
     ok(await until(async () => (await one.whose()).length === 0), "and the scan goes from the screen");
+  }),
+  scenario("a scan that comes back after it was saved, then corrected", async (make, ok) => {
+    const a = account({ state: three() });
+    // Saved to Amelia before; now matched to Ella.
+    a.workspace = { ...base, assessments: base.assessments.map((x) => (x.id === "ela-demo" ? { ...x, studentUploadIds: { ...x.studentUploadIds, [idOf("Amelia R.")]: ["s0"] } } : x)) };
+    const one = await tab(await make(a));
+    await one.choose(0, "Ella S.");
+    await one.page.waitForTimeout(1200);
+    await one.save.click();
+    ok(await until(() => one.page.getByText("The same pages are saved to two students: Amelia R. and Ella S.").count(), 10000), "both students are named");
   }),
   scenario("Start over beside pages it has not seen", async (make, ok) => {
     const a = account();

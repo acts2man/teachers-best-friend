@@ -899,14 +899,13 @@ export function writingRowSaved(
   return pageUploadIds.every((id) => saved.has(id));
 }
 
-/** True when these pages are saved to `studentId` and to someone else as well:
- * two devices gave one paper to two students. */
-export function pagesFiledTwice(a: Assessment, studentId: string, pageUploadIds: string[]): boolean {
-  const has = (id: string) => {
-    const saved = a.studentUploadIds?.[id] ?? [];
-    return pageUploadIds.some((page) => saved.includes(page));
-  };
-  return has(studentId) && Object.keys(a.studentUploadIds ?? {}).some((id) => id !== studentId && has(id));
+/** Whoever else these pages are saved to, when they are saved to `studentId`:
+ * a match corrected after the first save leaves the work with both. All the
+ * pages, not some: identical blank pages share one id across a class. */
+export function alsoFiledTo(a: Assessment, studentId: string, pageUploadIds: string[]): string[] {
+  const all = a.studentUploadIds ?? {};
+  const has = (id: string) => pageUploadIds.length > 0 && pageUploadIds.every((page) => all[id]?.includes(page));
+  return has(studentId) ? Object.keys(all).filter((id) => id !== studentId && has(id)) : [];
 }
 
 /** True once the teacher has confirmed every rubric dimension for this student. */

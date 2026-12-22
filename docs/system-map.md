@@ -593,8 +593,11 @@ computer can share one scan. They are separate from the workspace.
     looked for before each essay is filed and before the scan is cleared (`changedPapers`): that
     paper is left on screen and the teacher is told, with whose scores to check if it was already
     saved. A device that wakes to find the class finished on the other one files nothing more
-    (`sayFinished`), and names any student whose pages were also saved to someone else
-    (`pagesFiledTwice`). Its own late save does not put the class back (`closing`), and it leaves
+    (`sayFinished`). After every save, pages also saved to a student they are no longer matched to
+    are named, with both students (`sayFiledTwice`): a match corrected after a part-way save leaves
+    the work with both. A "new" row saved
+    twice adds the child twice and is named the same way: it may be another child of that name. Its
+    own late save does not put the class back (`closing`, also while a page is being added over a matching), and it leaves
     the note of a device that took over;
   - a poll asked before one of this device's own saves or clears, and answered after it, is
     dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the

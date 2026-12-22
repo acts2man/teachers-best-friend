@@ -69,7 +69,7 @@ import { alignRows, alignRun } from "@/lib/scan-merge";
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
 import { Action, Pick, Pill, SectionTitle, Score } from "./teacher-shared";
-import { activeQuestions, confirmedGradesAtRisk, foldWritingStudent, pagesFiledTwice, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
+import { activeQuestions, confirmedGradesAtRisk, alsoFiledTo, foldWritingStudent, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { classroomColors, reconcileEvidence } from "@/lib/teacher-data";
 import { isWritingAssessment } from "@/lib/ela";
@@ -594,7 +594,9 @@ export function ClassScanPanel({
     // now change under the camera (background upload), and the other
     // device's copy must not replace them mid-way.
     paused: adding || scanning || saving || cameraOpen || pendingUploads > 0,
-    closing: saving,
+    // Its matching was saved there: a page still being added here goes up by
+    // itself. Pages being graded here were not in it, and go up whole.
+    closing: saving || (!scanning && !!groups),
   });
   // ---- The page header's "+ Add student work" -----------------------------
   // No stored request, counter or ack. This panel hands the parent an opener
@@ -2561,6 +2563,7 @@ export function ClassScanPanel({
       sayChanged(moved, old, "Score");
       return;
     }
+    sayFiledTwice(savedAssessment, rows);
     const scored = graded + alreadyScored;
     const failed = rows.length - scored;
     if (outOfScans) {
@@ -2759,12 +2762,25 @@ export function ClassScanPanel({
     await reload();
     const { workspace } = latestSaved();
     const saved = workspace.assessments.find((x) => x.id === a.id) ?? a;
-    const twice = rows
-      .filter((r) => r.studentId && pagesFiledTwice(saved, r.studentId, r.pageUploadIds))
-      .map((r) => workspace.students.find((x) => x.id === r.studentId)?.name ?? "Unnamed student");
-    toast.info("Your other device finished this class, so this one stopped. The students saved so far are kept.");
-    if (twice.length)
-      toast.warning("Check the scores of " + twice.join(", ") + ": the same pages were saved to another student on your other device.", {
+    toast.info("Your other device saved or cleared this class, so this one stopped. The students saved so far are kept.");
+    sayFiledTwice(saved, rows);
+  }
+
+  /** A match corrected after its first save (a reload part-way, or the other
+   * device) leaves the work with both students, and only the teacher knows
+   * whose scores are to go. So does a "new" row saved a second time: it may be
+   * the child added before, or another of the same name, so it is not guessed. */
+  function sayFiledTwice(saved: Assessment, rows: { studentId: string | null; pageUploadIds: string[] }[]) {
+    const names = new Map(latestSaved().workspace.students.map((s) => [s.id, s.name]));
+    const pairs = rows.flatMap((r) => {
+      if (!r.studentId) return [];
+      // One picture the teacher gave to two students here is no mistake.
+      const meant = new Set(rows.filter((x) => x.pageUploadIds.some((id) => r.pageUploadIds.includes(id))).map((x) => x.studentId));
+      const others = alsoFiledTo(saved, r.studentId, r.pageUploadIds).filter((id) => !meant.has(id) && names.has(id));
+      return others.length ? [[...others, r.studentId].map((id) => names.get(id) ?? "Unnamed student").join(" and ")] : [];
+    });
+    if (pairs.length)
+      toast.warning("The same pages are saved to two students: " + pairs.join("; ") + ". Check whose they are, and their scores.", {
         duration: Infinity,
       });
   }
@@ -2826,6 +2842,10 @@ export function ClassScanPanel({
       return;
     }
     if (ok) {
+      sayFiledTwice(
+        result.assessment,
+        kept.map((g, i) => ({ studentId: result.createdFor.get(i)?.id ?? g.studentId, pageUploadIds: g.pageUploadIds })),
+      );
       // Pages no row covers -- the rest of a run that stopped part-way, or
       // pages the other device added mid-grade -- are kept for the next
       // grading instead of cleared with the rest (G1).
