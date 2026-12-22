@@ -1766,6 +1766,64 @@ export function planRemainingBatches(
   }));
 }
 
+/** A grading request already sent: its id, and the whole-scan groups it was
+ * sent for, in the order it numbers its answers. */
+export type SentJob = { scanId: string; groups: number[] };
+
+/**
+ * The batches of a resumed run, and the job each is already waiting on (or
+ * null: still to send). Jobs already sent keep the students they were sent for
+ * and only the rest is planned afresh. Planning everything afresh and looking
+ * for a job that matched dropped most of them: with fewer students left the
+ * planner may pick another request size, no batch then matched, and the papers
+ * went to the AI again (review of the background collector, 22 Dec 2026).
+ *
+ * A job is used only if every one of its groups exists, is not graded yet and
+ * is in no other job; anything else is ignored and its students planned afresh.
+ */
+export function planResumedBatches(
+  pageGroups: number[][],
+  pageUploadIds: string[],
+  questionCount: number,
+  graded: GradedGroup[],
+  sent: SentJob[],
+  pageBytes: (number | undefined)[] = [],
+): { batches: ScanBatch[]; waitOn: (string | null)[] } {
+  const taken = new Set(graded.map((g) => g.group));
+  const waiting: { batch: ScanBatch; scanId: string | null }[] = [];
+  for (const job of sent) {
+    const usable =
+      job.groups.length > 0 &&
+      new Set(job.groups).size === job.groups.length &&
+      job.groups.every((g) => g in pageGroups && !taken.has(g));
+    if (!usable) continue;
+    const uploadIds: string[] = [];
+    const groups = job.groups.map((g) => pageGroups[g].map((page) => uploadIds.push(pageUploadIds[page]) - 1));
+    waiting.push({ batch: { uploadIds, groups, groupIndexes: job.groups }, scanId: job.scanId });
+    job.groups.forEach((g) => taken.add(g));
+  }
+  const rest = planRemainingBatches(
+    pageGroups,
+    pageUploadIds,
+    questionCount,
+    [...taken].map((group) => ({ group, responses: [] })),
+    pageBytes,
+  );
+  const all = [...waiting, ...rest.map((batch) => ({ batch, scanId: null }))].sort(
+    (a, b) => a.batch.groupIndexes[0] - b.batch.groupIndexes[0],
+  );
+  return { batches: all.map((x) => x.batch), waitOn: all.map((x) => x.scanId) };
+}
+
+/** The jobs to save with the progress: every one sent whose students are not
+ * all banked. `sent` holds the id of each batch's request, by batch. */
+export function jobsStillOut(batches: ScanBatch[], sent: Map<number, string>, banked: GradedGroup[]): SentJob[] {
+  const have = new Set(banked.map((g) => g.group));
+  return [...sent]
+    .filter(([i]) => !batches[i].groupIndexes.every((g) => have.has(g)))
+    .map(([i, scanId]) => ({ scanId, groups: batches[i].groupIndexes }));
+}
+
 /**
  * The grading request size for these piles: of 2 and 3 pages, the one that
  * takes the fewest rounds of GRADE_CONCURRENCY requests side by side (so the

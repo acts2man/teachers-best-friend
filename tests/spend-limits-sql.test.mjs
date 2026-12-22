@@ -127,7 +127,7 @@ test("a job that never reached the provider, or that the provider failed, counts
   scans(1, { status: "'failed'", error: "'This took too long to collect — please run it again; you weren''t charged.'" });
   assert.equal(spent(), 0.01, "one that ran but expired before collection did cost us");
   // The migration knows that job by the route's own words.
-  assert.match(readFileSync("app/api/analyze/[scanId]/route.ts", "utf8"), /const message = "This took too long to collect/);
+  assert.match(readFileSync("lib/collect-scan.ts", "utf8"), /const message = "This took too long to collect/);
 });
 
 test("the platform's own cap counts uncollected jobs too", () => {

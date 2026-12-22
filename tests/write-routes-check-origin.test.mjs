@@ -21,6 +21,7 @@ const require = createRequire(import.meta.url);
 /** Not asked, and why. */
 const EXEMPT = new Map([
   ["app/api/billing/webhook/route.ts", "Stripe's own servers call it; the signature is the proof"],
+  ["app/api/scans/collect/route.ts", "our own database calls it; the one-use token is the proof, and it reads no session (tests/poll-route.test.mjs)"],
 ]);
 
 /** Refuses with something other than 403: the event log never reports anything back. */

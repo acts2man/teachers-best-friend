@@ -30,7 +30,7 @@ function bundle(entry) {
 const B = bundle("lib/lesson-billing.ts");
 const L = bundle("lib/teacher-lessons.ts");
 const route = readFileSync("app/api/analyze/route.ts", "utf8");
-const poll = readFileSync("app/api/analyze/[scanId]/route.ts", "utf8");
+const poll = readFileSync("lib/collect-scan.ts", "utf8");
 const planning = readFileSync("components/teacher-planning.tsx", "utf8");
 
 test("only the full lesson is billable; the other versions and Add question are free", () => {

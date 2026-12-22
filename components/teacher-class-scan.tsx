@@ -44,7 +44,9 @@ import {
   GRADING_STALE_MS,
   groupLayout,
   pagesWithoutRow,
-  inFlightMatches,
+  keyStamp,
+  savedJobs,
+  withCurrentKey,
   dismissFailed,
   failedElsewhere,
   isEmptySession,
@@ -81,7 +83,8 @@ import {
   GRADE_CONCURRENCY,
   planNameBatches,
   planScanBatches,
-  planRemainingBatches,
+  jobsStillOut,
+  planResumedBatches,
   groupMixedPiles,
   namePilesFor,
   MAX_PAGES_PER_STUDENT,
@@ -1557,6 +1560,9 @@ export function ClassScanPanel({
     setGroups((prev) => (prev ? [...prev, ...newRows] : prev));
   }
 
+  /** This test as last loaded or saved, which can be newer than this render's. */
+  const savedTest = () => latestSaved().workspace.assessments.find((x) => x.id === a.id) ?? a;
+
   /**
    * Read the names, then grade. `explicit` carries the teacher's own pile
    * boundaries; without it the stack is split by whichever pages carried a
@@ -1653,36 +1659,40 @@ export function ClassScanPanel({
         total = pageGroups.length;
         showStatus();
         const resuming = resume && resumeGroups ? resume : null;
-        const batches = planRemainingBatches(
+        // The answer key every mark below is made against.
+        // (Marks saved before keys were recorded stay unlabelled: calling
+        // them current would hide a change made since.)
+        const key = resuming?.graded.length && !resuming.key ? undefined : keyStamp(savedTest());
+        // Jobs an interrupted run already sent keep the students they were
+        // sent for and are waited on; only the rest is planned and sent.
+        const { batches, waitOn } = planResumedBatches(
           pageGroups,
           ids,
           activeQuestions(a).length,
           resuming?.graded ?? [],
+          savedJobs(resuming),
           pages.map((p) => p.bytes),
         );
-        // A job still running is waited on only if it was sent for exactly the
-        // students the first remaining batch holds; otherwise its answers are
-        // numbered against other children, and the batch is sent again.
-        let inFlight = resuming && batches[0] && inFlightMatches(resuming, batches[0].groupIndexes) ? resuming.scanId : null;
-        // With several batches in flight, the one recorded for a phone that
-        // sleeps mid-grade is the FIRST one not yet back: a resume plans the
-        // ungraded students from the top, so that is the only job it can wait
-        // on. The others are sent again (free: pages are charged once).
-        const jobs = new Map<number, string>();
+        // The request each batch was sent as, once it has been.
+        const jobs = new Map(waitOn.flatMap((id, i) => (id ? [[i, id] as const] : [])));
         let resumeAt = 0;
         const record = () => {
           const id = (batches[resumeAt] && jobs.get(resumeAt)) || null;
           // The students that job was sent for, so a resume can check it.
           const sentFor = id ? batches[resumeAt].groupIndexes : undefined;
-          setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor });
+          // The first batch not yet back, plus every other one still out, so a
+          // resume -- or the background collector, once no browser is open --
+          // picks all of them up. A batch already banked needs no job.
+          const stillOut = jobsStillOut(batches, jobs, banked);
+          setProgress({ graded: banked, nextBatch: resumeAt, scanId: id, layout, inFlight: sentFor, jobs: stillOut, key });
         };
         return gradeInBatches(
           batches,
           async (batch: ScanBatch, index: number) => {
             // A batch already sent and still running is waited on, not repeated.
-            if (inFlight) {
-              const id = inFlight;
-              inFlight = null;
+            const id = batch === batches[index] ? waitOn[index] : null;
+            if (id) {
+              waitOn[index] = null;
               try {
                 return withSeenFits((await resumeScan(id)).result, students);
               } catch {
@@ -1712,7 +1722,7 @@ export function ClassScanPanel({
                 ? {
                     onScanId: (id) => {
                       jobs.set(index, id);
-                      if (index === resumeAt) record();
+                      record();
                     },
                   }
                 : undefined,
@@ -2035,10 +2045,21 @@ export function ClassScanPanel({
     }
     setScanning(true);
     try {
+      let resumed = plan?.kind === "resume" ? progress : null;
+      if (resumed?.key) {
+        // Compared with the test as saved now, never this tab's copy of it: the
+        // key may have been corrected on the other device.
+        await reload();
+        resumed = withCurrentKey(resumed, keyStamp(savedTest()));
+        if (resumed !== progress)
+          toast.info(
+            "The test has changed since this class was sent for grading, so it is being graded again. Pages already graded are not charged again.",
+          );
+      }
       await gradePages(
         captured,
         explicit,
-        plan?.kind === "resume" ? progress : null,
+        resumed,
         plan?.kind === "resume" ? plan.pageGroups : null,
         stackPiles,
       );

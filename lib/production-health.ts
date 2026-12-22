@@ -37,6 +37,12 @@ export const RECENT_HOURS = 24;
  * photo or an oversized batch the teacher was already told about; three in a
  * day is a pattern. Production had one in the 30 days to 14 Dec 2026. */
 export const FAILED_SCANS_ALERT_AT = 3;
+/** Requests from the database to collect a finished grading job
+ * (request_scan_collection) that the site never took up, in RECENT_HOURS, that
+ * alert. One or two can fall into a deploy; more means the job is knocking on
+ * the wrong address or the site is refusing it, which nothing else would show
+ * until a teacher closed the browser mid-grade and lost the work. */
+export const UNANSWERED_COLLECTIONS_ALERT_AT = 3;
 /** app_events in RECENT_HOURS that alert. Any signed-in account can write
  * them (a 409 from a second device, a dropped network, a browser extension),
  * so one is not an outage. Production had one in the 30 days to 14 Dec 2026. */
@@ -246,6 +252,26 @@ export async function runHealthChecks(db: HealthClient, now: Date = new Date()):
             ? `none started in the last ${STUCK_LOOKBACK_DAYS} days`
             : `${all} still analyzing after more than ${STUCK_AFTER_HOURS}h${by ? ` (by stage: ${by})` : ""}` +
               (lessons ? `; ${lessons} lesson run(s) do not alert -- clear them with the admin lesson-orphan sweep` : ""),
+      };
+    }),
+  );
+
+  // 5b. The background collector knocking with nobody answering. A token is
+  // spent the moment the site takes the request, whatever happens next.
+  checks.push(
+    await guarded("collector", "Collecting grading when no browser is open", async () => {
+      const n = await count(
+        db
+          .from("scan_collections")
+          .select("token", head)
+          .is("used_at", null)
+          .lt("created_at", hoursAgo(now, 5 / 60))
+          .gte("created_at", hoursAgo(now, RECENT_HOURS)),
+      );
+      return {
+        count: n,
+        ok: n < UNANSWERED_COLLECTIONS_ALERT_AT,
+        detail: n === 0 ? "none unanswered" : `${n} request(s) the site never took up; alerts at ${UNANSWERED_COLLECTIONS_ALERT_AT}. Check the address in the collect-finished-grading cron job`,
       };
     }),
   );

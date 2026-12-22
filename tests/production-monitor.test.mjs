@@ -116,7 +116,7 @@ test("a clean database passes every check", async () => {
   });
   const r = await runHealthChecks(db, NOW);
   assert.equal(r.ok, true, JSON.stringify(r.checks, null, 1));
-  assert.equal(r.checks.length, 9);
+  assert.equal(r.checks.length, 10);
 });
 
 test("photo cleanup: 25h past the date is fine, 27h is overdue, either table", async () => {
@@ -366,4 +366,14 @@ test("issue decisions: open once, quiet while unchanged, comment on change, clos
   // A failure after a clean run resets the count (a fresh body says 0).
   assert.match(issueBody(f1, { runUrl: "", checkedAt: "t" }), /clean-runs: 0/);
   assert.equal(fingerprint(f2), "db_failed_scans,smoke");
+});
+
+test("the background collector: requests the site never took up alert at three", async () => {
+  const row = (h, used = null) => ({ token: "t" + h, used_at: used, created_at: ago(h) });
+  const run = async (rows) => (await runHealthChecks(modelDb({ scan_collections: rows }), NOW)).checks.find((c) => c.key === "collector");
+  assert.equal((await run([])).ok, true);
+  assert.equal((await run([row(1), row(2), row(0.01), row(30), row(3, ago(3))])).ok, true, "two, plus one just sent, one old, one answered");
+  const bad = await run([row(1), row(2), row(3)]);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.count, 3);
 });

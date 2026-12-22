@@ -1,4 +1,6 @@
-import type { GradedGroup, ResolvedGroup } from "./teacher-class-scan";
+import type { GradedGroup, ResolvedGroup, SentJob } from "./teacher-class-scan";
+import { passageForGrading, questionsForGrading } from "./prompt-payload";
+import type { Assessment } from "./teacher-types";
 
 /**
  * A class scan in progress, as it is saved to the teacher's account so the
@@ -104,17 +106,49 @@ export type ScanProgress = {
    * groups; otherwise the job's answers are numbered against some other set
    * of students, and it is sent again (free: pages are charged once). */
   inFlight?: number[];
+  /** Every job sent whose students are not all banked yet (jobsStillOut):
+   * batches run three at a time, and `scanId` names only the first. A resume
+   * keeps each one's students together and waits on it (planResumedBatches),
+   * and the background collector (supabase/migrations/20261222060000) collects
+   * only jobs named here or in `scanId`. */
+  jobs?: SentJob[];
+  /** The questions and answers the run was marked against (keyStamp). */
+  key?: string;
 };
 
-/** Whether a saved in-flight job may be waited on for this batch. */
-export function inFlightMatches(progress: ScanProgress | null | undefined, groupIndexes: number[]): boolean {
-  const saved = progress?.inFlight;
-  return (
-    !!progress?.scanId &&
-    Array.isArray(saved) &&
-    saved.length === groupIndexes.length &&
-    saved.every((g, i) => g === groupIndexes[i])
-  );
+/** A short fingerprint of what an answer is marked against (questions, answers,
+ * reading passage), so a resume can tell the teacher has changed it since. Not
+ * the standards, which do not decide what is right, nor the order, which a save
+ * and reload can change between questions sharing a number. */
+export function keyStamp(a: Assessment): string {
+  const marked = questionsForGrading(a)
+    .map(({ standard: _s, skill: _k, ...q }) => q)
+    .sort((p, q) => (p.id < q.id ? -1 : 1));
+  const text = JSON.stringify([marked, passageForGrading(a)]);
+  let x = 0x811c9dc5;
+  let y = 0x1b873593;
+  for (let i = 0; i < text.length; i++) {
+    x = Math.imul(x ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    y = (Math.imul(y, 31) + text.charCodeAt(i)) >>> 0;
+  }
+  return x.toString(36) + "-" + y.toString(36) + "-" + text.length.toString(36);
+}
+
+/** Progress marked against an answer key the teacher has changed since keeps
+ * its students and nothing else: the marks in it, and in the jobs it waits on,
+ * say what was right under the old key. Those papers are graded again (free:
+ * pages are charged once). Progress saved before keys were recorded is used as
+ * it always was. */
+export function withCurrentKey(progress: ScanProgress, stamp: string): ScanProgress {
+  if (!progress.key || progress.key === stamp) return progress;
+  return { graded: [], nextBatch: 0, scanId: null, layout: progress.layout, key: stamp };
+}
+
+/** The jobs a resume may wait on. Progress saved by a tab running the build
+ * before `jobs` existed names one, in `scanId` / `inFlight`. */
+export function savedJobs(progress: ScanProgress | null | undefined): SentJob[] {
+  if (progress?.jobs) return progress.jobs;
+  return progress?.scanId && progress.inFlight?.length ? [{ scanId: progress.scanId, groups: progress.inFlight }] : [];
 }
 
 /** The layout a run's progress is numbered against: each group's body ids. */
@@ -167,12 +201,17 @@ export function parseProgress(raw: unknown): ScanProgress | null {
       : undefined;
   const inFlight =
     Array.isArray(p.inFlight) && p.inFlight.every((g) => Number.isInteger(g)) ? (p.inFlight as number[]) : undefined;
+  const jobs = Array.isArray(p.jobs)
+    ? p.jobs.filter((j) => typeof j?.scanId === "string" && Array.isArray(j.groups) && j.groups.every((g) => Number.isInteger(g)))
+    : undefined;
   return {
     graded: p.graded,
     nextBatch: p.nextBatch as number,
     scanId: typeof p.scanId === "string" ? p.scanId : null,
     ...(layout ? { layout } : {}),
     ...(inFlight ? { inFlight } : {}),
+    ...(jobs ? { jobs } : {}),
+    ...(typeof p.key === "string" ? { key: p.key } : {}),
   };
 }
 

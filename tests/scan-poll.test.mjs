@@ -61,7 +61,7 @@ test("an analyzing row with no provider job yet still answers 'analyzing'", () =
 });
 
 test("the poll route answers from storedScanReply and reads completed_at", () => {
-  const src = readFileSync("app/api/analyze/[scanId]/route.ts", "utf8");
+  const src = readFileSync("lib/collect-scan.ts", "utf8");
   assert.match(src, /storedScanReply\(scan\)/);
   assert.match(src, /\.select\(\s*"[^"]*\bcompleted_at\b[^"]*"/);
   assert.doesNotMatch(src, /scan\.status === "complete" && scan\.result/, "the old inline check that fell through to 'analyzing'");

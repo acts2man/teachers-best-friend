@@ -145,6 +145,11 @@ the three above. The full nightly sequence is now:
 | 09:30 | `roll-expired-billing-periods` | Rolls billing periods that have ended |
 | 09:45 | `purge-scan-payloads` | `scans.params`, `.result`, `.error` past 48 hours |
 
+One job is not nightly: `collect-finished-grading` runs every minute
+(`20261222060000_collect_finished_grading_without_a_browser.sql`). It asks the app, at the
+address written in the job, to collect class-set grading nobody has a browser open for.
+**Reschedule it with the new address when the app's domain changes.**
+
 ## Working on the schema from here
 
 Apply changes as migrations against the project so the remote and this

@@ -79,7 +79,7 @@ test("the app shell installs the logger and the class scan logs short AI batches
 test("the analyze routes log every AI failure path", () => {
   const route = readFileSync("app/api/analyze/route.ts", "utf8");
   assert.equal((route.match(/logAiFailure\(/g) || []).length, 2, "background start + synchronous call");
-  const poll = readFileSync("app/api/analyze/[scanId]/route.ts", "utf8");
+  const poll = readFileSync("lib/collect-scan.ts", "utf8");
   assert.equal((poll.match(/logAiFailure\(/g) || []).length, 7, "poll failed, provider copy gone, stopped, empty, unparseable, result refused by database, result not stored");
 });
 
