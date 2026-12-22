@@ -119,24 +119,28 @@ times, `upsert_global_standards` three, `create_scan` four. That is what was
 actually run, in the order it was run, so a replay reproduces the real
 database. Read the *last* definition of anything to know its current shape.
 
-**Three cron jobs are not represented by a file here.** `purge-expired-uploads`
-(09:00 UTC), `purge-expired-student-notes` (09:15 UTC) and
+**Two cron jobs are not represented by a file here.**
+`purge-expired-student-notes` (09:15 UTC) and
 `roll-expired-billing-periods` (09:30 UTC, calling
 `public.roll_expired_billing_periods()`) were all scheduled from the SQL
 editor, so `cron.job` is the only record of them. The functions they call do
 have migrations; the schedules do not. Check `select * from cron.job` before
-assuming a nightly job exists. Since 2026-12-15 `purge-expired-uploads`'s
-`net.http_post` passes `timeout_milliseconds := 60000` (the edge function now
-checks its 50-second budget between batches, so a run can go slightly past it;
-pg_net's default is 5), also set only in `cron.job` (checked read-only on
-production 2026-12-15).
+assuming a nightly job exists.
 
-A fourth, `purge-scan-payloads` (09:45 UTC, calling
+`purge-expired-uploads` (09:00 UTC) is scheduled by
+`20261222160000_photo_cleanup_has_its_own_key.sql`. It sends a secret kept in
+Vault (`photo_cleanup_key`), and the edge function, deployed with `verify_jwt`
+off, asks `is_photo_cleanup_key()` before doing anything. **On a new project,
+change the address in the job.** Its `net.http_post` passes `timeout_milliseconds := 60000` (the edge function now
+checks its 50-second budget between batches, so a run can go slightly past it;
+pg_net's default is 5).
+
+Another, `purge-scan-payloads` (09:45 UTC, calling
 `public.purge_scan_payloads()`), **is** in a migration --
 `20260921233844_clear_scan_payloads_after_48_hours.sql` schedules it as well as
 defining the function, so this one replays from the directory rather than
 existing only in `cron.job`. New scheduled jobs should follow it rather than
-the three above. The full nightly sequence is now:
+the two above. The full nightly sequence is now:
 
 | Time (UTC) | Job | What it clears |
 |---|---|---|

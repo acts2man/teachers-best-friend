@@ -116,13 +116,18 @@ async function loadPurge(fake) {
   return handler;
 }
 
+/** The secret the nightly job sends, and the call it makes with it. */
+const KEY = "made-up-cleanup-key";
+const nightly = () => new Request("http://fake/", { method: "POST", headers: { "x-cleanup-key": KEY } });
+
 /** Enough of the Supabase client for the purge: one filtered select, one
  * update by id, and Storage remove(). */
 function fakeSupabase(tables, bucket) {
   return {
     // expired_documents_without_row (its SQL is proven by
     // scripts/db/isolation-checks.sql): the files a test names as lost.
-    async rpc(name, { p_limit }) {
+    async rpc(name, { p_limit, p_key }) {
+      if (name === "is_photo_cleanup_key") return { data: p_key === KEY, error: null };
       if (name !== "expired_documents_without_row") return { data: null, error: { message: "no such function " + name } };
       const lost = (tables.lost ?? []).filter((p) => bucket.has("teacher-documents/" + p));
       return { data: lost.slice(0, p_limit).map((object_path) => ({ object_path })), error: null };
@@ -163,7 +168,7 @@ test("the purge removes a 15-day-old upload and keeps a 13-day-old one", async (
   const tables = { teacher_uploads: [upload("u15", 15, now), upload("u13", 13, now)], uploads: [] };
   const bucket = new Set(["teacher-documents/t/u15", "teacher-documents/t/u13"]);
   const handler = await loadPurge(fakeSupabase(tables, bucket));
-  const res = await handler(new Request("http://fake/"));
+  const res = await handler(nightly());
   const body = await res.json();
   assert.equal(body.ok, true);
   assert.deepEqual(body.teacher_uploads, { due: 1, deleted: 1 });
@@ -181,7 +186,7 @@ test("one run purges every due row, however many batches that takes", async () =
   const tables = { teacher_uploads: rows, uploads: [] };
   const bucket = new Set(rows.map((r) => "teacher-documents/" + r.object_path));
   const handler = await loadPurge(fakeSupabase(tables, bucket));
-  const res = await handler(new Request("http://fake/"));
+  const res = await handler(nightly());
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.ok, true);
@@ -197,7 +202,7 @@ test("a storage failure leaves the rows for the next run, stops after one pass, 
   let removes = 0;
   fake.storage.from = () => ({ remove: () => { removes++; return Promise.resolve({ error: { message: "503 from storage" } }); } });
   const handler = await loadPurge(fake);
-  const res = await handler(new Request("http://fake/"));
+  const res = await handler(nightly());
   const body = await res.json();
   assert.equal(res.status, 500, "pg_cron only logs 'succeeded'; the reply itself has to say it failed");
   assert.equal(body.ok, false);
@@ -213,7 +218,7 @@ test("the purge also removes old files that no upload row names, in as many batc
   const lost = Array.from({ length: 450 }, (_, i) => "t/lost" + i);
   const tables = { teacher_uploads: [upload("u13", 13, Date.now())], uploads: [], lost };
   const bucket = new Set([...lost, "t/u13"].map((p) => "teacher-documents/" + p));
-  const res = await (await loadPurge(fakeSupabase(tables, bucket)))(new Request("http://fake/"));
+  const res = await (await loadPurge(fakeSupabase(tables, bucket)))(nightly());
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.deepEqual(body.files_without_row, { due: 450, deleted: 450 });
@@ -224,7 +229,7 @@ test("a lost file that cannot be removed is reported, not looped on", async () =
   const tables = { teacher_uploads: [], uploads: [], lost: ["t/a"] };
   const fake = fakeSupabase(tables, new Set(["teacher-documents/t/a"]));
   fake.storage.from = () => ({ remove: async () => ({ data: null, error: { message: "503 from storage" } }) });
-  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  const res = await (await loadPurge(fake))(nightly());
   assert.equal(res.status, 500);
   assert.deepEqual((await res.json()).files_without_row.failures, ["503 from storage"]);
 });
@@ -233,7 +238,7 @@ test("files Storage says nothing about, but did not remove, are a failed run", a
   const tables = { teacher_uploads: [], uploads: [], lost: ["t/a"] };
   const fake = fakeSupabase(tables, new Set(["teacher-documents/t/a"]));
   fake.storage.from = () => ({ remove: async () => ({ data: [], error: null }) });
-  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  const res = await (await loadPurge(fake))(nightly());
   assert.equal(res.status, 500);
 });
 
@@ -243,7 +248,7 @@ test("one lost file that never goes does not keep the others past their time", a
   const fake = fakeSupabase({ teacher_uploads: [], uploads: [], lost }, bucket);
   const real = fake.storage.from("teacher-documents");
   fake.storage.from = () => ({ remove: (paths) => real.remove(paths.filter((p) => p !== "t/l0")) });
-  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  const res = await (await loadPurge(fake))(nightly());
   assert.equal(res.status, 500);
   assert.deepEqual([...bucket], ["teacher-documents/t/l0"]);
 });
@@ -254,9 +259,37 @@ test("the purge never touches the regression-fixtures bucket", async () => {
   const tables = { teacher_uploads: [], uploads: [fixture] };
   const bucket = new Set(["regression-fixtures/t/f"]);
   const handler = await loadPurge(fakeSupabase(tables, bucket));
-  await handler(new Request("http://fake/"));
+  await handler(nightly());
   assert.deepEqual([...bucket], ["regression-fixtures/t/f"]);
   assert.equal(fixture.purged_at, null);
+});
+
+// 22 Dec 2026: Supabase no longer checks who calls (its check only knows the old
+// project keys), so the function has to.
+test("the purge does nothing for a caller without the cleanup key", async () => {
+  for (const [headers, checkFails, status] of [
+    [{}, false, 401],
+    [{ "x-cleanup-key": "" }, false, 401],
+    [{ "x-cleanup-key": "wrong" }, false, 401],
+    [{ authorization: `Bearer ${KEY}`, apikey: KEY }, false, 401],
+    [{ "x-cleanup-key": KEY }, true, 500],
+  ]) {
+    const tables = { teacher_uploads: [upload("u15", 15, Date.now())], uploads: [], lost: ["t/lost"] };
+    const bucket = new Set(["teacher-documents/t/u15", "teacher-documents/t/lost"]);
+    const fake = fakeSupabase(tables, bucket);
+    if (checkFails) fake.rpc = async () => ({ data: null, error: { message: "database away" } });
+    const res = await (await loadPurge(fake))(new Request("http://fake/", { method: "POST", headers }));
+    assert.equal(res.status, status, JSON.stringify(headers));
+    assert.equal((await res.json()).ok, false);
+    assert.equal(bucket.size, 2, "no file removed");
+    assert.equal(tables.teacher_uploads[0].purged_at, null);
+  }
+});
+
+test("the nightly job holds no key, only where to find its own", () => {
+  const sql = readFileSync("supabase/migrations/20261222160000_photo_cleanup_has_its_own_key.sql", "utf8");
+  assert.match(sql, /'x-cleanup-key', \(select decrypted_secret from vault\.decrypted_secrets where name = 'photo_cleanup_key'\)/);
+  assert.doesNotMatch(sql, /eyJ|sb_secret_|'Authorization'/);
 });
 
 // ---- 3. what the pages and the app say -----------------------------------

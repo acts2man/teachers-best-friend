@@ -14,6 +14,10 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 //
 // Scheduled by pg_cron (job "purge-expired-uploads", daily at 09:00 UTC),
 // which calls this over pg_net. See supabase/migrations/README.md.
+//
+// Deployed with verify_jwt OFF: that check only knows Supabase's old project
+// keys, which are being retired. The job sends a secret of its own instead, and
+// nothing below runs until the database has said it is the right one.
 
 const BATCH = 200;
 
@@ -29,7 +33,16 @@ const BUDGET_MS = 50_000;
 type Row = { id: string; object_path: string; bucket_id?: string | null };
 type Report = { due: number; deleted: number; more?: true; failures?: string[]; error?: string };
 
-Deno.serve(async () => {
+const refuse = (status: number, error: string) =>
+  new Response(JSON.stringify({ ok: false, error }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+Deno.serve(async (request: Request) => {
+  const sent = request.headers.get("x-cleanup-key");
+  if (!sent) return refuse(401, "not allowed");
+
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) {
@@ -42,6 +55,10 @@ Deno.serve(async () => {
     // The database refuses the server key without it (lib/app-release.ts).
     global: { headers: { "x-app-release": "1" } },
   });
+  const { data: allowed, error: keyError } = await db.rpc("is_photo_cleanup_key", { p_key: sent });
+  if (keyError) return refuse(500, "could not check the caller: " + keyError.message);
+  if (allowed !== true) return refuse(401, "not allowed");
+
   const report: Record<string, Report> = {};
   const started = Date.now();
 

@@ -278,6 +278,21 @@ do $$ declare got text; b text := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; begin
   if got is distinct from b || '/lost-old' then raise exception 'expired_documents_without_row listed: %', got; end if;
 end $$;
 
+-- The photo cleanup's key: one, made in the database, that only the server can
+-- ask about, and the nightly job sends it.
+do $$ declare k text; r text; begin
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'photo_cleanup_key';
+  if length(k) <> 64 then raise exception 'photo_cleanup_key missing or short'; end if;
+  if not public.is_photo_cleanup_key(k) then raise exception 'the right cleanup key was refused'; end if;
+  if public.is_photo_cleanup_key('wrong') or public.is_photo_cleanup_key(null) or public.is_photo_cleanup_key('') then raise exception 'a wrong cleanup key was accepted'; end if;
+  foreach r in array array['anon', 'authenticated'] loop
+    if has_function_privilege(r, 'public.is_photo_cleanup_key(text)', 'execute') then raise exception '% may test cleanup keys', r; end if;
+  end loop;
+  if not has_function_privilege('service_role', 'public.is_photo_cleanup_key(text)', 'execute') then raise exception 'the server may not check the cleanup key'; end if;
+  if (select count(*) from cron.job where jobname = 'purge-expired-uploads' and command like '%x-cleanup-key%') <> 1 then raise exception 'the nightly job does not send the cleanup key'; end if;
+end $$;
+select 'Photo cleanup: its own key, checked by the server only.';
+
 -- Admin reset, with SQL forbidden to touch files as on production.
 savepoint reset_check;
 do $$ declare r jsonb; left_over text; b uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; begin
