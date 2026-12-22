@@ -32,12 +32,14 @@ const POINTS: readonly (readonly [number, number])[] = [
 ];
 
 /** The percentage at the same place in the same level as a 0–4 score. Read from
- * the score as shown, so the two always name the same level. */
+ * the score as shown, so the two always name the same level. 100 is only for a
+ * full 4: an average of 3.95 shows as "4.0" but is 99%. */
 export function rubricPercent(score4: number): number {
   const s = Math.max(0, Math.min(4, score4Shown(score4)));
   const i = Math.max(1, POINTS.findIndex(([x]) => s <= x));
   const [x0, y0] = POINTS[i - 1], [x1, y1] = POINTS[i];
-  return y0 + ((s - x0) / (x1 - x0)) * (y1 - y0);
+  const percent = y0 + ((s - x0) / (x1 - x0)) * (y1 - y0);
+  return score4 < 4 - 1e-9 ? Math.min(99, percent) : percent;
 }
 
 /** A record's 0–4 score (unrounded), or null when it did not come from a writing

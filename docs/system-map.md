@@ -400,8 +400,9 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    a class without its own uses the test's.
    Evidence is always stored as a whole percentage, to the nearest, except that **100 is only for full
    marks** (Troy, 22 Dec 2026, GRADE-13): 299 of 300 is 99 (`masteryPercent`, used by the review screen,
-   gradebook CSV, report, class view and evidence; `applyGroupScore` never stores part credit as 100).
-   Records stored as 100 before that stay until their test is next worked on. **A writing or Standards-Based test's record is
+   gradebook CSV, report, class view and evidence; `applyGroupScore` never stores part credit as 100, so
+   299 of 300 on ONE question reads back as 297 points; `rubricPercent` gives 99 for a 0–4 average that
+   shows as 4.0 but is not a full 4). An answer already stored as 100 stays 100 until it is regraded. **A writing or Standards-Based test's record is
    READ BACK at its 0–4 score** (writing: Troy, 22 Dec 2026, "Match the rubric everywhere";
    Standards-Based: Troy, 22 Dec 2026, #284; `lib/rubric-evidence.ts`), so
    2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the

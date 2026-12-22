@@ -1619,7 +1619,8 @@ export function applyGroupScore(
   errorType?: string,
 ): Assessment {
   const ids = new Set(responseIds);
-  // Rounded the way creditOfWorth reads it back; full credit only for all of it.
+  // Rounded the way creditOfWorth reads it back, except that part credit is never
+  // stored as full: 299 of 300 on ONE question is kept as 99% and reads as 297.
   const score = match >= 100 ? 100 : Math.max(0, Math.min(99, Math.round(match)));
   return {
     ...a,

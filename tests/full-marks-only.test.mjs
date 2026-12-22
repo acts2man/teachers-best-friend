@@ -36,3 +36,40 @@ test("credit just under a question's full points is not stored as full credit", 
   assert.equal(q1.correct, false);
   assert.equal(W.applyGroupScore(test300(0), ["q1"], 100).responses[0].correct, true);
 });
+
+test("points of part credit just under full read back as less than full", () => {
+  const a = W.applyGroupScore(test300(0), ["q1"], (297.5 / 298) * 100);
+  assert.ok(W.pointsEarned(a, a.responses[0]) < 298);
+});
+
+// The history a teacher sees: made-up class work, one answer short of full marks.
+const D = load("lib/teacher-data.ts");
+const R = load("lib/rubric-evidence.ts");
+const CODE = "4.NF.A.1";
+const history = (n, short, extra = {}) => {
+  const questions = Array.from({ length: n }, (_, i) => ({ id: "q" + i, number: i + 1, text: "", answer: "1", standard: CODE, dok: 2, verified: true }));
+  const responses = questions.map((q, i) => ({ id: "r" + i, studentId: "s", questionId: q.id, answer: "1", finalAnswer: "1", match: i ? 100 : short, correct: !!i || short === 100, verified: true, confidence: 100, misconception: "" }));
+  const a = { id: "t", classId: "c", classIds: [], title: "T", grade: 4, subject: "Math", framework: "CCSS", answerKeyVerified: true, uploadIds: [], targetStandards: [CODE], createdAt: "2026-09-08T15:00:00.000Z", dateGiven: "2026-09-10", status: "Ready", questions, responses, ...extra };
+  const [s] = D.reconcileEvidence([{ id: "s", classId: "c", name: "Learner", evidence: [], notes: "", color: "#000" }], a);
+  return { a, s };
+};
+test("the stored record and the progress line are 99 for 199 of 200, and 100 for all of them", () => {
+  for (const [short, want] of [[0, 99], [100, 100]]) {
+    const { a, s } = history(200, short);
+    assert.equal(s.evidence[0].score, want);
+    assert.equal(W.progressOverTime(s, [a])[0].score, want);
+  }
+});
+test("a Standards-Based average that is not a full 4 is never 100%", () => {
+  for (const [short, want] of [[75, 99], [100, 100]]) {
+    const { a, s } = history(20, short, { gradingMode: "sbg" });
+    assert.equal(W.progressOverTime(s, [a])[0].score, want);
+    assert.equal(D.mastery(s, CODE, [a]), want);
+  }
+  assert.equal(R.rubricPercent(4), 100);
+  assert.equal(R.rubricPercent((1.3333333333333333 * 3 + 4 * 2) / 3), 100);
+});
+test("a day's average of 100 and 99 is 99 on the progress line", () => {
+  const e = (id, score) => ({ id, assessmentId: id, standard: CODE, score, date: "2026-09-10", source: "T" });
+  assert.equal(W.progressOverTime({ id: "s", evidence: [e("a", 100), e("b", 99)] }, [])[0].score, 99);
+});
