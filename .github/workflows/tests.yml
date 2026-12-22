@@ -171,3 +171,6 @@ jobs:
 
       - name: Rebuild the database from supabase/migrations/ alone
         run: PGBIN=/usr/lib/postgresql/16/bin PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config scripts/db/rebuild-from-migrations.sh
+
+      - name: The same on a new Supabase project, which grants nothing by default
+        run: DEFAULT_GRANTS=none PGBIN=/usr/lib/postgresql/16/bin PG_CONFIG=/usr/lib/postgresql/16/bin/pg_config scripts/db/rebuild-from-migrations.sh

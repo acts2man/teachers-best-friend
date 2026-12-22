@@ -57,7 +57,16 @@ WORK="$(mktemp -d)"
 PSQL=("$BIN/psql" -h "$WORK" -p "$PORT" -U postgres -X -q -v ON_ERROR_STOP=1)
 
 "${PSQL[@]}" -d postgres -c "create database $DB" >/dev/null
-"${PSQL[@]}" -d "$DB" -f "$REBUILD/stand-ins.sql" >/dev/null 2>"$WORK/err" || { cat "$WORK/err" >&2; echo "FAILED: supabase/rebuild/stand-ins.sql" >&2; exit 1; }
+# DEFAULT_GRANTS=none: a Supabase project made since 2026, where a new table or
+# function is NOT open to the API roles by itself. The migrations have to grant
+# everything the app needs, or a restore gives a database it cannot use.
+STANDINS="$REBUILD/stand-ins.sql"
+if [ "${DEFAULT_GRANTS:-old}" = none ]; then
+  STANDINS="$WORK/stand-ins.sql"
+  grep -v '^alter default privileges in schema public grant all' "$REBUILD/stand-ins.sql" >"$STANDINS"
+  [ "$(grep -c '^alter default privileges' "$REBUILD/stand-ins.sql")" = 3 ] || { echo "stand-ins.sql: expected 3 default-privilege lines" >&2; exit 1; }
+fi
+"${PSQL[@]}" -d "$DB" -f "$STANDINS" >/dev/null 2>"$WORK/err" || { cat "$WORK/err" >&2; echo "FAILED: supabase/rebuild/stand-ins.sql" >&2; exit 1; }
 
 applied=0
 for f in "$MIGRATIONS"/*.sql; do
