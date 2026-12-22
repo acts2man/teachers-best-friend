@@ -75,7 +75,7 @@ cannot work or their records are wrong. The incident lead owns it too.
 
 | What you see | Look here first | What usually helps |
 |---|---|---|
-| The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify |
+| The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify (none from before 22 Dec 2026: the database refuses them) |
 | It loads, but classrooms do not open or save | Supabase: project health, then `/api/monitor` | If a query is stuck, restart the database. The app reconnects by itself |
 | Grading fails for everyone | OpenAI: balance, limits and status page | Add credit or raise the limit. A failed run is not charged to the teacher |
 | Grading says "We couldn't start this just now" for everyone | Admin dashboard: the spending check failed. Then Supabase: logs for `spend_gate` | Run `20260921222500` again, then the `spend_gate` block of `20261222004031`, then the `revoke` and `grant` lines for `spend_gate` in `20260921215639`. Without the second the ceilings are looser; without the third any signed-in account can call it (tried on a copy 2026-12-22: same function, same access) |
@@ -199,6 +199,10 @@ cost log, correctly attributed for cost.
 - Deletion job history: `cron.job_run_details`
 - Revoke an admin or app manager: `admin_set_admin`, `admin_set_app_manager`
 - Suspend a teacher account: `admin_set_status`
+- Everything fails at once with `OLD_APP_COPY` in the logs: the running app is older than the
+  database accepts. That happens if a deploy from before 22 Dec 2026 is published again. Publish a
+  newer one. If that cannot be done, open the check until it can:
+  `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
 - A copy of the app at the wrong address (a deploy permalink): confirm `CANONICAL_HOST`
   is set on production, delete the offending deploy in the Netlify dashboard (a deleted
   permalink 404s everywhere), and check `scans.build_ref_start` / `content_sha256` to

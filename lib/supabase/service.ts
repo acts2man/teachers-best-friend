@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
+import { releaseHeaders } from "@/lib/app-release";
 
 /**
  * Service-role Supabase client for server-side use only.
@@ -21,5 +22,6 @@ export function createServiceClient() {
 
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: releaseHeaders },
   });
 }

@@ -31,6 +31,7 @@ const KEY = reqEnv("OPENAI_API_KEY");
 const SUPABASE_URL = reqEnv("SUPABASE_URL");
 const svc = createClient(SUPABASE_URL, reqEnv("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
+  global: { headers: { "x-app-release": "1" } }, // lib/app-release.ts
 });
 const STAGES = (process.env.GOLDEN_STAGES || "names,answerKey,grading").split(",").map((s) => s.trim());
 

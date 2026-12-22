@@ -38,7 +38,10 @@ Deno.serve(async () => {
       { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
-  const db = createClient(url, key);
+  const db = createClient(url, key, {
+    // The database refuses the server key without it (lib/app-release.ts).
+    global: { headers: { "x-app-release": "1" } },
+  });
   const report: Record<string, Report> = {};
   const started = Date.now();
 
