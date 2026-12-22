@@ -466,8 +466,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   classroom files a `classroom_size` alert, once a month per teacher; a refused save files one a
   day (`lib/workspace-size.ts`, `alertClassroomSize`). A graded class set (28 students, 10
   questions) is about 0.13 MB. **Known limit:** until saves send only what changed, a teacher
-  with five classes and a weekly test meets 18 MB in about 27 weeks. (22 Dec 2026, built, not
-  yet live.)
+  with five classes and a weekly test meets 18 MB in about 27 weeks. (Live since 22 Dec 2026.)
 
 ### 1.9 Reload
 
@@ -578,7 +577,7 @@ computer can share one scan. They are separate from the workspace.
 | AI request/response payloads | — | `scans.params/result` (48 hours) |
 | "Grade on their own" | — | `student_responses.graded_alone` (since `20261013120000`) |
 
-### 1.14 Production monitoring (live since 2026-12-14; no-secret database checks 2026-12-22, built, not yet live)
+### 1.14 Production monitoring (live since 2026-12-14; no-secret database checks live since 2026-12-22)
 
 Nothing alerted anyone when production broke before this. `.github/workflows/production-monitor.yml`
 asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network
@@ -598,7 +597,7 @@ asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from Gi
   `analyzing` 1h-7d after they started (lesson ones are listed but never alert; the three
   October name-pass orphans are older and ignored), and 10+ non-`forced_test` `app_events` in
   the last 24h, and unacknowledged `platform_alerts` that stop teachers working (`URGENT_ALERTS`:
-  out of credit, daily spend ceiling, classroom size). These look at outcomes, not at `cron.job_run_details`, because the photo purge
+  out of credit, daily spend ceiling, spending check failed, classroom size). These look at outcomes, not at `cron.job_run_details`, because the photo purge
   is a pg_net call and cron records it as succeeded whatever the edge function does. A count
   that comes back missing (supabase-js reports a HEAD on an unknown table as 204, no error) is
   a failed check, not a 0. The monitor publishes only the
@@ -706,6 +705,12 @@ by `tests/spend-limits-sql.test.mjs` (each gap shown to work before it, and to f
   provider reported failed counts nothing; one that expired before collection counts $0.01,
   recognised by the poll route's own message ("This took too long to collect"). `scans.cost_usd`
   is never estimated: it stays a measured number.
+- **No answer from `spend_gate()` means no run** (`checkSpendGate`, `lib/spend-gate.ts`; 22 Dec
+  2026, built, not yet live). It is tried three times within about 1.2 s (no more tries once 4 s
+  have passed), then the run is refused with a 503 before any page is charged, and one
+  `spend_check_failed` alert an hour is filed, which also turns the monitor red. Before, an error
+  let the run through, so with this one function broken no daily cap held for anyone. A full
+  database outage already stopped runs, at `create_scan`.
 - **`charge_pages()` treats an ungraded reservation older than 2 hours as unpaid**, the same rule
   `current_period_scan_count()` uses. Before, it read as paid while no longer counting, so 60 pages
   could be graded on a 36-credit plan. The row is reserved afresh inside the same quota check. A
