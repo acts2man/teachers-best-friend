@@ -366,8 +366,17 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    latest three records by date, so stamping today moved an old test to the front when a
    teacher only changed a question's points or one answer (found 22 Dec 2026). The first work on a test sets its date given
    (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
-   date recorded keeps the date each record already has. A test shared by several classes has ONE
-   date given for all of them.
+   date recorded keeps the date each record already has; a student's FIRST record on it takes the
+   date the class's records carry when they all agree, else the day the test was created. A test
+   shared by several classes has ONE date given for all of them.
+   Evidence is always stored as a whole percentage. **A writing test's record is READ BACK at its
+   rubric score** (Troy, 22 Dec 2026: "Match the rubric everywhere"; `lib/rubric-evidence.ts`), so
+   2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the
+   class card. Rubric scores average as 0–4. Averaged with percentages, each counts at the same
+   place in its level (2 = 60%, 3 = 80%, 3.5 = 90%, 4 = 100%). Every reader must be passed the
+   assessments: without them a writing record is its bare percentage. Two places want exactly that:
+   the "skills at or above 70% standard score" count and the student-mastery CSV. A
+   Standards-Based test's records are still read as percentages there (Question A1, open).
 4. `save()` (`components/teacher-app.tsx:313-362`) PUTs `{workspace, revision}`:
    - a save already in flight makes the next one **return `false` with no message**
      (`lock`, `:330`), gap G7;
@@ -1461,6 +1470,13 @@ Where a small change has the widest effect, roughly in order.
   teacher can edit it, as on main. A saved plan's single `notes` field **stores the focus** (no new
   Lesson field); reopening loads it into the Focus line and leaves the theme empty, so a plan with
   long notes regenerates without overflowing the 200-char theme cap (the BLOCKER). See section 4.
+- **Class analysis names a standard it leaves out.** Its cards come from the class's standards list,
+  so questions on a code that list does not have are not in them; `standardsNotListed` says which,
+  on the page and in the report. The student page lists such records under "Other standards in
+  their work" (a rubric trait on W.4.2.B, where the list has W.4.2).
+- **A grid box's name starts with the words on it** (WCAG 2.5.3, voice control), then the standard or
+  trait and level as `.sr-only` text: never an `aria-label` in other words. `.dok-cell-dok` ("DOK 1")
+  is visually hidden on a computer, not `display:none`, so the name keeps it.
 - **Mastery-level colours (Ricky, 1 Dec 2026 — intentional switch of blue and green): Beginning
   red, Approaching yellow, Proficient GREEN, Exceeding BLUE**, set once in `lib/mastery-levels.ts`
   (`tone`) and painted through `levelClass`/`.tone` + the `level-*` CSS everywhere (grids, legends,

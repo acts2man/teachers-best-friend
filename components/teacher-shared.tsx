@@ -1,5 +1,6 @@
 "use client";
-import { MASTERY_LEVELS, levelClass, masteryLevelOf, type MasteryLevel } from "@/lib/mastery-levels";
+import { MASTERY_LEVELS, SCORE4_RANGES, levelClass, masteryLevel4, masteryLevelOf, masteryPercent, type MasteryLevel } from "@/lib/mastery-levels";
+import { scoreText, type StandardScore } from "@/lib/rubric-evidence";
 import {useState,type ReactNode} from "react";
 import {ArrowUpRight,ArrowRight,Lightbulb,FileText,ChevronDown} from "lucide-react";
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select";
@@ -19,6 +20,13 @@ export function Score({value,title}:{value:number|null;title?:string}){return <s
 /** A mastery percentage, coloured by its level (lib/mastery-levels.ts). Use
  * this, not Score, for anything a student has mastered or not: Score is for
  * other percentages (alignment, name-match confidence). */
+/** A score on a standard as it is shown everywhere in a student's history: a
+ * percentage, or "2.0 / 4" when it rests on rubric scores alone. */
+export function ScorePill({score}:{score:StandardScore|null}){
+  if(!score||score.score4===null)return <MasteryScore value={score?masteryPercent(score.percent):null}/>;
+  const l=masteryLevel4(score.score4);
+  return <span title={l.level+" ("+SCORE4_RANGES[l.level]+")"} className={"score score-of-4 level-"+l.tone}>{scoreText(score)}</span>;
+}
 export function MasteryScore({value,title}:{value:number|null;title?:string}){const l=masteryLevelOf(value);return <span title={l?l.level+" ("+l.range+")":title} className={"score "+(value===null?"unknown":levelClass(value))}>{value===null?"—":value+"%"}</span>}
 /** The level's name in its colour, or nothing when there is no score. */
 export function LevelPill({percent}:{percent:number|null}){const l=masteryLevelOf(percent);return l?<span className={"pill "+levelClass(percent)}>{l.level}</span>:null}

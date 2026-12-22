@@ -1,5 +1,6 @@
 import { masteryLevel, masteryPercent, needsReteach, STANDARD_SCORE_PERCENT, type MasteryLevel } from "./mastery-levels";
 import { isSecondChoice } from "./standard-match";
+import { averageScores, standardScore, type EvidenceTests, type StandardScore } from "./rubric-evidence";
 import { dateGivenOf, isDateString } from "./school-year";
 import type {
   Workspace,
@@ -544,28 +545,27 @@ export function createDemoWorkspace(): Workspace {
 }
 /** A student's score on a standard: the average of the three latest records,
  * rounded to the nearest whole percent, the number its level is read from
- * (59.5 is 60, Approaching -- see lib/mastery-levels.ts). */
-export function mastery(student: Student, code: string): number | null {
-  const raw = masteryRaw(student, code);
+ * (59.5 is 60, Approaching -- see lib/mastery-levels.ts).
+ * `tests` tells a writing record, read on its rubric's levels, from a
+ * percentage (lib/rubric-evidence.ts). */
+export function mastery(student: Student, code: string, tests: EvidenceTests): number | null {
+  const raw = masteryRaw(student, code, tests);
   return raw === null ? null : masteryPercent(raw);
 }
 /** The same average, not rounded: what averages across standards or students
  * are built from, so nothing is rounded twice (two students at 69.67 and
  * 70.33 average 70, Approaching -- not 69). */
-export function masteryRaw(student: Student, code: string): number | null {
-  const e = student.evidence
-    .filter((x) => x.standard === code)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(-3);
-  return e.length ? e.reduce((sum, x) => sum + x.score, 0) / e.length : null;
+export function masteryRaw(student: Student, code: string, tests: EvidenceTests): number | null {
+  return standardScore(student, code, tests)?.percent ?? null;
 }
 /** The student's level on a standard, once there are three records to judge. */
 export function masteryStatus(
   student: Student,
   code: string,
+  tests: EvidenceTests,
 ): MasteryLevel | "No evidence" | "Building evidence" {
   const n = student.evidence.filter((x) => x.standard === code).length,
-    m = mastery(student, code);
+    m = mastery(student, code, tests);
   return m === null
     ? "No evidence"
     : n < 3
@@ -581,27 +581,31 @@ export function skillsAtStandard(student: Student, catalog: Pick<Standard, "code
   // Its own 70% line (STANDARD_SCORE_PERCENT), on the score shown -- not the
   // level table, whose Beginning line is 59.5 since 26 Oct 2026.
   return catalog.filter((c) => {
-    const m = mastery(student, c.code);
+    // The plain percentage, for writing too: this line is not a level, and did
+    // not move when writing took its rubric's levels (22 Dec 2026).
+    const m = mastery(student, c.code, []);
     return m !== null && m >= STANDARD_SCORE_PERCENT;
   }).length;
 }
-export function classMastery(students: Student[], code: string): number | null {
-  const vals = students
-    .map((x) => masteryRaw(x, code))
-    .filter((x): x is number => x !== null);
-  return vals.length
-    ? masteryPercent(vals.reduce((a, b) => a + b, 0) / vals.length)
-    : null;
+export function classMastery(students: Student[], code: string, tests: EvidenceTests): number | null {
+  const s = classScore(students, code, tests);
+  return s === null ? null : masteryPercent(s.percent);
+}
+/** The same average with its 0–4 score, when the class has only rubric scores
+ * on the standard. */
+export function classScore(students: Student[], code: string, tests: EvidenceTests): StandardScore | null {
+  return averageScores(students.map((s) => standardScore(s, code, tests)));
 }
 export function priorities(
   students: Student[],
   all: Standard[] = standards,
+  tests: EvidenceTests,
 ): Priority[] {
   return all
     .map((standard) => {
       const struggling = students.filter((s) => {
         // Beginning: the level the app recommends reteaching for.
-        return needsReteach(mastery(s, standard.code));
+        return needsReteach(mastery(s, standard.code, tests));
       });
       const rate = students.length ? struggling.length / students.length : 0;
       const prerequisiteImpact =
@@ -613,7 +617,7 @@ export function priorities(
       return {
         standard,
         students: struggling,
-        mastery: classMastery(students, standard.code) ?? 0,
+        mastery: classMastery(students, standard.code, tests) ?? 0,
         score: Math.round(
           rate * 1 * prerequisiteImpact * struggling.length * 10,
         ),
@@ -710,6 +714,10 @@ export function reconcileEvidence(
   // A test from before dates were recorded has no date given: each record then
   // keeps the date it already has.
   const recorded = isDateString(a.dateGiven);
+  // A student's first paper on such a test takes the day the rest of the class's
+  // records carry, when they agree -- not the day the test was made.
+  const dates = new Set(students.flatMap((s) => s.evidence.filter((e) => e.assessmentId === a.id).map((e) => e.date)));
+  const classDate = dates.size === 1 ? [...dates][0] : undefined;
   return students.map((s) => {
     if (!classIds.includes(s.classId)) return s;
     if (a.answerKeyVerified === false)
@@ -718,7 +726,7 @@ export function reconcileEvidence(
         evidence: s.evidence.filter((e) => e.assessmentId !== a.id),
       };
     const given =
-      (!recorded && s.evidence.find((e) => e.assessmentId === a.id)?.date) || dateGivenOf(a);
+      (!recorded && (s.evidence.find((e) => e.assessmentId === a.id)?.date ?? classDate)) || dateGivenOf(a);
     const rs = a.responses.filter((r) => r.studentId === s.id && r.verified);
     const codes = [
       ...new Set(
