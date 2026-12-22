@@ -96,6 +96,7 @@ last seven completed. Two consequences:
 1. Write down the time the damage began, and pick the last backup before it.
 2. Restore into a **new** project first (Supabase: Database, Backups, Restore to a new project).
    Restoring over production takes the app offline and throws away everything saved since.
+   The copy's nightly jobs start running too: pause them in the copy (`cron.job`) first.
 3. In the copy, compare counts with production: classes, students, tests, answers.
 4. For one teacher's damage, copy back only that teacher's rows. Use a whole-database restore
    only when everyone is affected, and only with the incident lead's go-ahead.
