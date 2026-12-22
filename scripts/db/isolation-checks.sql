@@ -163,6 +163,36 @@ do $$ declare f text; begin
   if f is not null then raise exception 'privileged functions a browser can call: %', f; end if;
 end $$;
 
+-- The server can use every table and function, and a table made tomorrow opens
+-- to the server and not to the browser.
+do $$ declare f text; begin
+  select string_agg(x, ', ') into f from (
+    select relname::text x from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v')
+       and not (has_table_privilege('service_role', oid, 'select') and has_table_privilege('service_role', oid, 'insert')
+                and has_table_privilege('service_role', oid, 'update') and has_table_privilege('service_role', oid, 'delete'))
+    union all select oid::regprocedure::text from pg_proc where pronamespace = 'public'::regnamespace and not has_function_privilege('service_role', oid, 'execute')
+    union all select relname::text from pg_class where relnamespace = 'public'::regnamespace and case when relkind = 'S' then not has_sequence_privilege('service_role', oid, 'usage') else false end) y;
+  if f is not null then raise exception 'the server cannot use: %', f; end if;
+  create table public.made_tomorrow (id int);
+  if has_table_privilege('authenticated', 'public.made_tomorrow', 'insert') or has_table_privilege('anon', 'public.made_tomorrow', 'update')
+     or not has_table_privilege('service_role', 'public.made_tomorrow', 'insert') then
+    raise exception 'a new table is not closed to the browser and open to the server';
+  end if;
+end $$;
+select 'The server can use everything; a new table starts closed to the browser.';
+
+-- "Last seen" is when the teacher last used the app, not last typed a password.
+do $$ declare b uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; seen timestamptz; d7 int; begin
+  update auth.users set last_sign_in_at = now() - interval '90 days';
+  update public.scans set created_at = now() - interval '80 days';
+  insert into auth.sessions (id, user_id, created_at, refreshed_at) values (gen_random_uuid(), b, now() - interval '90 days', (now() - interval '2 days') at time zone 'UTC');
+  select last_seen_at into seen from public.admin_accounts where teacher_id = b;
+  if seen is distinct from now() - interval '2 days' then raise exception 'last seen reads %', seen; end if;
+  select teachers_active_7d into d7 from public.admin_platform_stats;
+  if d7 <> 1 then raise exception 'active this week reads %', d7; end if;
+end $$;
+select 'Admin "last seen" and "active this week" follow use of the app.';
+
 -- The writes the app does make with a teacher's own login still work.
 do $$ declare n int; g uuid := gen_random_uuid(); a text := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; begin
   perform set_config('request.jwt.claim.sub', a, true);
