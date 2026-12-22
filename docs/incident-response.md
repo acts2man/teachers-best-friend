@@ -75,7 +75,7 @@ cannot work or their records are wrong. The incident lead owns it too.
 
 | What you see | Look here first | What usually helps |
 |---|---|---|
-| The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify |
+| The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify, but only one whose code sends `x-app-release` (`lib/app-release.ts`): the database refuses older ones |
 | It loads, but classrooms do not open or save | Supabase: project health, then `/api/monitor` | If a query is stuck, restart the database. The app reconnects by itself |
 | Grading fails for everyone | OpenAI: balance, limits and status page | Add credit or raise the limit. A failed run is not charged to the teacher |
 | Grading says "We couldn't start this just now" for everyone | Admin dashboard: the spending check failed. Then Supabase: logs for `spend_gate` | Run `20260921222500` again, then the `spend_gate` block of `20261222004031`, then the `revoke` and `grant` lines for `spend_gate` in `20260921215639`. Without the second the ceilings are looser; without the third any signed-in account can call it (tried on a copy 2026-12-22: same function, same access) |
@@ -120,6 +120,9 @@ It takes the app offline and loses everything saved since the backup.
    - delete the first list again;
    - delete the photos on the second list. The restored database does not know they exist, so
      the nightly cleanup never will. Ask Supabase support to confirm the way to do this;
+   - check that old copies of the app are still shut out:
+     `select rolconfig from pg_roles where rolname = 'authenticator'` must name
+     `require_current_app_release`. If not, run migration `20261222130000` again;
    - run every nightly cleanup on production once: photos, scan results, error log, expired
      notes, expired scan sessions.
 
@@ -199,6 +202,12 @@ cost log, correctly attributed for cost.
 - Deletion job history: `cron.job_run_details`
 - Revoke an admin or app manager: `admin_set_admin`, `admin_set_app_manager`
 - Suspend a teacher account: `admin_set_status`
+- Everything fails at once with `OLD_APP_COPY` in the logs: the running app is older than the
+  database accepts, because a deploy without `lib/app-release.ts` was published again. Publish a
+  newer one. If that cannot be done, open the check until it can:
+  `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
+  While it is open, every old copy of the app can use the server key again, so close it the
+  same day (run migration `20261222130000` again).
 - A copy of the app at the wrong address (a deploy permalink): confirm `CANONICAL_HOST`
   is set on production, delete the offending deploy in the Netlify dashboard (a deleted
   permalink 404s everywhere), and check `scans.build_ref_start` / `content_sha256` to

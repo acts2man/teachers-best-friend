@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { releaseHeaders } from "./app-release";
 import { SET_STAGES, spendPage, type FetchRows, type SpendRow } from "./ai-spend";
 
 /**
@@ -19,6 +20,7 @@ export function supabaseAdmin(): SupabaseClient {
   }
   _admin = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: releaseHeaders },
   });
   return _admin;
 }

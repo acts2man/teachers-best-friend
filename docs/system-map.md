@@ -768,6 +768,12 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   could not read. CI rebuilds both ways (`DEFAULT_GRANTS=none`). A new table is now closed to the
   browser, reading included, until its migration grants something; a new function still needs its own
   `REVOKE`.
+- **Only the current app may use the server key** (`20261222130000`, `lib/app-release.ts`). Every deploy
+  stays reachable at its own Netlify address with the key in it. Both server clients, the photo cleanup
+  function and the scripts send `x-app-release`; `require_current_app_release` runs before every data API
+  request and refuses the server key without it (`OLD_APP_COPY`). Teachers' own requests are not asked. File
+  storage and account administration are not covered. Order when raising the number: app and function live
+  first, then the database. `tests/app-release.test.mjs`.
 - **Every admin page starts with `await requireAdmin()`**, before it reads anything (22 Dec 2026).
   `tests/admin-pages-gate.test.mjs` runs every page under `app/admin` with a gate that refuses, and
   fails if one reads first. A new admin page needs the same first line.
