@@ -128,12 +128,11 @@ Deno.serve(async () => {
       orphans.failures = [rmError.message];
       break;
     }
-    orphans.deleted += removed?.length ?? 0;
-    if ((removed?.length ?? 0) < paths.length) {
-      orphans.failures = [`${paths.length - (removed?.length ?? 0)} file(s) were not removed`];
-      break;
-    }
-    if (paths.length < BATCH) break;
+    const gone = removed?.length ?? 0;
+    orphans.deleted += gone;
+    // One that will not go is reported, but does not hold up the rest.
+    if (gone < paths.length) orphans.failures = [`${paths.length - gone} file(s) were not removed`];
+    if (gone === 0 || paths.length < BATCH) break;
     // Out of time: stop, and let the next run carry on.
     if (Date.now() - started > BUDGET_MS) {
       orphans.more = true;

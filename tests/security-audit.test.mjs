@@ -202,6 +202,7 @@ test("every file in the teacher's folder goes, past 1,000 rows and with no row a
 function adminActions({ auditFails = false, filesFail = false } = {}) {
   const log = [];
   const db = {
+    auth: { admin: { getUserById: async () => ({ data: { user: { email: "teacher@example.invalid" } } }) } },
     rpc: async (name, args) => {
       if (name === "admin_log") {
         if (auditFails) return { data: null, error: { message: "down" } };
@@ -221,7 +222,7 @@ function adminActions({ auditFails = false, filesFail = false } = {}) {
     "@/lib/supabase-admin": { supabaseAdmin: () => db },
     "@/lib/supabase/service": { createServiceClient: () => db },
     "@/lib/account-deletion-server": {
-      deleteTeacherAccount: async () => {},
+      deleteTeacherAccount: async (id) => { log.push(["delete", id]); },
       purgeTeacherDocuments: async (_svc, id, opts) => { if (filesFail) throw new Error("storage down"); log.push(["files", id, opts]); return 0; },
     },
   });
@@ -251,6 +252,16 @@ test("admin reset keeps the rows when the files could not be removed, so it can 
   const down = adminActions({ auditFails: true });
   await assert.rejects(down.actions.resetTeacher(form({ teacher_id: TEACHER, confirm: "RESET" })), /audit log/);
   assert.deepEqual(down.log, [], "no file goes without a record of who asked");
+});
+
+test("an admin deleting an account is recorded before anything goes, or it does not go", async () => {
+  const fd = () => form({ teacher_id: TEACHER, confirm: "teacher@example.invalid" });
+  const ok = adminActions();
+  await ok.actions.deleteAccount(fd());
+  assert.deepEqual(ok.log, [["audit", "delete_account_started"], ["delete", TEACHER]]);
+  const down = adminActions({ auditFails: true });
+  await assert.rejects(down.actions.deleteAccount(fd()), /audit log/);
+  assert.deepEqual(down.log, []);
 });
 
 test("dismissing an alert and saving a note are audited, and do not happen when they cannot be", async () => {

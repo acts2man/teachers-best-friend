@@ -237,6 +237,17 @@ test("files Storage says nothing about, but did not remove, are a failed run", a
   assert.equal(res.status, 500);
 });
 
+test("one lost file that never goes does not keep the others past their time", async () => {
+  const lost = Array.from({ length: 450 }, (_, i) => "t/l" + i);
+  const bucket = new Set(lost.map((p) => "teacher-documents/" + p));
+  const fake = fakeSupabase({ teacher_uploads: [], uploads: [], lost }, bucket);
+  const real = fake.storage.from("teacher-documents");
+  fake.storage.from = () => ({ remove: (paths) => real.remove(paths.filter((p) => p !== "t/l0")) });
+  const res = await (await loadPurge(fake))(new Request("http://fake/"));
+  assert.equal(res.status, 500);
+  assert.deepEqual([...bucket], ["teacher-documents/t/l0"]);
+});
+
 test("the purge never touches the regression-fixtures bucket", async () => {
   const now = Date.now();
   const fixture = { ...upload("f", 15, now), bucket_id: "regression-fixtures" };
