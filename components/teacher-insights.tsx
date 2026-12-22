@@ -961,7 +961,7 @@ export function DiagnosticsView() {
             )}
             <p className="method-note">
               Scores average the three most recent evidence records, rounded
-              to the nearest whole percent. {MASTERY_LEVELS_NOTE} {RUBRIC_LEVELS_NOTE} A student&apos;s level on a standard
+              to the nearest whole percent; only full marks show as 100%. {MASTERY_LEVELS_NOTE} {RUBRIC_LEVELS_NOTE} A student&apos;s level on a standard
               shows once there are at least three records.
             </p>
           </div>
