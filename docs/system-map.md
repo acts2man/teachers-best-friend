@@ -20,7 +20,8 @@ R4, G13, the writing rubric editor, points and the reteach Focus line re-checked
 the readiness audit (merged as `bc1c313`, live the same day). R4's part order and written units,
 the pasted answer key and the gradebook's "Graded" column written the same day on
 `claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
-and the two contradictions in R4 written the same day on the same branch, not yet merged.
+and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
+first, and rubbed-out answers, written the same day on the same branch, not yet merged.
 
 Contents:
 
@@ -909,10 +910,16 @@ unassigned is always allowed.
   - A `match` that read no answer ("", "?", "[unreadable]") and a `blank` that came with an
     answer both contradict themselves, so both are Unsure, with the text kept (`readText`).
   - Two more contradictions the real AI made in the live accuracy run (22 Dec 2026). A `match`
-    whose written answer (or choice letter) has the same shape as its final answer but other digits, and differs from
-    the key ("4x + 7" given as "2x+7", `misreadFinal`), is Unsure. An `other` that is a plain number
+    whose written answer has the same shape as its final answer but other numbers or signs, and
+    differs from the key ("4x + 7" given as "2x+7", or "24 cm²" given as "42", `misreadFinal`,
+    `misreadForm`), is Unsure; so is
+    a choice letter that is not the key's. Multi-part answers are not checked this way. An `other` that is a plain number
     equal to the key ("1.25" for 5/4) stays "other", uncredited, but
     no mistake is suggested for it.
+  - The prompt (`VERDICT_RULES`) asks for Unsure on an answer that was rubbed out or crossed out
+    with no new one, even when it can be read and is right. Only the prompt does this: the app
+    cannot see the page, so it cannot enforce it. Light pencil and a new answer beside an old one
+    count as usual.
   - A question that is missing, reported twice, or short of parts becomes Unsure
     (`teacher-workflow.ts:518-520`).
   - The verdict rules are in `lib/analyze-shared.ts:187-188`.
