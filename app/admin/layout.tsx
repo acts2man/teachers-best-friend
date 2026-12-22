@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin-gate";
 import { getPlatformStats } from "@/lib/supabase-admin";
 import { AdminNav, type NavGroup } from "@/components/admin/admin-nav";
 import "../tbf-tokens.css";
+import { BrandLogo } from "@/components/brand-logo";
 
 const fraunces = Fraunces({ subsets: ["latin"], axes: ["opsz", "SOFT"], variable: "--font-fraunces", display: "swap" });
 const atkinson = Atkinson_Hyperlegible({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-atkinson", display: "swap" });
@@ -51,12 +52,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <aside className="ad-side">
           <div className="ad-side-top">
             <Link href="/admin" className="ad-brand">
-              <span className="brand-mark">
-                <img src="/brand/teacher-book.png" alt="" width="44" height="44" />
-              </span>
-              <span className="ad-brand-word">
-                a teacher’s<strong>best friend.</strong>
-              </span>
+              <BrandLogo plate />
             </Link>
           </div>
           <AdminNav groups={groups} />

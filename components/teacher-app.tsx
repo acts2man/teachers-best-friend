@@ -73,6 +73,7 @@ import {
   SCAN_COMPLETE_EVENT,
   type Quota,
 } from "@/lib/quota-client";
+import { BrandLogo } from "@/components/brand-logo";
 // Ricky's menu (23 Oct 2026): New Assessment on top (the button above this
 // list), then these, in this order. Every page that left the menu stays one
 // tap away: All assessments from Overview and the Assessment Library, the
@@ -625,20 +626,7 @@ export default function TeacherApp({ view }: { view: string }) {
         <Sidebar className="app-sidebar">
           <SidebarHeader className="brand-area">
             <Link href="/app" className="brand">
-              <span className="brand-mark">
-                <img
-                  src="/brand/teacher-book.png"
-                  alt=""
-                  width="44"
-                  height="44"
-                />
-              </span>
-              <span>
-                a teacher’s
-                <span>
-                  best friend<span className="brand-dot">.</span>
-                </span>
-              </span>
+              <BrandLogo plate />
             </Link>
           </SidebarHeader>
           <SidebarContent className="side-content">
@@ -948,20 +936,7 @@ function WorkspaceLoading({
     <div className="workspace-loading" data-state="loading" aria-busy={!error}>
       <aside className="workspace-loading-sidebar" aria-hidden="true">
         <div className="brand workspace-loading-brand">
-          <span className="brand-mark">
-            <img
-              src="/brand/teacher-book.png"
-              alt=""
-              width="44"
-              height="44"
-            />
-          </span>
-          <span>
-            a teacher’s
-            <span>
-              best friend<span className="brand-dot">.</span>
-            </span>
-          </span>
+          <BrandLogo plate />
         </div>
         <div className="workspace-loading-side-block" />
         <div className="workspace-loading-side-line wide" />

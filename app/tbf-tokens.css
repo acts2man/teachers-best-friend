@@ -178,9 +178,6 @@
 }
 .ad-side .ad-brand { display: flex; align-items: center; gap: 12px; width: max-content; max-width: 100%; padding: 0 var(--ad-s-1); color: #fff; }
 .ad-side .ad-brand:hover { color: #fff; }
-.ad-side .ad-brand .brand-mark { width: 44px; height: 44px; flex: 0 0 44px; }
-.ad-side .ad-brand-word { display: block; font-family: "Manrope", "DM Sans", sans-serif; font-size: 15px; font-weight: 600; line-height: 1.1; letter-spacing: 0; }
-.ad-side .ad-brand-word strong { display: block; font-size: 21px; font-weight: 800; letter-spacing: -.8px; }
 
 .ad-nav { display: flex; flex-direction: column; gap: var(--ad-s-3); min-width: 0; max-width: 100%; }
 .ad-group { display: flex; flex-direction: column; gap: 2px; }
