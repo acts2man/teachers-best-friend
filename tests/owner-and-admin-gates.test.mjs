@@ -246,16 +246,19 @@ const SESSION_URL = "https://example.test/api/scans/session?assessmentId=test-1"
 
 test("a scan in progress is returned to its own teacher only", async () => {
   const own = await scanSession("teacher-b").route.GET(new Request(SESSION_URL));
-  assert.deepEqual(await own.json(), { state: { groups: ["a student's page"] }, revision: 4 });
+  assert.deepEqual(await own.json(), { state: { groups: ["a student's page"] }, revision: 4, scan: null });
 
   const other = await scanSession("teacher-a").route.GET(new Request(SESSION_URL));
   assert.equal(other.status, 200);
-  assert.deepEqual(await other.json(), { state: null, revision: 0 });
+  assert.deepEqual(await other.json(), { state: null, revision: 0, scan: null });
 });
 
 test("clearing a scan in progress leaves another teacher's alone", async () => {
   const other = scanSession("teacher-a");
   assert.equal((await other.route.DELETE(new Request(SESSION_URL, { method: "DELETE" }))).status, 200);
+  assert.equal(other.tables.class_scan_sessions.length, 1);
+  // Naming the scan (its row has no name yet, so any name would do) is no way in.
+  await other.route.DELETE(new Request(SESSION_URL + "&scan=x", { method: "DELETE" }));
   assert.equal(other.tables.class_scan_sessions.length, 1);
 
   const own = scanSession("teacher-b");
@@ -277,7 +280,7 @@ test("saving a scan in progress never writes over another teacher's scan of the 
       body: JSON.stringify({ assessmentId: "test-1", state: { groups: ["mine"] }, baseRevision: 4 }),
     }),
   );
-  assert.deepEqual(await response.json(), { revision: 5 });
+  assert.deepEqual(await response.json(), { revision: 5, scan: null });
   assert.deepEqual(mine.state, { groups: ["mine"] });
   assert.deepEqual(theirs.state, { groups: ["a student's page"] });
   assert.equal(theirs.revision, 4);

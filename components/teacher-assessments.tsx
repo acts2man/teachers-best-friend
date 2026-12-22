@@ -1232,6 +1232,7 @@ export function AssessmentView() {
                   // resume, page reservations, the matching-screen pile edits);
                   // only grading branches to the rubric path (review of PR #218).
                   <ClassScanPanel
+                    key={a.id}
                     assessment={a}
                     onUseSingle={() => setWritingUpload("single")}
                     onCameraControl={setCameraControl}

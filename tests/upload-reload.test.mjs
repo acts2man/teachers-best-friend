@@ -40,7 +40,7 @@ test("(a) after a reload the scan screen picks up a page still uploading, as wel
 
 test("(a) where a page is going is saved as its upload starts", () => {
   const land = panel.slice(panel.indexOf("async function landCameraStudent("), panel.indexOf("/** Undo the last page"));
-  assert.match(land, /markShotPlace\(id, \{ pile, index: added \+ i, label: files\[i\]\.name \|\| "Page" \}\)/);
+  assert.match(land, /markShotPlace\(id, \{ pile, index: added \+ i, label: files\[i\]\.name \|\| "Page", near, student \}\)/);
   assert.ok(land.indexOf("markShotPlace(") < land.indexOf("await preparePage(raw)"), "before any upload");
 });
 
@@ -61,9 +61,9 @@ test("(a) a student with no pile yet gets one, shared by its pages", () => {
   assert.deepEqual(S.pileForNewStudent([[{ bodyId: "a" }], []]), { piles: [[{ bodyId: "a" }], []], pile: 1 }, "the empty open pile");
   assert.deepEqual(S.pileForNewStudent([[{ bodyId: "a" }]]), { piles: [[{ bodyId: "a" }], []], pile: 1 }, "else a new one");
   const retry = panel.slice(panel.indexOf("async function retryPage("), panel.indexOf("retryRef.current = retryPage;"));
-  assert.match(retry, /let pile = newStudentPiles\.current\.get\(group\);/);
-  assert.match(retry, /if \(other\.cameraGroup === group && other\.pile < 0 && other\.shotId\)\s*void markShotPlace\(other\.shotId, \{ pile, index: 0, label: other\.label \}\)/,
-    "the student's other pages learn the pile, after a reload too");
+  assert.match(retry, /near: newStudents\.current\.get\(group\) \?\? null/);
+  assert.match(retry, /if \(other\.cameraGroup === group && other\.key !== failed\.key && other\.shotId\)\s*void markShotPlace\(other\.shotId, \{ pile: -1, index: MAX_PAGES, label: other\.label, near: prepared\.bodyId \}\)/,
+    "the student's other pages learn where the first one went, after a reload too");
 });
 
 const session = (extra = {}) => ({ v: 1, piles: [[]], progress: null, groups: null, discarded: [], pageUploadIds: [], grading: null, ...extra });
@@ -85,7 +85,8 @@ test("(b) merging keeps the other device's count and this device's own", () => {
   // On the phone, after leaving its page out: none is the phone's own.
   assert.equal(S.mergeSessions(server, mine, "phone").failed?.phone, undefined);
   const hook = readFileSync("components/use-scan-session.ts", "utf8");
-  assert.equal((hook.match(/mergeSessions\(theirs, (state|mine), failedKey \?\? device\)/g) ?? []).length, 2, "both merges pass this tab's key");
+  assert.equal((hook.match(/mergeSessions\(/g) ?? []).length, 1, "every merge goes through one place");
+  assert.match(hook, /mergeSessions\(theirs \?\? EMPTY_SESSION, mine, failedKey \?\? device, agreedOn\)/, "which passes this tab's key");
 });
 
 test("(b) grading refuses while another device has a failed page", () => {

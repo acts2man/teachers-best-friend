@@ -1,4 +1,5 @@
 import type { GradedGroup, ResolvedGroup, SentJob } from "./teacher-class-scan";
+import { canonical, mergeMatching, type Matching } from "./scan-merge";
 import { passageForGrading, questionsForGrading } from "./prompt-payload";
 import type { Assessment } from "./teacher-types";
 
@@ -44,6 +45,13 @@ export type FailedPage = {
   label: string;
   pile: number;
   index: number;
+  /** A page already in that student's pile, or null when it had none. `pile`
+   * is a number that means another student once a second device's pages are
+   * merged in; this does not. Absent on a page saved before it existed. */
+  near?: string | null;
+  /** Which student it is, among pages waiting together: until one of them
+   * lands, nothing else ties them. */
+  student?: string;
   stack?: true;
   reason: string;
   /** The camera's saved copy of this page (scan-store), when it came from the
@@ -55,22 +63,49 @@ export type FailedPage = {
   cameraGroup?: number;
 };
 
+/** Where a student's next page goes: the pile holding `near`, one of their own
+ * pages; with none yet (`near: null`), pile `pile` while it is still empty. */
+export type PilePlace = { pile: number; near?: string | null };
+
+/**
+ * The pile a page belongs in, by the student's own pages rather than by number:
+ * the other device's pages can be merged in while this one is still uploading,
+ * and then the same number is another child (SCAN-10). When the pile cannot be
+ * told, the page gets one of its own, never someone else's. Pure.
+ */
+export function pileAt(piles: ScanPage[][], at: PilePlace): { piles: ScanPage[][]; pile: number } {
+  if (at.near) {
+    const found = piles.findIndex((p) => p.some((x) => x.bodyId === at.near));
+    if (found >= 0) return { piles, pile: found };
+  } else if (piles[at.pile] && !piles[at.pile].length) return { piles, pile: at.pile };
+  return pileForNewStudent(piles);
+}
+
+/** `page` added at the end of the student's pile (pileAt). */
+export function addToPile(piles: ScanPage[][], at: PilePlace, page: ScanPage): ScanPage[][] {
+  const found = pileAt(piles, at);
+  return found.piles.map((p, i) => (i === found.pile ? [...p, page] : p));
+}
+
 /**
  * Puts a page that uploaded on a retry back where it was: into its student's
- * pile, at its place among that pile's pages. If that pile is gone (the scan
- * was reorganised meanwhile) it joins the last pile. A page from a whole stack
- * is marked as one. (A page with no pile yet is given one first:
- * pileForNewStudent.)
+ * pile, at its place among that pile's pages. A page from a whole stack is
+ * marked as one. A page saved before `near` was recorded goes by its pile's
+ * number, or the last pile if that is gone.
  */
 export function placeRetriedPage(
   piles: ScanPage[][],
-  failed: Pick<FailedPage, "pile" | "index" | "stack">,
+  failed: Pick<FailedPage, "pile" | "index" | "stack" | "near">,
   page: ScanPage,
 ): ScanPage[][] {
-  const next = piles.length ? piles.map((pile) => [...pile]) : [[]];
-  const target = failed.pile < next.length ? failed.pile : next.length - 1;
+  const found =
+    failed.near === undefined
+      ? { piles: piles.length ? piles : [[]], pile: Math.min(failed.pile, Math.max(0, piles.length - 1)) }
+      : pileAt(piles, failed);
+  const next = found.piles.map((pile) => [...pile]);
+  const target = next[found.pile];
   const placed = failed.stack ? { ...page, stack: true as const } : page;
-  next[target].splice(Math.min(Math.max(0, failed.index), next[target].length), 0, placed);
+  target.splice(Math.min(Math.max(0, failed.index), target.length), 0, placed);
   return next;
 }
 
@@ -309,7 +344,7 @@ const asStrArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 const asNum = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
-const OPEN_QUESTIONS = ["repeated", "split", "mixed", "long", "unread"] as const;
+const OPEN_QUESTIONS = ["repeated", "split", "mixed", "long", "unread", "clash"] as const;
 
 /**
  * One matching row read back from the server, coerced into a safe ResolvedGroup,
@@ -356,6 +391,7 @@ function cleanGroup(raw: unknown): ResolvedGroup | null {
           ...(unassigned === "mixed" ? { mixedNames: asStrArr(g.mixedNames) } : {}),
         }
       : {}),
+    ...(unassigned === "clash" ? { clashNames: asStrArr(g.clashNames) } : {}),
   };
 }
 
@@ -442,23 +478,6 @@ export function deviceOf(key: string): string {
   return at < 0 ? key : key.slice(0, at);
 }
 
-/** A value as stable text: object keys sorted, so the same state read back
- * from jsonb (which reorders keys) compares equal. */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
-  if (v && typeof v === "object")
-    return (
-      "{" +
-      Object.keys(v as Record<string, unknown>)
-        .sort()
-        .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-        .map((k) => JSON.stringify(k) + ":" + canonical((v as Record<string, unknown>)[k]))
-        .join(",") +
-      "}"
-    );
-  return JSON.stringify(v ?? null);
-}
-
 /**
  * Whether a save changes nothing but the failed-page counts (review of #194):
  * such a save must not push the scan's expiry back, or a count nobody can
@@ -528,31 +547,88 @@ export function sessionStep(s: ScanSession): "scanning" | "grading" | "matching"
   return "scanning";
 }
 
-/** Whether some OTHER device is grading this scan right now. */
-export function gradingElsewhere(s: ScanSession | null, device: string, now: number): boolean {
+/** Whether some OTHER device is grading (or saving) this scan right now. A note
+ * dated well ahead comes from a device whose clock is wrong: taken at its word,
+ * it would hold the class until this clock caught up. */
+export function gradingElsewhere(s: Pick<ScanSession, "grading"> | null, device: string, now: number): boolean {
   if (!s?.grading) return false;
-  return s.grading.device !== device && now - s.grading.at < GRADING_STALE_MS;
+  return s.grading.device !== device && Math.abs(now - s.grading.at) < GRADING_STALE_MS;
+}
+
+/**
+ * The papers whose match is no longer what it was when a save took them:
+ * another student, set aside or taken back, split, or a page undone. `then` is
+ * what the save works from, `now` the scan as this device last saw it, `idOf`
+ * the student each is being filed under (a new one is given an id meanwhile).
+ */
+export function changedPapers(
+  then: { groups: ResolvedGroup[]; discarded: ReadonlySet<string> },
+  now: Pick<ScanSession, "groups" | "discarded"> | null,
+  idOf: (g: ResolvedGroup) => string | null = (g) => g.studentId,
+): { was: ResolvedGroup; is: ResolvedGroup | null }[] {
+  // Nothing to compare with: started over elsewhere, which is not a correction.
+  if (!now?.groups) return [];
+  const rows = now.groups;
+  const out: { was: ResolvedGroup; is: ResolvedGroup | null }[] = [];
+  for (const was of then.groups) {
+    // By its own key first: the same picture scanned twice keeps one id, so
+    // two rows can hold the same pages.
+    const alike = rows.filter((g) => g.pageUploadIds.join() === was.pageUploadIds.join());
+    const is = alike.find((g) => g.key === was.key) ?? alike[0] ?? null;
+    const aside = then.discarded.has(was.key);
+    const student =
+      !!is &&
+      !is.unassigned === !was.unassigned &&
+      !is.candidateIds.length === !was.candidateIds.length &&
+      is.name.trim() === was.name.trim() &&
+      (is.studentId === was.studentId || is.studentId === idOf(was));
+    if (!is || now.discarded.includes(is.key) !== aside || (!aside && !student)) out.push({ was, is });
+  }
+  return out;
+}
+
+/** Who is grading or saving, after a merge. Each device speaks for its own note
+ * only: another's is what the account says of it, and its own, once taken back
+ * here, is not brought back by the account's older copy. Either would hold the
+ * class up with nobody working on it. */
+function mergeNote(server: ScanSession, local: ScanSession, base: ScanSession | null | undefined, device?: string) {
+  if (!device) return server.grading ?? local.grading;
+  const own = (s: ScanSession | null | undefined) => (s?.grading?.device === deviceOf(device) ? s.grading : null);
+  if (server.grading && !own(server)) return server.grading;
+  // Not known here before: another tab of this device wrote it.
+  return own(local) ?? (own(base) ? null : server.grading);
 }
 
 /**
  * Both devices changed the scan since they last agreed: put them together
- * rather than letting either side's pages vanish.
+ * rather than letting either side's pages vanish. `base` is the version they
+ * last agreed on, when this device knows it.
  *
- * The server's version is the base. A page only this device has (photographed
- * while the other device was also adding pages, or while offline) is kept: if
- * its pile already shares pages with one of the server's piles it joins that
- * student, otherwise it keeps its own pile boundaries and goes after the
- * server's students. Nothing is dropped -- a lost reference is a page the
- * teacher paid to upload and can no longer reach.
+ * Pages: the server's piles are the frame. A page only this device has
+ * (photographed while the other device was also adding pages, or offline) is
+ * kept: if its pile shares pages with one of the server's piles it joins that
+ * student, otherwise it keeps its own pile and goes after them. A page `base`
+ * had and one side no longer has was taken out there, and stays out.
  *
- * Grading progress goes to whichever side got further, and the name-matching
- * groups to whichever side has them (the server's if both do: it is the
- * version the other device has been editing).
+ * Grading progress goes to whichever side got further. The matching is merged
+ * paper by paper (lib/scan-merge.ts).
  */
-export function mergeSessions(server: ScanSession, local: ScanSession, device?: string): ScanSession {
-  const piles = server.piles.map((p) => [...p]);
+export function mergeSessions(
+  server: ScanSession,
+  local: ScanSession,
+  device?: string,
+  base?: ScanSession | null,
+): ScanSession {
+  const idsOf = (s: ScanSession) => new Set(s.piles.flat().map((p) => p.bodyId));
+  const [serverIds, localIds] = [idsOf(server), idsOf(local)];
+  const gone = new Set(base ? [...idsOf(base)].filter((id) => !serverIds.has(id) || !localIds.has(id)) : []);
+  const still = (piles: ScanPage[][]) =>
+    piles.map((p) => p.filter((x) => !gone.has(x.bodyId))).filter((p, i) => p.length || !piles[i].length);
+  const piles = still(server.piles);
+  const localPiles = still(local.piles);
+  const openThere = piles[piles.length - 1] ?? [];
   const onServer = new Set(piles.flat().map((p) => p.bodyId));
-  for (const pile of local.piles) {
+  for (const pile of localPiles) {
     const fresh = pile.filter((p) => !onServer.has(p.bodyId));
     if (!fresh.length) continue;
     const shared = piles.findIndex((sp) =>
@@ -568,11 +644,33 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
     }
     for (const p of fresh) onServer.add(p.bodyId);
   }
+  // The open pile is where the next page goes, on both devices. If "Next
+  // student" was tapped here, or each device was part-way through a different
+  // student, the last pile would be the wrong child for one of them: a new
+  // one is opened instead.
+  const openHere = localPiles[localPiles.length - 1] ?? [];
+  const last = piles[piles.length - 1] ?? [];
+  const holds = (pile: ScanPage[], page: ScanPage) => pile.some((p) => p.bodyId === page.bodyId);
+  const apart =
+    openHere.length > 0 &&
+    openThere.length > 0 &&
+    !openHere.some((p) => serverIds.has(p.bodyId)) &&
+    !openThere.some((p) => localIds.has(p.bodyId));
+  if (last.length && (apart || !openHere.length || !holds(last, openHere[openHere.length - 1])) && localPiles.flat().length)
+    piles.push([]);
+
   // "Further" is more students graded. nextBatch counts batches of a plan
   // that differs between runs (planRemainingBatches), so it says nothing
   // across two devices. Either way planResume still checks the pages.
-  const progress =
-    !server.progress
+  // Progress `base` had and one side dropped (the class was saved, or is being
+  // graded again) is not put back by the side that did not touch it.
+  const dropped =
+    !!base?.progress &&
+    ((!server.progress && !(device && local.grading?.device === deviceOf(device))) ||
+      (!local.progress && canonical(server.progress) === canonical(base.progress)));
+  const progress = dropped
+    ? null
+    : !server.progress
       ? local.progress
       : !local.progress
         ? server.progress
@@ -581,7 +679,12 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
               local.progress.nextBatch > server.progress.nextBatch)
           ? local.progress
           : server.progress;
-  const groups = server.groups ?? local.groups;
+  const side = (s: ScanSession): Matching => ({
+    groups: s.groups,
+    discarded: s.discarded,
+    pageUploadIds: s.pageUploadIds,
+  });
+  const matching = mergeMatching(base ? side(base) : null, side(server), side(local));
   // Failed pages: every other device's count as the server has it, and this
   // device's own as this device knows it (it is the only one that writes it).
   // Without a device, the larger of the two for each.
@@ -597,12 +700,39 @@ export function mergeSessions(server: ScanSession, local: ScanSession, device?: 
     ...(failed ? { failed } : {}),
     ...(dismissed ? { dismissed } : {}),
     piles: piles.length ? piles : [[]],
-    progress: groups ? null : progress,
-    groups,
-    discarded: server.groups ? server.discarded : local.discarded,
-    pageUploadIds: server.groups ? server.pageUploadIds : local.pageUploadIds,
-    grading: server.grading ?? local.grading,
+    progress: matching.groups ? null : progress,
+    ...matching,
+    grading: mergeNote(server, local, base, device),
   };
+}
+
+/** A page id, short enough to list a whole scan's in a web address. */
+export const shortId = (id: string) => id.slice(0, 12);
+
+/**
+ * What is left of a scan another device saved or started over: the pages that
+ * device had not seen, waiting to be graded, or null when there are none. Its
+ * matching goes; it was made with the pages that went. Pure.
+ */
+export function withoutSeen(state: unknown, seen: Set<string>): ScanSession | null {
+  const s = parseSession(state);
+  const piles = (s?.piles ?? []).map((p) => p.filter((x) => !seen.has(shortId(x.bodyId)))).filter((p) => p.length);
+  if (!s || !piles.length) return null;
+  return { ...s, piles, progress: null, groups: null, discarded: [], pageUploadIds: [], grading: null };
+}
+
+/** The same scan, whichever device is noted as grading it. */
+export function sameScan(a: ScanSession | null, b: ScanSession | null): boolean {
+  // Read the way the account's copy is read: a screen always carries its own
+  // failed-page list, even empty, and a merge leaves empty ones out.
+  const strip = (s: ScanSession | null) => s && { ...(parseSession(s) ?? s), grading: null };
+  return canonical(strip(a)) === canonical(strip(b));
+}
+/** The same pages, students and answers, whatever pages either device could
+ * not upload: what grading or saving a class rests on. */
+export function sameClass(a: ScanSession | null, b: ScanSession | null): boolean {
+  const work = (s: ScanSession | null) => s && { ...s, failed: undefined, dismissed: undefined };
+  return sameScan(work(a), work(b));
 }
 
 /** Stable text for "has anything changed since we last agreed". */
