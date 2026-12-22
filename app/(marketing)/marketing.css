@@ -497,7 +497,7 @@
 }
 
 /* ============================================================
-   Additions: brand imagery, story/trust/testimonial bands.
+   Additions: brand imagery, story and trust bands.
    ============================================================ */
 
 /* ---------- figures ---------- */
@@ -555,43 +555,17 @@
 .trust-strip span { font-size: 0.9rem; line-height: 1.42; color: var(--ink-soft); }
 .trust-strip strong { display: block; color: var(--ink); font-size: 0.95rem; margin-bottom: 0.15rem; }
 
-/* ---------- testimonials ---------- */
-.testi-band { padding-block: clamp(3rem, 7vw, 5.5rem); }
-.testi-head { max-width: 54ch; margin-bottom: clamp(1.5rem, 3vw, 2.25rem); }
-.testi-head h2 { margin-top: 0.4rem; }
-.testi-sub { color: var(--ink-mute); font-size: 0.9rem; font-style: italic; margin-top: 0.75rem; }
-.testi-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
-.testi-card {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem;
-  padding: 1.6rem 1.5rem;
-  background: #fff; border: 1px solid var(--hair-soft); border-radius: 14px;
-  box-shadow: var(--shadow-1);
-}
-.testi-quote {
-  font-family: var(--font-display);
-  font-size: 1.12rem; line-height: 1.42; letter-spacing: -0.01em; color: var(--ink);
-  font-variation-settings: "opsz" 40, "SOFT" 50;
-}
-.testi-by { color: var(--ink-mute); font-size: 0.85rem; font-weight: 700; }
-.testi-photo { display: grid; }
-.testi-photo .mk-figure { aspect-ratio: auto !important; height: 100%; min-height: 240px; border-radius: 14px; }
-
 /* ---------- footer additions ---------- */
 .mk-foot-brand .mk-brand { margin-bottom: 0.95rem; }
 .mk-foot-tagline { color: var(--ink-soft); max-width: 34ch; font-size: 0.95rem; margin-bottom: 1.15rem; line-height: 1.55; }
 .mk-foot-legal { color: var(--ink-mute); }
 
 /* ---------- responsive: additions ---------- */
-@media (max-width: 900px) {
-  .testi-grid { grid-template-columns: repeat(2, 1fr); }
-}
 @media (max-width: 860px) {
   .trust-strip { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 600px) {
   .trust-strip { grid-template-columns: 1fr; }
-  .testi-grid { grid-template-columns: 1fr; }
-  .testi-photo .mk-figure { min-height: 200px; }
   .story-figure { aspect-ratio: 4 / 3 !important; }
   .mk-brand-word { font-size: 1.14rem; }
 }

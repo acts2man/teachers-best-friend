@@ -184,3 +184,8 @@ test("a name that looks like a formula reaches the spreadsheet as text", () => {
   const { plainCell } = bundle("lib/csv-safe.ts");
   assert.deepEqual(["@x", "+cmd", "-2", -2, "-3.5%", null].map(plainCell), ["'@x", "'+cmd", "-2", "-2", "-3.5%", ""]);
 });
+
+test("every spreadsheet download guards its text", () => {
+  for (const file of ["components/teacher-insights.tsx", "components/teacher-assessments.tsx", "lib/teacher-workflow.ts", "lib/account-export.ts"])
+    assert.match(readFileSync(file, "utf8"), /plainCell\((s\.name|x|value)\)/, file);
+});

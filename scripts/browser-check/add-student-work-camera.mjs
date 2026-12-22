@@ -291,7 +291,16 @@ for (const [W, H, mobile, ua] of [
         // ...and the in-panel camera button is in the viewport (not off-screen).
         const btn = inPanelScan(page).first();
         await btn.waitFor({ timeout: 15000 });
-        const box = await btn.boundingBox();
+        // The page scrolls there smoothly: measure where the button comes to
+        // rest (two equal readings, up to 5s), not wherever it was mid-scroll.
+        let box = await btn.boundingBox();
+        for (let i = 0; i < 25 && why === "slow"; i++) {
+          await sleep(200);
+          const next = await btn.boundingBox();
+          const still = box && next && Math.abs(next.y - box.y) < 1;
+          box = next;
+          if (still && i > 2) break;
+        }
         if (why === "erroring") {
           // A session read that fails settles the panel at once (it can still
           // scan -- its own button opens the camera), so the held tap opens

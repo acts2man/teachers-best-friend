@@ -1,4 +1,5 @@
 "use client";
+import { plainCell } from "@/lib/csv-safe";
 import { clampParts, partsAfterKeyEdit, withParts } from "@/lib/answer-parts";
 import { isSecondChoice } from "@/lib/standard-match";
 import { useEffect, useRef, useState } from "react";
@@ -493,7 +494,7 @@ export function AssessmentView() {
               q.level,
               q.verified,
             ]
-              .map((x) => '"' + String(x).replace(/"/g, '""') + '"')
+              .map((x) => '"' + plainCell(x).replace(/"/g, '""') + '"')
               .join(","),
           )
           .join("\n"),

@@ -285,18 +285,18 @@ export default async function LandingPage() {
               </tr>
               <tr>
                 <td>California, other K–8 grades</td>
-                <td><span className="pill pill-warn">Included, not yet double-checked by us</span></td>
+                <td><span className="pill pill-ok">Built in, from the official CDE documents</span></td>
               </tr>
               <tr>
-                <td>Other states</td>
+                <td>Other states, and California high school</td>
                 <td><span className="pill pill-mute">Looked up by AI when you ask; check each code</span></td>
               </tr>
             </tbody>
           </table>
           <p className="coverage-note">
-            Where a set isn’t verified yet, the app says so on every result and asks you
-            to check the code. Teaching a grade we don’t cover yet? Tell us — it moves
-            up the list.
+            When a set was looked up by AI, the app says so on the Standards page: check
+            each code against your state’s official document. Teaching a grade we don’t
+            cover yet? Tell us — it moves up the list.
           </p>
         </div>
       </Reveal>

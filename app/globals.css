@@ -1213,3 +1213,7 @@ label.date-given-row{flex-direction:row}label.date-given-row input[type=date]{wi
 .text-link,.back-link{min-height:24px}
 /* The error notice's own red was just under the readable minimum. */
 [data-sonner-toaster]{--error-text:#b91c1c!important}
+/* The dark cards' lime buttons: the ordinary button's dark hover hid their dark
+   text. */
+.getting-started .action:hover:not(:disabled),.ai-plan-cta .action:not(.secondary):hover:not(:disabled){background:hsl(calc(78deg + var(--th)) calc(69% * var(--ts)) 84%)}
+.ai-plan-cta .action.secondary:hover:not(:disabled){background:hsl(0 0% 100% / .1)}

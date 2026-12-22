@@ -147,6 +147,12 @@ try {
     const back = await focused();
     check(back.text === name, name + ": closing it puts focus back on the button", back);
   }
+  await go("/app");
+  const guide = page.locator(".getting-started .action").first();
+  await guide.hover();
+  await page.waitForTimeout(400);
+  const hover = await guide.evaluate((e) => { const s = getComputedStyle(e); return [s.color, s.backgroundColor].map((c) => c.match(/\d+/g).slice(0, 3).reduce((a, v) => a + Number(v), 0)); });
+  check(hover[1] - hover[0] > 250, "the guide button stays readable under the pointer", hover);
   await go("/resources");
   const orphans = await page.evaluate(() => [...document.querySelectorAll("[aria-controls]")].filter((e) => e.getAttribute("role") === "tab" && !document.getElementById(e.getAttribute("aria-controls"))).length);
   check(orphans === 0, "no tab points a screen reader at a panel that is not there", orphans);
