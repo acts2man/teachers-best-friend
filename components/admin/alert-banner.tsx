@@ -20,6 +20,7 @@ const LABELS: Record<string, string> = {
   platform_cost_cap: "Daily spend ceiling reached",
   teacher_cost_cap: "A teacher hit their daily limit",
   teacher_burst_cap: "A teacher had too many analyses running at once",
+  spend_check_failed: "AI runs refused: the spending check failed",
   classroom_size: "A classroom is close to the size limit",
 };
 

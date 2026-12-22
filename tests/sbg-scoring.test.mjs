@@ -195,7 +195,7 @@ test("the tracker headline agrees with its rows: 0–4 when all are 0–4, and s
   const three = W.standardHeadline({ assessments: [sbg] }, { id: "s", evidence: ["2026-10-01", "2026-10-02", "2026-10-03"].map((d) => ev("t1", 86, d)) }, "7.RP.1");
   assert.equal(three.level, "Exceeding");
   const mixed = W.standardHeadline({ assessments: [sbg, pct] }, { id: "s", evidence: [ev("t1", 86, "2026-10-01"), ev("t2", 50, "2026-10-02")] }, "7.RP.1");
-  assert.deepEqual(mixed, { kind: "percent", percent: 68, mixed: true });
+  assert.deepEqual(mixed, { kind: "percent", percent: 68, mixed: true, rubric: false });
   const ui = readFileSync("components/teacher-insights.tsx", "utf8");
   assert.match(ui, /Shown as a percentage because these records mix percentage and\s+Standards-Based \(0–4\) tests\./);
 });

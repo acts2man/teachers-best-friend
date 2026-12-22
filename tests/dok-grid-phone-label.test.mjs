@@ -31,7 +31,11 @@ test("a cell carries both; a phone or an upright tablet shows the short one, a c
   const grid = readFileSync("components/dok-grid.tsx", "utf8");
   assert.match(grid, /<span className="dok-cell-advice" title=\{cell\.level\.advice\}>\s+<span className="advice-full">\{cell\.level\.advice\}<\/span>\s+<span className="advice-short">\{shortAdvice\(cell\.level\.advice\)\}<\/span>/);
   // The score is 0–4 on a Standards-Based test (#184), a percentage otherwise.
-  assert.match(grid, /aria-label=\{`\$\{code\}, DOK \$\{cell\.dok\}: \$\{cell\.score4 !== null \? score4Text\(cell\.score4\) \+ " out of 4" : cell\.percent \+ "%"\}, \$\{cell\.level\.level\}, \$\{cell\.level\.advice\}/, "the spoken label keeps the full recommendation");
+  assert.match(grid, /<strong>\{cell\.score4 !== null \? score4Text\(cell\.score4\) : cell\.percent \+ "%"\}<\/strong>/);
+  // The box's name is its own words, then where it is: an aria-label in other
+  // words left a voice-control user unable to say what they see (WCAG 2.5.3).
+  assert.doesNotMatch(grid, /aria-label=\{`\$\{code\}, DOK \$\{cell\.dok\}: \$\{cell\.score4/);
+  assert.match(grid, /<span className="sr-only">\s+, \{code\}, \{cell\.level\.level\}/);
   const css = readFileSync("app/globals.css", "utf8");
   assert.match(css, /\.dok-cell-advice \.advice-short\{display:none\}/);
   const phone = /@media\(max-width:699px\),\(min-width:768px\) and \(max-width:1023px\)\{\.dok-grid-head\{display:none\}[^\n]*/.exec(css)?.[0] ?? "";

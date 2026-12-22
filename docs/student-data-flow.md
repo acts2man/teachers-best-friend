@@ -68,6 +68,11 @@ are hashes, not copies: they identify the bytes, stay inside Supabase Postgres, 
 never sent to OpenAI. They are stored so "a billable scan has an attributable charge"
 stays answerable by query after the upload row is purged.
 
+Each AI request also leaves a SHA-256 of what was sent (`scan_requests.request_key`, 22 Dec
+2026), so the same request sent twice at once runs once. It is a hash, not a copy, readable
+only by the server, cleared within two hours and deleted with the account. Nothing about what
+reaches the AI provider changed.
+
 ### Every deploy runs with the full production environment, and its permalink never expires
 
 Netlify keeps a permanent, immutable URL for every deploy

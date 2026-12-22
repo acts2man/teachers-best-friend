@@ -1,7 +1,7 @@
 import "server-only";
 import { HttpError } from "@/lib/http-error";
 import type { createServiceClient } from "@/lib/supabase/service";
-import type { Mode } from "@/lib/analyze-shared";
+import type { AnalyzeParams, Mode } from "@/lib/analyze-shared";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
 
@@ -32,6 +32,31 @@ const FREE_MODES = new Set<Mode>(["name_strip", "catalog", "key_check"]);
 
 export function chargesForMode(mode: Mode): boolean {
   return !FREE_MODES.has(mode);
+}
+
+/**
+ * The free requests, as open_scan counts them. Free still means tied to
+ * something paid: until 22 Dec 2026 a hand-written request could ask for these
+ * without end. `catalog` is not here: a list is made once, for everyone.
+ */
+export type FreeKind = "name_strip" | "key_check" | "lesson_flow" | "lesson_question";
+
+export function freeKind(p: Pick<AnalyzeParams, "mode" | "lessonPart">): FreeKind | null {
+  if (p.mode === "name_strip" || p.mode === "key_check") return p.mode;
+  if (p.mode === "lesson" && p.lessonPart === "flow") return "lesson_flow";
+  if (p.mode === "lesson" && p.lessonPart === "question") return "lesson_question";
+  return null;
+}
+
+/** What a teacher reads if one is refused. The app itself should never meet it. */
+export function freeCallMessage(kind: FreeKind | null | undefined): string {
+  if (kind === "key_check")
+    return "The free double-check comes with tests the AI has read for you, and those are used up. Please check these answers yourself.";
+  if (kind === "lesson_question")
+    return "You’ve used the free extra questions that come with your lessons. You can still write your own, or generate a new lesson.";
+  if (kind === "lesson_flow")
+    return "This version comes with a generated lesson, and that lesson wasn’t found. Please generate the lesson again.";
+  return "Names are read as part of grading a class set. Please start from the scan screen.";
 }
 
 export type Charge = {
