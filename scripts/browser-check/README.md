@@ -8,7 +8,7 @@ different claims, and only one of them was ever being verified.
 All of them run in CI: the `browser` job in .github/workflows/tests.yml builds
 the production target, serves it, and splits the scripts over five machines. A
 new script joins by being in this folder, and must exit non-zero when it finds
-a problem. The one left out, and why, is in that job's SKIP list. Each is also a
+a problem. Every script here runs, bar the two helpers in that job's SKIP list. Each is also a
 harness you point at a running build when you want to answer "does the thing I
 just changed still work when clicked".
 
