@@ -1784,7 +1784,7 @@ export function StudentResponseReview({
   if (!students.length)
     return (
       <div className="student-review-space">
-        <ClassScanPanel assessment={a} onCameraControl={onCameraControl} />
+        <ClassScanPanel key={a.id} assessment={a} onCameraControl={onCameraControl} />
         <EmptyState
           title="Or add students one at a time"
           description="A name or classroom alias is enough to connect each student’s work — or just scan a stack above and let AI build the roster as it goes."
@@ -1798,7 +1798,7 @@ export function StudentResponseReview({
     );
   return (
     <div className="student-review-space">
-      <ClassScanPanel assessment={a} onCameraControl={onCameraControl} />
+      <ClassScanPanel key={a.id} assessment={a} onCameraControl={onCameraControl} />
       <MixupPanel assessment={a} students={students} onSave={onSave} busy={busy} />
       <GradeByQuestion assessment={a} students={students} onSave={onSave} busy={busy} />
       <div className="panel">

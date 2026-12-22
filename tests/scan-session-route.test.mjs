@@ -59,9 +59,17 @@ new Function("module", "exports", "require", built.outputFiles[0].text)(m, m.exp
 const url = "https://x/api/scans/session?assessmentId=a1";
 const put = async (state, baseRevision) => {
   const r = await m.exports.PUT(new Request(url, { method: "PUT", body: JSON.stringify({ assessmentId: "a1", state, baseRevision }) }));
-  return [r.status, await r.json()];
+  return [r.status, seen(await r.json())];
 };
-const clear = () => m.exports.DELETE(new Request(url, { method: "DELETE" }));
+/** An answer, with the scan's name taken out of the state it is kept in. */
+const names = {};
+const seen = ({ scan: name, state, ...rest }) => {
+  names.last = name;
+  if (state) delete state.scan;
+  return { ...rest, ...(state === undefined ? {} : { state }) };
+};
+const states = () => db.rows.map(({ state }) => ({ v: state.v, piles: state.piles }));
+const clear = async (name) => (await m.exports.DELETE(new Request(url + (name ? "&scan=" + name : ""), { method: "DELETE" }))).status;
 const scan = (n) => ({ v: 1, piles: [[{ key: "k", bodyId: "b" + n }]] });
 test.beforeEach(() => Object.assign(db, { rows: [], before: {} }));
 
@@ -81,7 +89,7 @@ test("nor land on the scan started after it, though both are first saves", async
   const [, fresh] = await put(scan(2), 0).finally(() => (Date.now = now));
   assert.ok(fresh.revision > old.revision);
   assert.deepEqual(await put(scan(3), old.revision), [409, { state: scan(2), revision: fresh.revision }]);
-  assert.deepEqual(db.rows[0].state, scan(2));
+  assert.deepEqual(states(), [scan(2)]);
 });
 
 test("two first saves at one moment: one lands, the other is told", async () => {
@@ -91,17 +99,46 @@ test("two first saves at one moment: one lands, the other is told", async () => 
     db.rows.push({ teacher_id: "t1", assessment_id: "a1", state: scan(1), revision: 7, expires_at: new Date(Date.now() + 1e6).toISOString() });
   };
   assert.deepEqual(await put(scan(2), 0), [409, { state: scan(1), revision: 7 }]);
-  assert.deepEqual(db.rows.map((r) => r.state), [scan(1)]);
+  assert.deepEqual(states(), [scan(1)]);
 });
 
 test("an expired scan gives way to a new one", async () => {
   db.rows = [{ teacher_id: "t1", assessment_id: "a1", state: scan(1), revision: 4, expires_at: new Date(Date.now() - 1000).toISOString() }];
   assert.equal((await put(scan(2), 0))[0], 200);
-  assert.deepEqual(db.rows.map((r) => r.state), [scan(2)]);
+  assert.deepEqual(states(), [scan(2)]);
 });
 
 test("saves from one revision: the second is refused with the first's scan", async () => {
   const [, { revision }] = await put(scan(1), 0);
   assert.deepEqual(await put(scan(2), revision), [200, { revision: revision + 1 }]);
   assert.deepEqual(await put(scan(3), revision), [409, { state: scan(2), revision: revision + 1 }]);
+});
+
+test("a clear deletes the scan it names, and never the one started after it", async () => {
+  const [, { revision }] = await put(scan(1), 0);
+  const first = names.last;
+  await put({ ...scan(2), scan: "made-up" }, revision);
+  assert.equal(names.last, first, "one name for the life of a scan");
+  await clear(first);
+  assert.equal(db.rows.length, 0);
+  await put(scan(3), 0);
+  assert.equal(await clear(first), 200);
+  assert.deepEqual(states(), [scan(3)], "a late clear leaves it");
+  // The other device saves between the look and the delete: looked at again.
+  db.before.delete = () => {
+    db.before = {};
+    db.rows[0].revision++;
+  };
+  await clear(names.last);
+  assert.equal(db.rows.length, 0);
+});
+
+test("a scan from before scans were named is cleared by any name, and named at its next save", async () => {
+  const old = () => ({ teacher_id: "t1", assessment_id: "a1", state: scan(1), revision: 4, expires_at: new Date(Date.now() + 1e6).toISOString() });
+  db.rows = [old()];
+  await clear("unknown");
+  assert.equal(db.rows.length, 0);
+  db.rows = [old()];
+  await put(scan(2), 4);
+  assert.equal(names.last, null, "an older tab does not send one");
 });

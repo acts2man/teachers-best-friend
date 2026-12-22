@@ -514,6 +514,10 @@ computer can share one scan. They are separate from the workspace.
     409 with no state, so a save on its way cannot bring a cleared scan back. A new scan's
     revision starts from the clock (`firstRevision`), never from 1, so an old scan's number
     cannot match it (22 Dec 2026, `tests/scan-session-route.test.mjs`).
+  - Each scan has a name (`state.scan`, given at its first save, kept by the route, returned
+    with every answer). DELETE `?scan=` deletes only the scan it names, so a clear that arrives
+    late never deletes the scan started since; without `scan` (deleting a test, an older tab) it
+    deletes whatever is there, and a row saved before scans had names goes to any clear.
 - **Client.** `components/use-scan-session.ts`:
   - debounced 800 ms (`:12`) and polled (`:196-218`);
   - on 409 it merges and retries once, **even mid-grade** (gap G1); the merge
@@ -522,7 +526,8 @@ computer can share one scan. They are separate from the workspace.
     (`lib/scan-merge.ts`). Both compare each side with `base`, the last version the two agreed
     on (SCAN-10, 22 Dec 2026): what one device changed stands; a paper the two gave to different
     students becomes a question on both (`unassigned: "clash"`, both offered); a page or row one
-    removed stays removed. There is no "later one wins". After a reload `base` is only the
+    removed stays removed. There is no "later one wins". Rows are the same paper only when
+    their key AND a page match (`samePapers`): every grading numbers its rows from `group-0`. After a reload `base` is only the
     page ids the account had (`tbf.scan-synced.<id>`), so two different answers then always ask.
     `tests/invariants/two-devices-one-scan.test.mjs` (random edits), `tests/scan-two-devices-hook.test.mjs`,
     `scripts/browser-check/two-devices.mjs`;
@@ -531,8 +536,8 @@ computer can share one scan. They are separate from the workspace.
     another child's;
   - saves go one at a time, and a clear is owed until the account answers it (`settleClear`,
     LEAD-14): nothing is saved or read before it, and it is sent twice when a save was in
-    flight. Before, that save could land after "Start over" and bring the scan back;
-  - grading first takes this browser's lock (`lib/scan-lock.ts`, one tab at a time) and then the
+    flight. A save is given up after 60 s and sent again, since the next ones wait for it. Before, that save could land after "Start over" and bring the scan back;
+  - grading first takes this browser's lock (`lib/scan-lock.ts`, one tab at a time, let go when the panel closes) and then the
     account (`claim`, one device at a time), so two that start together send the class once
     (SCAN-11). An account that cannot be reached does not stop the grading;
   - a poll asked before one of this device's own saves or clears, and answered after it, is

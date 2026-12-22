@@ -109,6 +109,25 @@ function mergeRow(base: ResolvedGroup | undefined, server: ResolvedGroup, local:
   return asked(settled(server, what), [local]);
 }
 
+/**
+ * `m`, with a new key for every row that only shares its number with a row of
+ * `had`. Every grading numbers its rows from "group-0" again, so after a new
+ * scan (or a page undone and the class graded again) one key is two different
+ * papers, and an answer given to the first must never land on the second. The
+ * same paper is one that still holds one of the same pages.
+ */
+function samePapers(had: ResolvedGroup[], m: Matching): Matching {
+  const before = new Map(had.map((g) => [g.key, new Set(g.pageUploadIds)]));
+  const renamed = new Map<string, string>();
+  for (const g of m.groups ?? []) {
+    const pages = before.get(g.key);
+    if (pages && !g.pageUploadIds.some((id) => pages.has(id))) renamed.set(g.key, g.key + "~" + g.pageUploadIds[0]);
+  }
+  if (!renamed.size) return m;
+  const key = (k: string) => renamed.get(k) ?? k;
+  return { ...m, groups: m.groups!.map((g) => ({ ...g, key: key(g.key) })), discarded: m.discarded.map(key) };
+}
+
 type Row = { g: ResolvedGroup; onServer: boolean; onLocal: boolean };
 
 export function mergeMatching(base: Matching | null, server: Matching, local: Matching): Matching {
@@ -118,6 +137,7 @@ export function mergeMatching(base: Matching | null, server: Matching, local: Ma
     // The matching both had is gone from one of them: that device saved the
     // class, started over, or is grading again. Its rows must not come back.
     if (!server.groups || !local.groups) return none;
+    [server, local] = [samePapers(had, server), samePapers(had, local)];
   } else if (!server.groups || !local.groups) return server.groups ? server : local.groups ? local : none;
 
   // Pages one device took out of the matching since they agreed.
@@ -126,8 +146,8 @@ export function mergeMatching(base: Matching | null, server: Matching, local: Ma
   const removed = new Set(had ? [...inRun(base!)].filter((id) => !onServer.has(id) || !onLocal.has(id)) : []);
 
   const baseRows = new Map((had ?? []).map((g) => [g.key, g]));
-  const serverRows = new Map(server.groups.map((g) => [g.key, g]));
-  let localGroups = local.groups;
+  const serverRows = new Map(server.groups!.map((g) => [g.key, g]));
+  let localGroups = local.groups!;
   let localDiscarded = new Set(local.discarded);
   // Rows are numbered from "group-0" by every grading, so two gradings (or two
   // different splits of one paper) can use one key for different pages.
@@ -143,7 +163,7 @@ export function mergeMatching(base: Matching | null, server: Matching, local: Ma
   const localRows = new Map(localGroups.map((g) => [g.key, g]));
 
   const rows: Row[] = [];
-  for (const s of server.groups) {
+  for (const s of server.groups!) {
     const l = localRows.get(s.key);
     const b = baseRows.get(s.key);
     if (l) rows.push({ g: mergeRow(b, s, l), onServer: true, onLocal: true });
@@ -190,7 +210,7 @@ export function mergeMatching(base: Matching | null, server: Matching, local: Ma
     return here !== was ? here : there;
   };
   return {
-    groups: groups.length || !local.groups.length ? groups : null,
+    groups: groups.length || !local.groups!.length ? groups : null,
     discarded: groups.filter(aside).map((g) => g.key).sort(),
     pageUploadIds: run,
   };

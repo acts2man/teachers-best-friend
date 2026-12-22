@@ -35,7 +35,23 @@ const putInput = z.object({
   assessmentId: z.string().min(1).max(200),
   state: z.record(z.string(), z.unknown()),
   baseRevision: z.number().int().min(0),
+  scan: z.string().min(1).max(64).optional(),
 });
+
+/** Which scan a row is: named when it is first saved, kept through every save,
+ * and sent back with each answer. A clear names the scan it is for, so one that
+ * arrives late cannot delete the scan started after it. Kept in the state (a
+ * key the app's own reading of a scan ignores); a row from before 22 Dec 2026
+ * has none. */
+const scanOf = (state: unknown) => {
+  const id = (state as { scan?: unknown } | null)?.scan;
+  return typeof id === "string" ? id : null;
+};
+const answer = (row: { state: unknown; revision: number } | null, status = 200) =>
+  Response.json(
+    row ? { state: row.state, revision: row.revision, scan: scanOf(row.state) } : { state: null, revision: 0, scan: null },
+    { status, headers: NO_STORE },
+  );
 
 /** A new scan's first revision: seconds since 2026, so it is always higher
  * than any revision of the scan before it. Counting from 1 again, a device
@@ -76,7 +92,7 @@ export async function GET(request: Request) {
     // A read, so a "view as" session may see it, like the rest of the workspace.
     const teacher = await owningTeacherId();
     const row = await current(teacher, assessmentParam(request));
-    return Response.json(row ? { state: row.state, revision: row.revision } : { state: null, revision: 0 }, { headers: NO_STORE });
+    return answer(row);
   } catch (error) {
     return apiError(error);
   }
@@ -92,14 +108,18 @@ export async function PUT(request: Request) {
       throw new HttpError(413, "This scan is too large to save to your account.");
     const input = putInput.safeParse(JSON.parse(body || "{}"));
     if (!input.success) throw new HttpError(400, "Couldn’t read the scan to save.");
-    const { assessmentId, state, baseRevision } = input.data;
+    const { assessmentId, state: sent, baseRevision } = input.data;
     const svc = createServiceClient();
     const existing = await current(teacher, assessmentId);
     const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
+    const scan = (existing && scanOf(existing.state)) ?? input.data.scan ?? (existing ? null : crypto.randomUUID());
+    const state: Record<string, unknown> = { ...sent };
+    delete state.scan;
+    if (scan) state.scan = scan;
+
     if (!existing) {
-      if (baseRevision > 0)
-        return Response.json({ state: null, revision: 0 }, { status: 409, headers: NO_STORE });
+      if (baseRevision > 0) return answer(null, 409);
       // Nothing live: write fresh, once any expired row is out of the way.
       const old = await svc
         .from("class_scan_sessions")
@@ -122,15 +142,13 @@ export async function PUT(request: Request) {
         .single();
       // The other device's first save got there in between.
       if (error?.code === "23505") {
-        const now = await current(teacher, assessmentId);
-        return Response.json(now ? { state: now.state, revision: now.revision } : { state: null, revision: 0 }, { status: 409, headers: NO_STORE });
+        return answer(await current(teacher, assessmentId), 409);
       }
       if (error) throw new HttpError(500, "Couldn’t save the scan in progress.", error.message);
-      return Response.json({ revision: data.revision }, { headers: NO_STORE });
+      return Response.json({ revision: data.revision, scan }, { headers: NO_STORE });
     }
 
-    if (existing.revision !== baseRevision)
-      return Response.json({ state: existing.state, revision: existing.revision }, { status: 409, headers: NO_STORE });
+    if (existing.revision !== baseRevision) return answer(existing, 409);
     // A save that changes only the failed-page counts keeps the scan's expiry
     // (review of #194): a count from a device never opened again must not
     // keep the scan -- and the block on grading -- alive for ever.
@@ -152,10 +170,9 @@ export async function PUT(request: Request) {
       .select("revision");
     if (error) throw new HttpError(500, "Couldn’t save the scan in progress.", error.message);
     if (!data?.length) {
-      const now = await current(teacher, assessmentId);
-      return Response.json(now ? { state: now.state, revision: now.revision } : { state: null, revision: 0 }, { status: 409, headers: NO_STORE });
+      return answer(await current(teacher, assessmentId), 409);
     }
-    return Response.json({ revision: data[0].revision }, { headers: NO_STORE });
+    return Response.json({ revision: data[0].revision, scan }, { headers: NO_STORE });
   } catch (error) {
     return apiError(error);
   }
@@ -167,12 +184,24 @@ export async function DELETE(request: Request) {
     if (!hasSupabaseConfig()) return unavailable();
     const teacher = await writingTeacherId();
     const svc = createServiceClient();
-    const { error } = await svc
-      .from("class_scan_sessions")
-      .delete()
-      .eq("teacher_id", teacher)
-      .eq("assessment_id", assessmentParam(request));
-    if (error) throw new HttpError(500, "Couldn’t clear the scan in progress.", error.message);
+    const assessmentId = assessmentParam(request);
+    // Without `scan` (a test being deleted, an older tab): whatever is there.
+    const scan = new URL(request.url).searchParams.get("scan");
+    for (let attempt = 0; ; attempt++) {
+      const row = scan ? await current(teacher, assessmentId) : null;
+      const its = row && scanOf(row.state);
+      // Another scan, started since: not this clear's to delete.
+      if (its && its !== scan) break;
+      let gone = svc.from("class_scan_sessions").delete().eq("teacher_id", teacher).eq("assessment_id", assessmentId);
+      // Only the row that was just looked at.
+      if (row) gone = gone.eq("revision", row.revision);
+      else if (scan) break;
+      const { data, error } = await gone.select("revision");
+      if (error) throw new HttpError(500, "Couldn’t clear the scan in progress.", error.message);
+      if (!row || data?.length) break;
+      // The other device saved in between: look again.
+      if (attempt === 4) throw new HttpError(500, "Couldn’t clear the scan in progress. Try again.");
+    }
     // Tidy this teacher's expired rows while we are here.
     await svc
       .from("class_scan_sessions")

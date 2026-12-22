@@ -50,19 +50,24 @@ export function deviceId(): string {
 /** Said when the scan on this screen went because of another device. */
 const GONE = "Your other device saved or cleared this class, so it was cleared here too.";
 
-type Remote = { state: unknown; revision: number };
+type Remote = { state: unknown; revision: number; scan?: string | null };
 
 /**
  * The pages of this scan the account has had, kept across a reload. If the
  * account now has nothing, the other device finished (or started over) -- so
  * this device lets those pages go instead of putting a finished scan back. A
- * page that never got there (taken offline) goes up. "1" is what older builds
- * wrote: every page counts as synced.
+ * page that never got there (taken offline) goes up. With them, which scan
+ * that was, for a clear made before the account has answered.
+ *
+ * "1" is what older builds wrote. It does not say which pages, so it counts for
+ * all of them only when the account has nothing left; beside a scan that is
+ * still there, a page the account never had would be taken for one the other
+ * device removed.
  */
 const syncedKey = (assessmentId: string) => "tbf.scan-synced." + assessmentId;
-function markSynced(assessmentId: string, s: ScanSession | null) {
+function markSynced(assessmentId: string, s: ScanSession | null, scan?: string) {
   try {
-    if (s) localStorage.setItem(syncedKey(assessmentId), JSON.stringify(s.piles.flat().map((p) => p.bodyId)));
+    if (s) localStorage.setItem(syncedKey(assessmentId), JSON.stringify({ scan, pages: s.piles.flat().map((p) => p.bodyId) }));
     else localStorage.removeItem(syncedKey(assessmentId));
   } catch {
     // Storage refused: worst case an offline scan is offered again.
@@ -71,13 +76,23 @@ function markSynced(assessmentId: string, s: ScanSession | null) {
 /** What `mine` and the account last agreed on, as far as a reloaded tab can
  * know: only which of its pages the account had. (A page missing from `mine`
  * says nothing -- this browser may have lost its copy -- so it is left out.) */
-function syncedBefore(assessmentId: string, mine: ScanSession | null): ScanSession | null {
-  if (!mine) return null;
+function readSynced(assessmentId: string): { scan?: string; pages: string[] | null } | null {
   try {
     const raw = localStorage.getItem(syncedKey(assessmentId));
     if (!raw) return null;
-    const had = JSON.parse(raw) as unknown;
-    const ids = Array.isArray(had) ? new Set(had) : null;
+    const had = JSON.parse(raw) as { scan?: unknown; pages?: unknown } | number;
+    if (typeof had !== "object") return { pages: null };
+    return { ...(typeof had.scan === "string" ? { scan: had.scan } : {}), pages: Array.isArray(had.pages) ? had.pages : null };
+  } catch {
+    return null;
+  }
+}
+function syncedBefore(assessmentId: string, mine: ScanSession | null, stillThere: boolean): ScanSession | null {
+  if (!mine) return null;
+  try {
+    const had = readSynced(assessmentId);
+    if (!had || (!had.pages && stillThere)) return null;
+    const ids = had.pages && new Set(had.pages);
     const piles = mine.piles.map((pile) => pile.filter((p) => !ids || ids.has(p.bodyId)));
     return { ...EMPTY_SESSION, piles, progress: mine.progress };
   } catch {
@@ -93,26 +108,58 @@ function syncedBefore(assessmentId: string, mine: ScanSession | null): ScanSessi
  * that. So nothing is saved or read until the clear has been answered, and it
  * is sent once more when a save was in flight as it went out.
  */
-type Channel = { cleared: number; owed: boolean; clearing: Promise<boolean> | null; saving: Promise<void> | null };
+type Channel = {
+  cleared: number;
+  /** The scans whose clear the account has not answered yet. */
+  owed: Set<string>;
+  clearing: Promise<boolean> | null;
+  saving: Promise<void> | null;
+};
 const channels = new Map<string, Channel>();
 function channel(assessmentId: string): Channel {
   let c = channels.get(assessmentId);
-  if (!c) channels.set(assessmentId, (c = { cleared: 0, owed: false, clearing: null, saving: null }));
+  if (!c) channels.set(assessmentId, (c = { cleared: 0, owed: new Set(), clearing: null, saving: null }));
   return c;
 }
 /** How long anything waits for a request that is not answering. */
 const PATIENCE_MS = 10_000;
+/** How long one save may take. Every later save waits for it, so one that is
+ * never answered has to end; long enough for a big scan on a slow connection. */
+const SAVE_LIMIT_MS = 60_000;
+async function sendWithin(ms: number, body: unknown) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ms);
+  const send = async () => {
+    const r = await fetch("/api/scans/session", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: stop.signal,
+    });
+    // Read inside the limit: an answer can stop half-way too.
+    const text = await r.text();
+    return { status: r.status, ok: r.ok, json: () => JSON.parse(text) as unknown };
+  };
+  try {
+    return await Promise.race([
+      send(),
+      new Promise<never>((_, no) => stop.signal.addEventListener("abort", () => no(new Error("No answer.")))),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const atMost = <T,>(p: Promise<T>, otherwise: T) =>
   Promise.race([p, new Promise<T>((done) => setTimeout(() => done(otherwise), PATIENCE_MS))]);
 
-/** Sends the clear that is owed, if one is. False when it did not get there. */
+/** Sends the clears that are owed, if any. False when one did not get there.
+ * Each names its scan, so a late one never deletes the scan after it. */
 function settleClear(assessmentId: string, url: string): Promise<boolean> {
   const c = channel(assessmentId);
-  if (!c.owed) return Promise.resolve(true);
+  if (!c.owed.size) return Promise.resolve(true);
   if (c.clearing) return atMost(c.clearing, false);
-  const at = c.cleared;
-  const send = async () => {
-    const r = await fetch(url, { method: "DELETE" });
+  const send = async (scan: string) => {
+    const r = await fetch(url + "&scan=" + encodeURIComponent(scan), { method: "DELETE" });
     dropBody(r);
     // Refused for good (a "view as" session, a host with no account storage):
     // asking again changes nothing.
@@ -121,13 +168,14 @@ function settleClear(assessmentId: string, url: string): Promise<boolean> {
   c.clearing = (async () => {
     try {
       const flying = c.saving;
-      let there = await send();
-      if (there && flying) {
+      const due = [...c.owed];
+      for (const scan of due) if (!(await send(scan))) return false;
+      if (flying) {
         await atMost(flying, undefined);
-        there = await send();
+        for (const scan of due) if (!(await send(scan))) return false;
       }
-      if (there && c.cleared === at) c.owed = false;
-      return there;
+      due.forEach((scan) => c.owed.delete(scan));
+      return true;
     } catch {
       return false;
     } finally {
@@ -192,6 +240,13 @@ export function useScanSession({
   // Saves whose answer never came. If the account turns out to hold one, that
   // is what was agreed, not another device's work.
   const unanswered = useRef<ScanSession[]>([]);
+  // Which scan this is, as the route names it: made up here for a scan the
+  // account does not have yet, and taken from the account once it has one.
+  const scan = useRef("");
+  const known = useCallback((r: { revision: number; scan?: string | null }) => {
+    revision.current = r.revision;
+    if (r.scan) scan.current = r.scan;
+  }, []);
   const loaded = useRef(false);
   const latest = useRef(session);
   const applyRef = useRef(apply);
@@ -251,7 +306,14 @@ export function useScanSession({
       const at = c.cleared;
       // One save at a time: a second one sent beside the first is refused
       // because of it, and would be merged as if another device had written it.
-      while (c.saving) await c.saving;
+      // And after any clear that is owed.
+      do {
+        while (c.saving) await c.saving;
+        if (!(await settleClear(assessmentId, url))) {
+          if (c.cleared === at) failed({ kind: "network" });
+          return;
+        }
+      } while (c.saving);
       // Cleared while waiting: this is the scan that was cleared.
       if (c.cleared !== at) return;
       const mineNow = latest.current;
@@ -263,23 +325,18 @@ export function useScanSession({
       saving.current = true;
       writes.current++;
       try {
-        if (!(await settleClear(assessmentId, url))) return failed({ kind: "network" });
         // Two tries: the second is the merge after a conflict.
         for (let attempt = 0; attempt < 2; attempt++) {
           if (c.cleared !== at) return;
           unanswered.current.push(state);
-          const r = await fetch("/api/scans/session", {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ assessmentId, state, baseRevision: revision.current }),
-          });
+          scan.current ||= crypto.randomUUID();
+          const r = await sendWithin(SAVE_LIMIT_MS, { assessmentId, state, baseRevision: revision.current, scan: scan.current });
           if (r.status === 503) {
-            dropBody(r);
             return setAvailable(false);
           }
           if (r.status === 409) {
             // The other device saved first. Keep both sides' work and try again.
-            const remote = (await r.json()) as Remote;
+            const remote = r.json() as Remote;
             if (c.cleared !== at) return;
             // What is on screen now: it may have changed since this was sent.
             const now = latest.current ?? state;
@@ -287,13 +344,15 @@ export function useScanSession({
             if (!theirs && (pausedRef.current || !base.current)) {
               // Cleared there while this device is part-way through its own
               // work (scanning, grading): that work goes up as a new scan.
-              revision.current = 0;
+              revision.current = remote.revision;
+              scan.current = "";
               agree(null);
               state = now;
               continue;
             }
             state = merge(theirs, now);
-            revision.current = remote.revision;
+            if (!theirs) scan.current = "";
+            known(remote);
             agree(theirs);
             if (!theirs && isEmptySession(state)) {
               markSynced(assessmentId, null);
@@ -307,7 +366,7 @@ export function useScanSession({
           if (!r.ok) {
             let message: string | undefined;
             try {
-              message = ((await r.json()) as { error?: string }).error;
+              message = (r.json() as { error?: string }).error;
             } catch {
               // A proxy's error page: the status says enough.
             }
@@ -315,11 +374,11 @@ export function useScanSession({
             if (r.status < 500) unanswered.current.pop();
             return failed({ kind: "refused", status: r.status, message });
           }
-          const d = (await r.json()) as { revision: number };
+          const d = r.json() as { revision: number; scan?: string | null };
           if (c.cleared !== at) return;
-          revision.current = d.revision;
+          known(d);
           agree(state);
-          markSynced(assessmentId, state);
+          markSynced(assessmentId, state, scan.current);
           retrySave.current = false;
           conflicts.current = 0;
           setSaveProblem("");
@@ -339,7 +398,7 @@ export function useScanSession({
         done();
       }
     },
-    [assessmentId, url, merge, agree, failed],
+    [assessmentId, url, merge, agree, failed, known],
   );
 
   const pull = useCallback(async () => {
@@ -415,11 +474,12 @@ export function useScanSession({
         return;
       }
       const theirs = parseSession(remote.state);
-      if (first && !base.current) base.current = syncedBefore(assessmentId, mine);
+      if (first && !base.current) base.current = syncedBefore(assessmentId, mine, !!theirs);
       if (!theirs) {
         // Busy: this device's work goes up as a new scan (the 409 in `put`).
         if (pausedRef.current && !first) return;
-        revision.current = remote.revision;
+        scan.current = "";
+        known(remote);
         // Nothing on the account. What it once had, the other device saved or
         // cleared; what it never had (an offline start) goes up now.
         const gone = !!base.current;
@@ -437,8 +497,8 @@ export function useScanSession({
         return;
       }
       if (pausedRef.current) return;
-      revision.current = remote.revision;
-      markSynced(assessmentId, theirs);
+      known(remote);
+      markSynced(assessmentId, theirs, scan.current);
       const mineChanged =
         !!mine && sessionFingerprint(mine) !== (agreed.current ?? sessionFingerprint(theirs));
       if (mine && (mineChanged || !agreed.current) && !sameScan(mine, theirs)) {
@@ -456,7 +516,7 @@ export function useScanSession({
     } catch {
       // Offline: carry on with what this device has.
     }
-  }, [url, put, assessmentId, merge, agree]);
+  }, [url, put, assessmentId, merge, agree, known]);
 
   // First load, then whenever the tab comes back or the network returns, then
   // on a self-scheduling timer: a few seconds while a scan is being worked (so a
@@ -514,7 +574,7 @@ export function useScanSession({
         method: "PUT",
         keepalive: true,
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ assessmentId, state: next, baseRevision: revision.current }),
+        body: JSON.stringify({ assessmentId, state: next, baseRevision: revision.current, scan: scan.current || undefined }),
       }).catch(() => {});
     } catch {
       // Leaving anyway; the stale window is the backstop.
@@ -525,7 +585,10 @@ export function useScanSession({
   const clear = useCallback(async () => {
     const c = channel(assessmentId);
     c.cleared++;
-    c.owed = true;
+    // Not known when the account has not answered since this tab opened, or
+    // never had this scan: then only a scan from before they were named goes.
+    c.owed.add(scan.current || readSynced(assessmentId)?.scan || "unknown");
+    scan.current = "";
     agree(null);
     // A problem with the scan just cleared is not this new one's.
     retrySave.current = false;
@@ -535,7 +598,7 @@ export function useScanSession({
     markSynced(assessmentId, null);
     writes.current++;
     if (!available) {
-      c.owed = false;
+      c.owed.clear();
       return;
     }
     // Not reached: the next check sends it again, before anything else.
@@ -555,9 +618,13 @@ export function useScanSession({
    */
   const claim = useCallback(async (): Promise<"ok" | "elsewhere" | "changed"> => {
     const c = channel(assessmentId);
+    // Grading has gone ahead without the answer: nothing on screen changes now.
+    let late = false;
     const run = async (): Promise<"ok" | "elsewhere" | "changed"> => {
-      while (c.saving) await c.saving;
-      if (!available || !loaded.current || !(await settleClear(assessmentId, url))) return "ok";
+      do {
+        while (c.saving) await c.saving;
+        if (late || !available || !loaded.current || !(await settleClear(assessmentId, url))) return "ok";
+      } while (c.saving);
       let done = () => {};
       c.saving = new Promise<void>((resolve) => (done = resolve));
       saving.current = true;
@@ -568,32 +635,28 @@ export function useScanSession({
           const mine = latest.current;
           if (!mine) return "ok";
           const state = { ...mine, grading: { device, at: Date.now() } };
-          const r = await fetch("/api/scans/session", {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ assessmentId, state, baseRevision: revision.current }),
-            signal: AbortSignal.timeout(PATIENCE_MS),
-          });
+          scan.current ||= crypto.randomUUID();
+          const r = await sendWithin(PATIENCE_MS, { assessmentId, state, baseRevision: revision.current, scan: scan.current });
+          if (late) return "ok";
           if (c.cleared !== at) return "changed";
           if (r.ok) {
-            revision.current = ((await r.json()) as { revision: number }).revision;
+            known(r.json() as Remote);
             agree(state);
-            markSynced(assessmentId, state);
+            markSynced(assessmentId, state, scan.current);
             return "ok";
           }
-          if (r.status !== 409) {
-            dropBody(r);
-            return "ok";
-          }
-          const remote = (await r.json()) as Remote;
+          if (r.status !== 409) return "ok";
+          const remote = r.json() as Remote;
+          if (late) return "ok";
           const theirs = parseSession(remote.state);
           if (!theirs) {
-            revision.current = 0;
+            revision.current = remote.revision;
+            scan.current = "";
             agree(null);
             continue;
           }
           const merged = merge(theirs, mine);
-          revision.current = remote.revision;
+          known(remote);
           agree(theirs);
           const note = theirs.grading;
           const busy = !!note && note.device !== device && Date.now() - note.at < GRADING_STALE_MS;
@@ -612,8 +675,10 @@ export function useScanSession({
         done();
       }
     };
-    return atMost(run(), "ok");
-  }, [assessmentId, url, available, device, merge, agree]);
+    const got = await atMost(run(), "ok");
+    late = true;
+    return got;
+  }, [assessmentId, url, available, device, merge, agree, known]);
 
   return {
     clear,

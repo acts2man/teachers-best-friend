@@ -75,20 +75,24 @@ function reactRuntime() {
 /** The account. `hold` parks the next request of that kind until released;
  * `lose` answers it with a dropped connection after it has been carried out. */
 function account() {
-  const a = { state: null, revision: 0, first: 1000, log: [], held: [], hold: null, lose: null, refuse: null };
-  const carryOut = (method, body) => {
-    if (method === "GET") return [200, { state: a.state, revision: a.revision }];
+  const a = { state: null, revision: 0, scan: null, first: 1000, log: [], held: [], hold: null, lose: null, refuse: null };
+  const now = () => ({ state: a.state, revision: a.revision, scan: a.scan });
+  const carryOut = (method, body, url) => {
+    if (method === "GET") return [200, now()];
     if (method === "DELETE") {
+      if (a.scan && a.scan !== new URL(url, "https://x").searchParams.get("scan")) return [200, {}];
+      a.scan = null;
       a.state = null;
       a.revision = 0;
       return [200, {}];
     }
-    if (a.state ? a.revision !== body.baseRevision : body.baseRevision > 0) return [409, { state: a.state, revision: a.revision }];
+    if (a.state ? a.revision !== body.baseRevision : body.baseRevision > 0) return [409, now()];
     a.revision = a.state ? a.revision + 1 : (a.first += 1000);
     a.state = body.state;
-    return [200, { revision: a.revision }];
+    a.scan ??= body.scan;
+    return [200, { revision: a.revision, scan: a.scan }];
   };
-  a.fetch = async (_url, init = {}) => {
+  a.fetch = async (url, init = {}) => {
     const method = init.method || "GET";
     a.log.push(method);
     if (a.hold === method) {
@@ -99,12 +103,12 @@ function account() {
       a.refuse = null;
       throw new TypeError("Failed to fetch");
     }
-    const [status, body] = JSON.parse(JSON.stringify(carryOut(method, init.body && JSON.parse(init.body))));
+    const [status, body] = JSON.parse(JSON.stringify(carryOut(method, init.body && JSON.parse(init.body), url)));
     if (a.lose === method) {
       a.lose = null;
       throw new TypeError("Failed to fetch");
     }
-    return { status, ok: status < 300, json: async () => body, text: async () => "" };
+    return { status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) };
   };
   a.release = async () => {
     a.held.splice(0).forEach((go) => go());
@@ -121,11 +125,12 @@ function device(a, name, session = null) {
     const react = reactRuntime();
     const m = { exports: {} };
     new Function("module", "exports", "require", "fetch", "localStorage", "document", "window", "navigator", code)(
-      m, m.exports, () => react.R, a.fetch, localStorage, { visibilityState: "visible", ...quiet }, quiet, { onLine: true });
+      m, m.exports, () => react.R, (...x) => (d.offline ? Promise.reject(new TypeError("Failed to fetch")) : a.fetch(...x)), localStorage, { visibilityState: "visible", ...quiet }, quiet, { onLine: true });
     return { react, hook: m.exports.useScanSession };
   };
-  let { react, hook } = load();
+  let react, hook;
   const d = {
+    store,
     session,
     paused: false,
     render() {
@@ -141,7 +146,7 @@ function device(a, name, session = null) {
       d.render();
     },
   };
-  d.render();
+  d.reload();
   return d;
 }
 /** Both screens kept up to date while time passes. */
@@ -315,4 +320,89 @@ test("an account that cannot be reached does not stop a teacher grading", async 
   await wait(11000);
   assert.equal(await slow, "ok");
   await a.release();
+});
+
+// ---- Independent review of #277 (22 Dec 2026) ----
+
+test("an answer given offline never lands on a paper of the next scan", async () => {
+  const unread = (id) => ({ ...matched(), piles: [[page(id)]], pageUploadIds: [id], groups: [{ ...row("group-0", id, null), name: "", unassigned: "unread" }] });
+  const { a, one, two } = await bothHave(unread("p1"));
+  // The phone answers while it cannot save; the computer starts over and scans on.
+  two.offline = true;
+  two.set({ ...two.session, groups: [{ ...two.session.groups[0], studentId: "ella", name: "ella", unassigned: false }] });
+  one.set(null);
+  await one.out.clear();
+  one.set(unread("u1"));
+  await pass(2000, one, two);
+  two.offline = false;
+  await pass(40000, one, two);
+  for (const s of [a.state, one.session, two.session]) assert.deepEqual([pages(s), who(s), s.groups[0].unassigned], [["u1"], [null], "unread"]);
+});
+
+test("a clear that arrives late does not delete the scan started since on the other device", async () => {
+  const { a, one, two } = await bothHave(scan("p1"));
+  a.refuse = "DELETE";
+  one.set(null);
+  await one.out.clear();
+  two.set(null);
+  await two.out.clear();
+  two.set(scan("n1", "n2"));
+  await pass(2000, two);
+  await pass(20000, one, two);
+  for (const s of [a.state, one.session, two.session]) assert.deepEqual(pages(s), ["n1", "n2"]);
+});
+
+test("nor does the second clear sent after a save that was on its way", async () => {
+  const { a, one, two } = await bothHave(scan("p1"));
+  a.hold = "PUT";
+  one.set(scan("p1", "p2"));
+  await pass(1200, one);
+  one.set(null);
+  const cleared = one.out.clear();
+  await flush();
+  two.set(null);
+  await two.out.clear();
+  two.set(scan("n1"));
+  await pass(2000, two);
+  await a.release();
+  await cleared;
+  await pass(20000, one, two);
+  assert.deepEqual(pages(a.state), ["n1"]);
+});
+
+test("a page the account never had is kept after the update from an older build", async () => {
+  const a = account();
+  const one = device(a, "one", scan("p1"));
+  await pass(2000, one);
+  one.store.set("tbf.scan-synced.t", "1");
+  one.session = scan("p1", "p2");
+  one.reload();
+  await pass(20000, one);
+  assert.deepEqual(pages(a.state), ["p1", "p2"]);
+  assert.deepEqual(pages(one.session), ["p1", "p2"]);
+});
+
+test("a save that is never answered does not hold up the next ones for good", async () => {
+  const a = account();
+  const one = device(a, "one", scan("p1"));
+  await pass(2000, one);
+  a.hold = "PUT";
+  one.set(scan("p1", "p2"));
+  await pass(1200, one);
+  one.set(scan("p1", "p2", "p3"));
+  await pass(90000, one);
+  assert.deepEqual(pages(a.state), ["p1", "p2", "p3"]);
+});
+
+test("a new scan waiting on a clear is saved at once when the clear goes through", async () => {
+  const a = account();
+  const one = device(a, "one", scan("p1"));
+  await pass(2000, one);
+  a.refuse = "DELETE";
+  one.set(null);
+  await one.out.clear();
+  one.set(scan("n1"));
+  await pass(2000, one);
+  assert.deepEqual(pages(a.state), ["n1"]);
+  assert.equal(one.out.saveProblem, "");
 });

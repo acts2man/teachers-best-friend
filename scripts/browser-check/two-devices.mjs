@@ -9,7 +9,9 @@
 //   4. pages added on both devices at once stay with their own student;
 //   5. "Start over" beside a save on its way clears the scan for good;
 //   6. a name spelled two ways is a question with a one-tap suggestion;
-//   7. a PDF that cannot be opened and is too big to send is refused at once.
+//   7. an answer given offline does not land on a paper of the next scan;
+//   8. leaving the page while it grades and coming back is not "another tab";
+//   9. a PDF that cannot be opened and is too big to send is refused at once.
 // Every check is by page id, not by what a row looks like. Demo workspace,
 // placeholder names, /api/* mocked.
 import { chromium } from "playwright";
@@ -62,7 +64,7 @@ const matching = (...groups) => ({
 
 /** The account two devices share. */
 function account({ state = null, names = {}, gradeMs = 0 } = {}) {
-  return { session: { state, revision: state ? 5 : 0 }, first: 1000, files: [], uploads: 0, graded: [], names, gradeMs, holdPut: null, workspace: base };
+  return { session: { state, revision: state ? 5 : 0, scan: state ? "first" : null }, first: 1000, files: [], uploads: 0, graded: [], names, gradeMs, holdPut: null, workspace: base };
 }
 async function device(a) {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
@@ -84,7 +86,8 @@ async function device(a) {
       const s = a.session;
       if (q.method() === "GET") return r.fulfill(json(s));
       if (q.method() === "DELETE") {
-        a.session = { state: null, revision: 0 };
+        // A clear is for the scan it names, as in the route.
+        if (s.scan === new URL(q.url()).searchParams.get("scan")) a.session = { state: null, revision: 0, scan: null };
         return r.fulfill(json({ ok: true }));
       }
       const body = q.postDataJSON();
@@ -95,8 +98,8 @@ async function device(a) {
       }
       const now = a.session;
       if (now.state ? now.revision !== body.baseRevision : body.baseRevision > 0) return r.fulfill(json(now, 409)).catch(() => {});
-      a.session = { state: body.state, revision: now.state ? now.revision + 1 : (a.first += 1000) };
-      return r.fulfill(json({ revision: a.session.revision })).catch(() => {});
+      a.session = { state: body.state, revision: now.state ? now.revision + 1 : (a.first += 1000), scan: now.scan ?? body.scan };
+      return r.fulfill(json({ revision: a.session.revision, scan: a.session.scan })).catch(() => {});
     }
     if (path === "/api/analyze") {
       const p = q.postDataJSON();
@@ -270,6 +273,41 @@ await Promise.all([
     await one.page.waitForTimeout(1500);
     ok(a.session.state === null, "the account has no scan");
     ok((await one.grade.count()) === 0 || !(await one.grade.isVisible()), "nor has the screen");
+  }),
+  scenario("a new scan on one device, an old answer on the other", async (make, ok) => {
+    const unread = (id) => matching(row(0, "Amelia R.", { studentId: null, name: "", detectedName: "", unassigned: "unread", pageUploadIds: [id] }));
+    const a = account({ state: unread("old") });
+    const ctx = await make(a);
+    const two = await tab(ctx);
+    await two.rowFor(0).waitFor();
+    await ctx.setOffline(true);
+    await ctx.route("**/api/scans/session**", (r) => r.abort());
+    await two.choose(0, "Ella S.");
+    await two.page.waitForTimeout(1500);
+    a.session = { state: unread("new"), revision: 90000, scan: "second" };
+    await ctx.unroute("**/api/scans/session**");
+    await ctx.setOffline(false);
+    await two.look();
+    await two.page.waitForTimeout(6000);
+    const [g] = a.session.state.groups;
+    ok(g.pageUploadIds[0] === "new" && g.studentId === null && !!g.unassigned, "the new paper is still a question " + JSON.stringify([g.pageUploadIds, g.studentId]));
+    ok(same(await two.whose(), [""]) && (await two.save.isDisabled()), "on the screen too");
+  }),
+  scenario("leaving while it grades, and coming back", async (make, ok) => {
+    const a = account({ names: { p1: "Amelia R." }, gradeMs: 6000 });
+    const one = await tab(await make(a));
+    await one.pick(1);
+    await until(() => a.session.state?.piles.flat().length === 1);
+    await one.grade.click();
+    await until(() => a.graded.length === 1);
+    await one.page.locator('a[href^="/students"], a[href^="/classes"], a[href="/dashboard"]').first().click();
+    await one.page.locator(".class-scan-panel").waitFor({ state: "detached" });
+    await one.page.goBack();
+    await one.page.locator(".class-scan-panel").waitFor();
+    if (!(await until(async () => (await one.whose()).length === 1, 1500))) await one.grade.click().catch(() => {});
+    await one.page.waitForTimeout(500);
+    ok((await one.page.getByText("being graded in another tab").count()) === 0, "it is not called another tab");
+    ok(await until(async () => (await one.whose()).length === 1), "and the student appears");
   }),
   scenario("a name spelled two ways", async (make, ok) => {
     const a = account({ names: { p1: "Benjamin Lopez", p2: "Benjamin Lopes" } });

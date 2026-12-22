@@ -649,8 +649,12 @@ export function ClassScanPanel({
     groupsListRef.current = groups;
     savingRef.current = saving;
   });
+  // This tab's grading lock (lib/scan-lock.ts), let go when the panel closes:
+  // coming back to it in this tab is not "another tab".
+  const lockRef = useRef<(() => void) | null>(null);
   useEffect(() => () => {
     if (scanningRef.current) releaseRef.current();
+    lockRef.current?.();
   }, []);
   // What the run in progress has managed so far, so a failure part-way can
   // still put it on screen rather than stranding work already paid for.
@@ -2121,6 +2125,7 @@ export function ClassScanPanel({
     setScanning(true);
     // Only one tab, and one device, sends the class (SCAN-11).
     const letGo = await takeScanLock(a.id);
+    lockRef.current = letGo;
     const mine = letGo ? await sync.claim() : "tab";
     if (mine !== "ok") {
       letGo?.();
@@ -2213,6 +2218,7 @@ export function ClassScanPanel({
       if (stack.current) stack.current.value = "";
       return;
     }
+    lockRef.current = letGo;
     noteOnTheWay(picked);
     const files = await openPdfs(picked, MAX_PAGES, true);
     if (!files) {

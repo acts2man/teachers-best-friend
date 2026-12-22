@@ -104,6 +104,14 @@ function randomEdits(rnd, start, who) {
   let s = copy(start);
   const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
   let made = 0;
+  if (rnd() < 0.15) {
+    // Started over, and another stack graded: its rows are numbered from 0 too.
+    const ids = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => who + "n" + made++);
+    s.piles = ids.map((id) => [page(id)]);
+    s.pageUploadIds = ids;
+    s.discarded = [];
+    s.groups = ids.map((id, i) => row("group-" + i, [id], null, { unassigned: "unread" }));
+  }
   for (let n = Math.floor(rnd() * 4); n > 0; n--) {
     const g = s.groups.length ? pick(s.groups) : null;
     const act = rnd();
@@ -125,6 +133,12 @@ function randomEdits(rnd, start, who) {
       s.piles.push([page(id)]);
       s.pageUploadIds.push(id);
       s.groups.push(row("group-" + (100 + made), [id], pick(kids)));
+    }
+    if (rnd() < 0.15 && s.pageUploadIds.length) {
+      // Graded again: rows by pile, numbered from 0, some names not read.
+      s.groups = s.piles.filter((p) => p.length).map((p, i) => row("group-" + i, p.map((x) => x.bodyId), rnd() < 0.5 ? pick(kids) : null));
+      for (const x of s.groups) if (!x.studentId) x.unassigned = "unread";
+      s.discarded = [];
     }
     s.groups = M.alignRows(s.groups, s.pageUploadIds);
     if (!s.piles.length) s.piles = [[]];
