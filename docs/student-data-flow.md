@@ -640,6 +640,7 @@ teacher reviews and confirms before anything counts as final.
 |---|---|
 | What | `purge-expired-uploads` Supabase edge function |
 | Schedule | Daily at 09:00 UTC, via `pg_cron` calling the function over `pg_net` |
+| Who may start it | Only the job, with a secret of its own kept in Supabase Vault (`20261222160000`); any other call is refused before anything is read |
 | Scope | `teacher_uploads` and the legacy `uploads` table |
 | Method | Supabase Storage API, so the stored file is removed, not just its database row |
 | Failure behaviour | A row is only marked purged after its file is confirmed deleted, so a failed run retries on the next night rather than reporting work as gone while it is still there |
