@@ -30,7 +30,9 @@ export function hasUnsavedLesson(args: {
   // Compare by VALUE, not text: Postgres jsonb reorders object keys on a
   // workspace reload, so a plain JSON.stringify would flag an untouched plan as
   // unsaved (review of #216). A key-sorted canonical form is order-stable.
-  if (stableStringify(custom ?? null) !== stableStringify(savedCustom ?? null)) return true;
+  // What a second AI check found beside a question is not the teacher's work.
+  const content = (v: unknown) => stableStringify(JSON.parse(JSON.stringify(v ?? null, (key, x) => (key === "check" ? undefined : x))));
+  if (content(custom) !== content(savedCustom)) return true;
   // Notes, date and duration are saved with the plan too (review of #216): an
   // edit to any of them, without a custom change, is still unsaved work.
   if (meta && savedMeta && stableStringify(meta) !== stableStringify(savedMeta)) return true;

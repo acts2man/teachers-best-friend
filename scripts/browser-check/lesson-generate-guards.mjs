@@ -50,7 +50,10 @@ await ctx.route("**/api/events", (r) => r.fulfill({ status: 204, body: "" }));
 // The charged full lesson takes 5 s; the two free flows return at once.
 await ctx.route("**/api/analyze", async (r) => {
   let part = "full";
-  try { part = JSON.parse(r.request().postData() || "{}").lessonPart || "full"; } catch { /* default */ }
+  let mode = "";
+  try { const p = JSON.parse(r.request().postData() || "{}"); part = p.lessonPart || "full"; mode = p.mode; } catch { /* default */ }
+  // The second check of the answers is not a lesson request (second-check-and-story.mjs covers it).
+  if (mode === "key_check") return r.fulfill(json({ result: { answers: [] } }));
   if (part === "full") { await new Promise((res) => setTimeout(res, 5000)); return r.fulfill(json({ result: lesson })); }
   return r.fulfill(json({ result: part === "flow" ? flow : lesson }));
 });

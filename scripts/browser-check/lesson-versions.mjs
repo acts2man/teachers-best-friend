@@ -47,6 +47,8 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   const duration = (part) => (part === "full" ? 2400 : part === "flow" ? 1800 : 300);
   await ctx.route("**/api/analyze", async (r) => {
     const p = JSON.parse(r.request().postData() || "{}");
+    // The second check of the answers is not a lesson request (second-check-and-story.mjs covers it).
+    if (p.mode === "key_check") return r.fulfill(json({ result: { answers: [] } }));
     requests.push(p);
     const now = Date.now();
     inFlight = [...jobs.values()].filter((j) => now < j.until).length + 1;

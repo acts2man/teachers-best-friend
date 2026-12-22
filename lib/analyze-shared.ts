@@ -19,6 +19,7 @@ import {
 import {
   catalogForPrompt,
   passageForGrading,
+  sourceForWriting,
   questionsForGrading,
   multipartRule,
 } from "@/lib/prompt-payload";
@@ -218,6 +219,20 @@ export const analyzeInput = z.object({
   errorTypes: z
     .array(z.object({ name: z.string().max(80), count: z.number().int().min(0).max(10000) }))
     .max(10)
+    .optional(),
+  /** A lesson for one student, or a few the teacher picked: the kinds of mistake
+   * marked on their answers for this standard (studentMistakes). Fixed-list
+   * names only, no count and no one's name; any other text is dropped in
+   * buildPrompt (Troy, 22 Dec 2026, GRADE-16). */
+  mistakes: z.array(z.string().max(80)).max(10).optional(),
+  /** A key_check of an AI-written lesson's own questions, sent without the
+   * answers it printed. With these there is no assessment and no page
+   * (Troy, 22 Dec 2026, GRADE-17). */
+  problems: z
+    .array(z.string().max(2000))
+    .min(1)
+    .max(40)
+    .refine((all) => all.join("").length <= 20_000)
     .optional(),
   // No rosterNames. The class roster is never sent to the model: see the
   // class_scan prompt below and docs/student-data-flow.md.
@@ -669,12 +684,14 @@ export function buildPrompt(
     }));
     task =
       "You are scoring ONE student's " +
-      (a.genre === "narrative" ? "narrative" : "informational") +
+      (a.genre === "narrative" ? "narrative" : a.genre === "response" ? "response" : "informational") +
       " writing against the teacher's rubric, for " +
       gradePromptLabel(a.grade, a.subject) +
       ". Every page you are given is one continuous piece of writing by this one student -- read them together, in order, as a single essay, not as separate answers. For each rubric dimension below, return its dimensionId, an integer score from 0 up to that dimension's own max, and ONE short sentence of reasoning that points to something specific in this student's writing rather than repeating the rubric wording. Return exactly one entry per dimension and invent no others. Score honestly against the descriptor -- this is a suggestion the teacher will confirm or change, so do not inflate. The page may show the student's name; ignore it, it is not your concern: never report, guess, or reproduce any name. Rubric: " +
       JSON.stringify(rubric) +
-      ". Teacher notes: " +
+      "." +
+      sourceForWriting(a) +
+      " Teacher notes: " +
       p.text;
     schema = writingSchema(topScore(a.rubric));
   }
@@ -684,7 +701,15 @@ export function buildPrompt(
       "Each image is the top part of one scanned or photographed worksheet page, in order: the image at position N is page N. Find the student's handwritten name on each image. Look anywhere near the top of the sheet: on the \"Name\" line, above or below it, beside it, in the top margin, in a corner, or in the side margin -- children often write their name above the line or off to one side, and the sheet may sit lower in a phone photo with table or background above it. Return one entry per image, giving its page position, the name exactly as written (a first name alone is fine if that is all there is), an honest 0-100 confidence, and a box around where the name is written as fractions of the image width and height (x and y are the top-left corner). Return an empty name, confidence 0 and a zero box when an image carries no handwritten name, or shows only a printed heading such as 'Name:' with nothing filled in -- a page with no name normally continues the previous student's work. Ignore printed text such as the worksheet title, the teacher's name, the school, the date and the questions. If a name is hard to read, give your best reading with a lower confidence rather than leaving it out. Never make up a name that is not written on the page; you have no class list.";
     schema = nameStripSchema;
   }
-  if (p.mode === "key_check") {
+  if (p.mode === "key_check" && p.problems) {
+    // The answers the lesson printed are left out on purpose, as below.
+    task =
+      "You are double-checking an answer key for a teacher. Solve each question below yourself, carefully and independently, working through every step before you answer. Return one entry per question, by its id, with only the final answer in its simplest exact form: keep every negative sign, write fractions as a/b, keep a variable in the answer when the answer has one (5/x is not 5), give a solved equation as x = value, and for multiple choice give the letter. Leave out working, explanations and domain restrictions. If a question asks for an explanation, or cannot be answered from what is shown, return an empty answer for it rather than guessing. This is " +
+      gradePromptLabel(p.grade, p.subject) +
+      ". Questions: " +
+      JSON.stringify(p.problems.map((text, i) => ({ id: String(i + 1), text })));
+    schema = keyCheckSchema;
+  } else if (p.mode === "key_check") {
     const a = w.assessments.find((a) => a.id === p.assessmentId);
     if (!a || !a.questions.length)
       throw new HttpError(400, "Add the assignment questions before checking the key.");
@@ -876,6 +901,10 @@ export function buildPrompt(
         errors.map((e) => e.name + " (" + e.count + " answer" + (e.count === 1 ? "" : "s") + ")").join(", ") +
         ". Address these specifically in the modelling and the practice."
       : "";
+    const kinds = [...new Set(p.mistakes ?? [])].filter((name) => ALL_ERROR_TYPES.includes(name));
+    const seen = kinds.length
+      ? " The kinds of mistake to work on, seen on this standard: " + kinds.join(", ") + ". Address these specifically in the modelling and the practice."
+      : "";
     const approach = APPROACH[p.modality || "Visual"] ?? APPROACH.Visual;
     const part = p.lessonPart ?? "full";
     if (part === "question") {
@@ -908,6 +937,7 @@ export function buildPrompt(
         aim +
         depth +
         mistakes +
+        seen +
         " Preserve passages with ELA exercises." +
         // The specific gap these students showed (the observed misconception, or
         // the writing trait and its rubric wording) -- data, not instructions.
@@ -1216,8 +1246,8 @@ export function finalizeAnalysis(
       });
   }
   if (p.mode === "key_check") {
-    const a = w.assessments.find((a) => a.id === p.assessmentId);
-    if (!a) throw new HttpError(400, "This assessment could not be found.");
+    const a = p.problems ? null : w.assessments.find((a) => a.id === p.assessmentId);
+    if (!a && !p.problems) throw new HttpError(400, "This assessment could not be found.");
     const parsed = z
       .object({
         answers: z
@@ -1229,12 +1259,12 @@ export function finalizeAnalysis(
       throw new HttpError(422, "The key couldn’t be double-checked this time.");
     // One entry per active question, in order. A question the checker skipped
     // or answered twice comes back empty: "could not check", never a guess.
-    output.answers = a.questions
-      .filter((q) => !q.excluded)
-      .map((q) => {
-        const matches = parsed.data.answers.filter((k) => k.questionId === q.id);
+    const ids = a ? a.questions.filter((q) => !q.excluded).map((q) => q.id) : p.problems!.map((_, i) => String(i + 1));
+    output.answers = ids
+      .map((id) => {
+        const matches = parsed.data.answers.filter((k) => k.questionId === id);
         return {
-          questionId: q.id,
+          questionId: id,
           answer: matches.length === 1 ? matches[0].answer.trim() : "",
         };
       });

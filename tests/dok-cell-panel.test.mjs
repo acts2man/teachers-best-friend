@@ -121,5 +121,5 @@ test("the grid opens the panel, the panel opens the lesson, the lesson sends the
   assert.match(planning, /lessonFocus\(forStudents\(sourceAssessment, students\), standard, dokLevels, errorsFrom\)/);
   // The DOK-grid focus is still sent; it now sits after the super-grid
   // next-step branch (gridFocus), both before the plain-lesson fallback.
-  assert.match(planning, /focus\s*\?\s*\{ dok: focus\.dok, errorTypes: focus\.errorTypes \}\s*:\s*\{\}/);
+  assert.match(planning, /focus\s*\?\s*\{ dok: focus\.dok, errorTypes: focus\.errorTypes \}\s*:\s*mistakes\.length\s*\?\s*\{ mistakes \}\s*:\s*\{\}/);
 });

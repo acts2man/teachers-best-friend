@@ -3,7 +3,7 @@ import { MathText } from "./math-text";
 import { mathTextToHtml } from "@/lib/math-text";
 import { supportsMathML } from "@/lib/mathml-support";
 import { readJson } from "@/lib/utils";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { uprightPage } from "@/lib/image-prep";
 import { uploadFile } from "@/lib/upload-client";
 import { useSearchParams } from "next/navigation";
@@ -60,6 +60,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { describeFailure } from "@/lib/connection";
+import { logAppEvent } from "@/lib/app-events-client";
 import { useTeacher } from "./teacher-context";
 import { CreditsSettingsCard } from "./credits-meter";
 import {
@@ -104,10 +105,10 @@ import {
   lessonAudience,
   type LessonContent,
 } from "@/lib/teacher-lessons";
-import { arithmeticSlip, lessonSlips } from "@/lib/lesson-check";
+import { answerNote, lessonProblems, lessonSlips, withChecks, type Found } from "@/lib/lesson-check";
 import { priorities } from "@/lib/teacher-data";
 import { MASTERY_LEVELS, lessonIntent as intentFrom } from "@/lib/mastery-levels";
-import { forStudents, lessonFocus } from "@/lib/teacher-class-analysis";
+import { forStudents, lessonFocus, studentMistakes } from "@/lib/teacher-class-analysis";
 import { themes, themeById } from "@/lib/themes";
 import type { Lesson, LessonFlow, Resource, Student, Standard, TeachingApproach } from "@/lib/teacher-types";
 
@@ -332,7 +333,10 @@ export function ReteachView() {
     // is now only the theme/backdrop.
     [focusText, setFocusText] = useState(""),
     [date, setDate] = useState(tomorrow()),
-    [custom, setCustom] = useState<Lesson["custom"]>(),
+    [ownCustom, setCustom] = useState<Lesson["custom"]>(),
+    // What a second check found, by question, and the questions still out with it.
+    [found, setFound] = useState<Found>({}),
+    [checking, setChecking] = useState<string[]>([]),
     // "Plan your Next Unit" (Ricky, 13 Nov 2026): the other NEXT-unit standards
     // the lesson also covers, beyond the one in `standard`. Chosen in
     // NextUnitStart; sent as alsoStandards.
@@ -360,6 +364,9 @@ export function ReteachView() {
   // whose token is stale is dropped instead of applied. A ref, never read
   // during render, so the react-compiler lint stays happy.
   const runTokenRef = useRef(0);
+  // The check lands after the lesson is on screen: beside the questions it was
+  // asked about, whatever has been edited, saved or opened since.
+  const custom = useMemo(() => ownCustom && withChecks(ownCustom, found), [ownCustom, found]);
   // False once the view has unmounted (a cross-page navigation). A generate
   // that finishes after that must not claim its lesson is ready to save, since
   // the lesson is gone with the view (review of #216).
@@ -609,6 +616,19 @@ export function ReteachView() {
         : audience === "suggested"
           ? students.filter((st) => suggestedIds.includes(st.id))
           : students.filter((st) => st.id === audience);
+  // The questions the teacher is looking at, for a check that lands later.
+  const onScreenRef = useRef<string[]>([]);
+  useEffect(() => {
+    onScreenRef.current = tab === "build" && content ? lessonProblems(content) : [];
+    return () => { onScreenRef.current = []; };
+  });
+  // A lesson for one student or a group is also aimed at the kinds of mistake
+  // marked on their answers for this standard: fixed-list names, never who made
+  // them. A DOK, cluster or next-unit lesson carries the class's counts instead.
+  const mistakes =
+    s && sourceAssessment && group.length && !focus && !gridFocus && !preteach && !nextUnit && lessonIntent !== "extension"
+      ? studentMistakes(sourceAssessment, s.code, group.map((st) => st.id))
+      : [];
   // The editable Focus line shows on the paths that carry a gap to target: the
   // one-student reteach (?student=), the mastery-level group (?students=), a
   // writing-trait reteach, and any reopened saved plan (review of #219 round 2).
@@ -723,7 +743,9 @@ export function ReteachView() {
                 ? { cluster: gridFocus.cluster, dok: [gridFocus.dok], errorTypes: gridFocus.errorTypes }
                 : focus
                   ? { dok: focus.dok, errorTypes: focus.errorTypes }
-                  : {}),
+                  : mistakes.length
+                    ? { mistakes }
+                    : {}),
             }),
     };
   }
@@ -765,6 +787,7 @@ export function ReteachView() {
       // than abandoning a paid lesson and leaving its scan 'analyzing' forever
       // with nobody polling it (Ricky, 16 Nov 2026).
       let fullScanId: string | null = null;
+      const isMath = s?.subject === "Math";
       const runFull = (onAccepted: () => void) =>
         analyzeRequest(
           { ...base, modality: chosen, lessonPart: "full", lessonRun },
@@ -823,6 +846,7 @@ export function ReteachView() {
       setLessonTab("lesson");
       if (outcome.missing.length) toast.warning(message, { duration: 12000 });
       else toast.success(message);
+      if (isMath && !outcome.fullMissing) void checkAnswers(outcome.lesson, base);
     } catch (e) {
       // Only if this run is still the one on screen -- a failure for a lesson
       // the teacher has moved on from must not pop a toast on another (#216).
@@ -831,6 +855,36 @@ export function ReteachView() {
     } finally {
       setAiBusy(false);
     }
+  }
+  /** Solves a math lesson's questions again once they are on screen (GRADE-17).
+   * Nothing waits for it, and the teacher hears if it could not run. */
+  async function checkAnswers(asked: Parameters<typeof lessonProblems>[0], base: { grade: number; framework: string }) {
+    const problems = lessonProblems(asked);
+    if (!problems.length) return;
+    // Named, because the teacher may have another plan open by then.
+    const name = "“" + (s?.title ?? "your lesson") + "”";
+    setChecking((now) => [...now, ...problems]);
+    const answers = await solveAgain(problems, base.grade, base.framework);
+    setChecking((now) => now.filter((q) => !problems.includes(q)));
+    if (!answers) {
+      toast.message(
+        (problems.length === 1 ? "The new question’s answer in " + name + " wasn’t" : "The answers in " + name + " weren’t") +
+          " checked a second time. Work " + (problems.length === 1 ? "it" : "them") + " through before you print.",
+        { duration: 12000 },
+      );
+      return;
+    }
+    const checked: Found = Object.fromEntries(problems.map((q, i) => [q, (answers[i]?.answer ?? "").trim()]));
+    setFound((now) => ({ ...now, ...checked }));
+    // Saved and moved on, or left the page: no lesson on screen to put a note on.
+    const seen = problems.some((q) => onScreenRef.current.includes(q));
+    const wrong = seen ? [] : lessonSlips(withChecks(asked, checked)).map((x) => asked[x.section][x.index].q.trim());
+    if (wrong.length)
+      toast.warning(
+        (wrong.length === 1 ? "One printed answer" : wrong.length + " printed answers") + " in " + name + " may be wrong: a second AI check got something else for " +
+          wrong.map((q) => "“" + (q.length > 70 ? q.slice(0, 70).trim() + "…" : q) + "”").join(", ") + ". Check before you print.",
+        { duration: 20000 },
+      );
   }
   /** "Add question" (Ricky, 27 Oct): one more targeted-practice or exit
    * question from the AI, at the same standard and DOK, not repeating the
@@ -853,13 +907,15 @@ export function ReteachView() {
       });
       const q = d.result as { q?: string; a?: string };
       if (!q?.q?.trim()) throw new Error("No question came back. Try again.");
+      const added = { q: q.q.trim(), a: (q.a ?? "").trim() };
       // Moved on while it ran: drop the question rather than add it to the
       // lesson now on screen (review of #216).
       if (runTokenRef.current !== token) return;
       const next = custom ?? structuredClone(content);
-      setCustom({ ...next, [section]: [...next[section], { q: q.q.trim(), a: (q.a ?? "").trim() }] });
+      setCustom({ ...next, [section]: [...next[section], added] });
       setEdited(true);
       toast.success("Question added to the " + (section === "exit" ? "exit ticket" : "targeted practice") + ".");
+      if (s?.subject === "Math") void checkAnswers({ practice: [], exit: [], [section]: [added] }, base);
     } catch (e) {
       if (runTokenRef.current === token)
         toast.error(describeFailure(e, "The question couldn’t be added."));
@@ -1315,6 +1371,12 @@ export function ReteachView() {
                       </span>
                     </label>
                   )}
+                  {mistakes.length > 0 && (
+                    <p className="field-help lesson-mistakes">
+                      An AI lesson is also aimed at the kinds of mistake you confirmed on this standard: {mistakes.join(", ")}. No name
+                      goes with them.
+                    </p>
+                  )}
                   <label>
                     Would you like to add a theme or backdrop to your lesson plan?
                     <textarea
@@ -1419,6 +1481,11 @@ export function ReteachView() {
                   />
                 ) : (
                 <>
+                {lessonProblems(content).some((q) => checking.includes(q)) && (
+                  <p className="field-help lesson-checking" role="status">
+                    Checking the answers a second time. You can keep working.
+                  </p>
+                )}
                 {slips.length > 0 && (
                   <p className="slip-note lesson-slips" role="status">
                     {slips.length === 1 ? "One printed answer looks wrong" : slips.length + " printed answers look wrong"}:{" "}
@@ -2460,9 +2527,31 @@ function ReteachStart({
   );
 }
 
-/** A sum in the printed answer that does not add up (lib/lesson-check.ts). */
-function SlipNote({ item }: { item: { q: string; a: string } }) {
-  const slip = arithmeticSlip(item);
+/** How long a second check may take before the teacher is told it did not run. */
+const SECOND_CHECK_MS = 45_000;
+
+/** A second, separate AI solve of a math lesson's questions (Troy, 22 Dec 2026,
+ * GRADE-17). It never costs a credit. Null when it could not run. */
+async function solveAgain(problems: string[], grade: number, framework: string): Promise<{ answer: string }[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const d = await Promise.race([
+      analyzeRequest({ mode: "key_check", problems, grade, subject: "Math", framework }),
+      new Promise<null>((done) => { timer = setTimeout(() => done(null), SECOND_CHECK_MS); }),
+    ]);
+    const answers = d?.result.answers as { answer: string }[] | undefined;
+    return answers?.some((x) => x.answer) ? answers : null;
+  } catch (e) {
+    logAppEvent("ai_failure", { message: "lesson answers not checked: " + describeFailure(e, ""), detail: { mode: "key_check", kind: "error" } });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A printed answer that looks wrong (lib/lesson-check.ts). */
+function SlipNote({ item }: { item: { q: string; a: string; check?: string } }) {
+  const slip = answerNote(item);
   return slip ? <p className="slip-note">Check this answer: {slip}</p> : null;
 }
 
@@ -2504,7 +2593,8 @@ function LessonEditor({
               onChange={(e) =>
                 update({
                   [key]: content[key].map((x, i) =>
-                    i === index ? { ...x, q: e.target.value } : x,
+                    // A new question was never checked.
+                    i === index ? { q: e.target.value, a: x.a } : x,
                   ),
                 })
               }

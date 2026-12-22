@@ -122,3 +122,11 @@ test("nothing to lose while choosing, or with no lesson on screen", () => {
     "a prepared (template) lesson with no custom edits",
   );
 });
+
+test("a second AI check landing beside a question is not unsaved work", () => {
+  const plan = (check, a = "4") => ({ practice: [{ q: "What is 2 + 2?", a, ...(check ? { check } : {}) }], exit: [] });
+  const dirty = (custom, savedCustom) => hasUnsavedLesson({ choosing: false, custom, savedId: "l1", editing: false, savedCustom });
+  assert.equal(dirty(plan("4"), plan()), false, "it landed after the plan was saved");
+  assert.equal(dirty(plan(), plan("4")), false, "it was saved with the plan");
+  assert.equal(dirty(plan("4", "5"), plan("4")), true, "a changed answer still counts");
+});

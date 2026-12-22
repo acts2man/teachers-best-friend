@@ -1,4 +1,4 @@
-import { errorTypeForAi, errorTypesFor, onErrorList, shownErrorType } from "./error-types";
+import { errorTypeForAi, errorTypesFor, isOtherErrorType, onErrorList, shownErrorType } from "./error-types";
 import { average4, isSbg, score4Text } from "./grading-mode";
 import type {
   Assessment,
@@ -558,6 +558,23 @@ export function lessonFocus(
     .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name))
     .slice(0, 10);
   return { dok, errorTypes };
+}
+
+/**
+ * The kinds of mistake marked on these students' answers for a standard, most
+ * common first: what a lesson for one student, or a few the teacher picked, is
+ * aimed at (Troy, 22 Dec 2026, GRADE-16). Names from the fixed list only -- no
+ * count, no student, no answer. "Other" is left out: it says nothing without the
+ * teacher's own words, and those never leave the app.
+ */
+export function studentMistakes(a: Assessment, standard: string, studentIds: readonly string[]): string[] {
+  const ids = new Set(activeQuestions(a).filter((q) => q.standard === standard).map((q) => q.id));
+  const answers = a.responses.filter((r) => r.verified && studentIds.includes(r.studentId) && ids.has(r.questionId));
+  return tallyErrorTypes(answers, [], errorTypesFor(a.subject, a.elaArea))
+    .filter((t) => !isOtherErrorType(t.errorType))
+    .sort((x, y) => y.count - x.count || x.errorType.localeCompare(y.errorType))
+    .map((t) => t.errorType)
+    .slice(0, 5);
 }
 
 export function classAnalysisReport(a: Assessment, analysis: StandardMastery[], leftOut = "") {
