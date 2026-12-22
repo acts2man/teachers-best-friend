@@ -329,6 +329,9 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
      code in two frameworks (gap G8); `20261014051729` upserts them on
      `(teacher_id, framework, grade, subject, code)` from a `distinct on` over the same four
      fields, so a repeated row keeps the last copy instead of failing.
+   - Writing scores are read only from tests that have a rubric (`20261222010100`, 22 Dec 2026).
+     Before, both writing-score statements expanded every response of every test, which was 0.46 s
+     of a 1.5 s save at 20 graded class sets on a lab copy, writing nothing.
    - The function then bumps `teacher_workspaces.revision` (`:301-306`).
 
 ### 1.9 Reload
@@ -338,6 +341,12 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   in between shows up as a 409 on the next PUT.
 - `get_workspace_json` (`20261008193825…:320-468` plus the four patches) builds the JSON from
   a **fixed list of columns**. `jsonb_strip_nulls` removes null keys.
+- The shared-standards lookup inside it (`m.meta`, a lateral subquery) must keep its `offset 0`
+  (`20261222010000`, 22 Dec 2026). Without it Postgres folds the subquery into every place
+  `m.meta` is used and runs it about ten times per shared standard: 93 of 117 ms per open on
+  production with 264 shared standards, and past the 8 s statement limit at 8,000 on a lab copy,
+  which would stop every classroom from opening. `standards_code_lookup_idx (code, framework,
+  grade)` serves it and the save's "resolve standard links" updates.
 - `normalizeWorkspace` (`lib/teacher-server.ts:411-444`) and `withAssessmentDefaults`
   (`lib/workspace-safety.ts:24-32`) put back the defaults a stripped key loses.
 - The client copy is refreshed when it is older than 2 minutes or the tab becomes visible
