@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { careful, gradeWith, live, load, sameAnswer, saysBlank, saysMatch, scoreOutputs, scoreRun, simulated, truth } from "../scripts/grading-benchmark/run.mjs";
+import { careful, gradeWith, live, load, paperOf, sameAnswer, saysBlank, saysMatch, scoreOutputs, scoreRun, simulated, truth } from "../scripts/grading-benchmark/run.mjs";
 import { consistency } from "../scripts/grading-benchmark/score.mjs";
 
 const { provablyDifferent } = load("lib/math-answer.ts");
@@ -87,7 +87,7 @@ test("answers nobody graded, or graded from a misread, never look like a good sc
   assert.equal(scoreRun(gradeWith(half)).misread, 3);
 
   // A paper whose reply the app would refuse was not graded: it can never pass, however few it is.
-  for (const bad of [{ groups: [] }, { groups: [{ group: 0, nameSeen: "", responses: [null] }] }, { groups: [{ group: 0, nameSeen: "", responses: [] }] }, { groups: [{ nonsense: true }] }, undefined]) {
+  for (const bad of [{ groups: [] }, { groups: [{ group: 0, nameSeen: "", responses: [null] }] }, { groups: [{ group: 0, nameSeen: "", responses: [] }] }, { groups: [{ nonsense: true }] }, undefined, { groups: [{ ...careful(...paperOf("reading-s6")).groups[0], group: 5 }, { group: 0, nameSeen: "", responses: [] }] }]) {
     const g = gradeWith((paper, student) => (student.id === "reading-s6" ? bad : careful(paper, student)));
     assert.deepEqual(g.ungraded, ["reading-s6"]);
     const one = scoreRun(g);

@@ -41,6 +41,7 @@ export const sameAnswer = (a, b) => workflow.answerKey(a) === workflow.answerKey
 
 const papers = TESTS.map(build);
 export const truth = papers.flatMap((p) => p.truth);
+export const paperOf = (id) => papers.flatMap((p) => p.students.map((s) => [p, s])).find(([, s]) => s.id === id);
 
 /** The class-scan request for one student: their pages are the only group. */
 function request(paper, student, pageCount) {
@@ -58,8 +59,8 @@ function request(paper, student, pageCount) {
 function store(paper, student, output, pageCount) {
   const { params, w } = request(paper, student, pageCount);
   try {
-    const stored = shared.finalizeAnalysis(params, structuredClone(output), w, []);
-    return workflow.normalizeRecognizedResponses(paper.assessment, student.id, stored.groups[0].responses);
+    const given = shared.finalizeAnalysis(params, structuredClone(output), w, []).groups[0].responses;
+    return given.length ? { given, saved: workflow.normalizeRecognizedResponses(paper.assessment, student.id, given) } : null;
   } catch {
     return null;
   }
@@ -74,12 +75,12 @@ export function gradeWith(model) {
     for (const student of paper.students) {
       const output = model(paper, student);
       const stored = store(paper, student, output, 2);
-      if (!stored || !output.groups[0].responses.length) {
+      if (!stored) {
         ungraded.push(student.id);
         continue;
       }
-      saved.push(...stored);
-      raw.push(...output.groups[0].responses.map((r) => ({ studentId: student.id, questionId: r.questionId })));
+      saved.push(...stored.saved);
+      raw.push(...stored.given.map((r) => ({ studentId: student.id, questionId: r.questionId })));
     }
   return { saved, raw, ungraded };
 }
