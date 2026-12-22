@@ -1,4 +1,4 @@
-import { readJson } from "@/lib/utils";
+import { dropBody, readJson } from "@/lib/utils";
 import { contentHash } from "@/lib/content-hash";
 
 /** What POST /api/uploads returns for one stored file. */
@@ -125,7 +125,10 @@ async function recoverUpload(bytes: ArrayBuffer): Promise<UploadResult | null> {
   try {
     const sha256 = await contentHash(bytes);
     const r = await fetch("/api/uploads?sha256=" + sha256, { cache: "no-store" });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      dropBody(r);
+      return null;
+    }
     const d = (await readJson(r)) as UploadResult;
     return d && typeof d.id === "string" ? d : null;
   } catch {

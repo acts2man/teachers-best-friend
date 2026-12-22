@@ -1,5 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import { dropBody } from "@/lib/utils";
 
 /**
  * Whether the browser currently believes it has a connection.
@@ -92,7 +93,10 @@ async function deleteBatch(ids: string[]): Promise<DeleteReply | null> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ids }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      dropBody(r);
+      return null;
+    }
     return (await r.json()) as DeleteReply;
   } catch {
     return null;
@@ -105,9 +109,9 @@ const DELETE_BATCH = 500;
 /** Clears a test's class scan in progress on the account (DELETE
  * /api/scans/session). Never throws: a scan left behind expires on its own. */
 export async function clearClassScanSession(assessmentId: string): Promise<void> {
-  await fetch("/api/scans/session?assessmentId=" + encodeURIComponent(assessmentId), { method: "DELETE" }).catch(
-    () => null,
-  );
+  await fetch("/api/scans/session?assessmentId=" + encodeURIComponent(assessmentId), { method: "DELETE" })
+    .then(dropBody)
+    .catch(() => null);
 }
 
 export async function deleteUploads(ids: string[]): Promise<DeleteOutcome> {

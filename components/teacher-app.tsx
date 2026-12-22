@@ -1,5 +1,5 @@
 "use client";
-import { readJson } from "@/lib/utils";
+import { dropBody, readJson } from "@/lib/utils";
 import { packWorkspaceSave } from "@/lib/workspace-body";
 import { withWorkspaceDefaults } from "@/lib/workspace-safety";
 import { useEffect, useRef, useState } from "react";
@@ -223,6 +223,7 @@ export default function TeacherApp({ view }: { view: string }) {
     try {
       const r = await fetch("/api/workspace", { cache: "no-store" });
       if (r.status === 401) {
+        dropBody(r);
         const next = window.location.pathname + window.location.search;
         router.replace("/login?next=" + encodeURIComponent(next));
         return;

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dropBody } from "@/lib/utils";
 import {
   mergeSessions,
   parseSession,
@@ -167,7 +168,7 @@ export function useScanSession({
             body: JSON.stringify({ assessmentId, state, baseRevision: revision.current }),
           });
           if (r.status === 503) {
-            void r.text().catch(() => {});
+            dropBody(r);
             return setAvailable(false);
           }
           if (r.status === 409) {
@@ -246,9 +247,7 @@ export function useScanSession({
       setErrorState(true);
       return;
     }
-    // An answer nobody reads, sent with no-store, keeps its connection open for
-    // as long as the page is (Chromium, 22 Dec 2026).
-    if (!r.ok) void r.text().catch(() => {});
+    if (!r.ok) dropBody(r);
     if (r.status === 503) return setAvailable(false);
     if (!r.ok) {
       setLoadedState(true);
