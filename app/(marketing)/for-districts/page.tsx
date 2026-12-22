@@ -35,7 +35,7 @@ export default function ForDistrictsPage() {
           </div>
           <div className="m-photo">
             <Image src="/images/district-team.webp" fill priority sizes="(max-width: 900px) 100vw, 620px"
-              alt="Three teachers around a library table, going over printed student work together" />
+              alt="Three teachers around a library table, going over printed pages together" />
           </div>
         </div>
       </section>
@@ -91,7 +91,7 @@ export default function ForDistrictsPage() {
           <div>
             <h2>One language for “how are they doing?”</h2>
             <p className="m-lead">
-              Every confirmed answer is filed by standard and by how much thinking the question asked for, so
+              Confirmed answers are filed by standard and by how much thinking the question asked for, so
               two teachers can compare notes and mean the same thing.
             </p>
             <ul className="m-list">
@@ -105,7 +105,7 @@ export default function ForDistrictsPage() {
               <Image src="/images/screens/grid.webp" width={1500} height={819} sizes="(max-width: 900px) 100vw, 800px"
                 alt="A class grid by standard and depth of knowledge. Operations and algebraic thinking is at 50 percent and marked Reteach Recommended." />
             </div>
-            <figcaption className="m-cap">A real screen, with a made-up class.</figcaption>
+            <figcaption className="m-cap">The screens on this page are real. The students in them are made up.</figcaption>
           </figure>
         </div>
       </section>
@@ -147,8 +147,8 @@ export default function ForDistrictsPage() {
             </p>
             <ul className="m-list">
               <li><b>Groups by need</b>Students who share a gap on the same standard are listed together.</li>
-              <li><b>A lesson for the gap</b>Objective, timed phases, practice and an exit ticket. The teacher can edit every line.</li>
-              <li><b>Then check again</b>Exit ticket results go back into the record, so the next group starts from what changed.</li>
+              <li><b>A lesson for the gap</b>Objective, timed phases, practice and an exit ticket. The teacher can edit all of it.</li>
+              <li><b>Then check again</b>The teacher records the exit ticket, and it joins each student’s results for the next round of groups.</li>
             </ul>
           </div>
           <div className="m-over">
@@ -215,7 +215,7 @@ export default function ForDistrictsPage() {
         <div className="m-w">
           <h2>Student privacy, in plain words.</h2>
           <p className="m-lead">
-            If a teacher in your district has already signed up, every commitment on this page already applies
+            If a teacher in your district has already signed up, every commitment in this section already applies
             to your students’ data. If you need it in writing, send us your agreement or ask for ours.
           </p>
           <dl className="m-facts is-grid">
@@ -265,7 +265,7 @@ export default function ForDistrictsPage() {
           <Questions
             items={[
               ["Do students need accounts or devices?", "No. Students work on paper, as they do now. Only the teacher signs in."],
-              ["Can administrators see every classroom’s results?", "Not today. Each teacher’s classes are private to their own account, and there is no district dashboard. Teachers choose what to print or export and bring to a meeting."],
+              ["Can administrators see every classroom’s results?", "Not today. School and district administrators can’t open a teacher’s classes, and there is no district dashboard. Teachers choose what to print or export and bring to a meeting."],
               ["Does it replace our benchmark tests or curriculum?", "No. It works with the tests and rubrics your teachers already use, and helps them act on the results sooner."],
               ["What if a school isn’t in California?", "The app can look up another state’s standards with AI when a teacher asks. It says so on the screen, so the teacher knows to check each code against the state’s document."],
               ["Which company provides the AI?", "OpenAI, through its business API. Our student data privacy page lists what it receives and how long it keeps it."],
