@@ -492,6 +492,13 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   production with 264 shared standards, and past the 8 s statement limit at 8,000 on a lab copy,
   which would stop every classroom from opening. `standards_code_lookup_idx (code, framework,
   grade)` serves it and the save's "resolve standard links" updates.
+- **The browser gets only the shared standards the classroom uses** (22 Dec 2026, LOAD-4;
+  `lib/shared-standards.ts`): every framework and grade a class, test or lesson is in
+  (`standardScopes` in the answer names them), plus any single standard whose code the classroom
+  mentions, because reports look titles up by code alone. The server's own reads, grading
+  included, still see the whole library. A screen that shows another grade must call
+  `useSharedStandards(framework, grade)` (`components/shared-standards.tsx`), which fetches that
+  set from `GET /api/standards` and keeps it for the tab; without the call the grade looks empty.
 - `normalizeWorkspace` (`lib/teacher-server.ts:411-444`) and `withAssessmentDefaults`
   (`lib/workspace-safety.ts:24-32`) put back the defaults a stripped key loses.
 - The client copy is refreshed when it is older than 2 minutes or the tab becomes visible

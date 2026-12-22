@@ -32,6 +32,7 @@ import { safePdfText } from "@/lib/pdf-text";
 import { frameworkOptions } from "@/lib/states";
 import { READ_NOTES } from "@/lib/read-notes";
 import { StandardsLoader } from "./teacher-classes";
+import { SharedStandardsNotice } from "./shared-standards";
 import { ScanCamera } from "./scan-camera";
 import {
   activeQuestions,
@@ -882,6 +883,7 @@ export function ScanView() {
                     {selected.length} selected
                   </Pill>
                 </div>
+                <SharedStandardsNotice framework={framework} grade={Number(grade)} />
                 {catalog.length > 0 ? (
                   <>
                     <label className="search-box standard-search">

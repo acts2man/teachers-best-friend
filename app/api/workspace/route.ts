@@ -21,6 +21,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Workspace } from "@/lib/teacher-types";
 import { alertClassroomSize } from "@/lib/platform-alerts";
 import { nearSizeLimit } from "@/lib/workspace-size";
+import { scopesInUse, sharedStandardsInUse } from "@/lib/shared-standards";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { validSchoolYear } from "@/lib/school-year";
 import {
@@ -126,6 +127,10 @@ export async function GET() {
       impersonating = { teacherEmail: data?.user?.email ?? "this account" };
     }
     const aiReady = Boolean((await aiConfig()).key);
+    // Only the shared standards this classroom uses, and which framework and
+    // grade sets that covers (lib/shared-standards.ts).
+    const workspace = { ...saved.data, sharedStandards: sharedStandardsInUse(saved.data) };
+    const standardScopes = scopesInUse(saved.data);
     // A "view as" session that ran out: this answer is the manager's own
     // classroom and replaces the teacher's on screen, so the cookie that was
     // holding writes off has done its job. Last, once nothing
@@ -133,7 +138,8 @@ export async function GET() {
     if (identity.lapsed) (await cookies()).delete(IMPERSONATION_COOKIE);
     return Response.json(
       {
-        workspace: saved.data,
+        workspace,
+        standardScopes,
         revision: saved.revision,
         aiReady,
         authProvider: authProvider(),

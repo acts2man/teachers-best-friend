@@ -90,6 +90,7 @@ import {
   STUDENT_NAME_MAX,
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
+import { SharedStandardsNotice, useSharedStandards } from "./shared-standards";
 import { MAX_PER_ADD } from "@/lib/roster-import";
 import { localDateString } from "@/lib/school-year";
 import {
@@ -155,11 +156,17 @@ export function StandardsView() {
       setPick({ for: classKey, framework: value, grade }),
     setGrade = (value: string) =>
       setPick({ for: classKey, framework, grade: value });
+  const fetching = useSharedStandards(framework, Number(grade)) === "loading";
   const all = allStandards(w),
+    // Each standard once: a grade can be both built in and in the shared library.
+    // By subject too, since some states number Math and ELA the same way.
+    shown = new Set<string>(),
     filtered = all.filter(
       (s) =>
         s.framework === framework &&
         s.grade === Number(grade) &&
+        !shown.has(s.subject + s.code) &&
+        Boolean(shown.add(s.subject + s.code)) &&
         (subject === "All subjects" || s.subject === subject) &&
         (s.code + " " + s.title + " " + s.summary + " " + (s.skills ?? []).join(" "))
           .toLowerCase()
@@ -300,11 +307,12 @@ export function StandardsView() {
             </span>
           </div>
         )}
+      <SharedStandardsNotice framework={framework} grade={Number(grade)} />
       <div className="standards-grid">
         {filtered.map((s) => (
           <button
             className="panel standard-card"
-            key={s.framework + s.code}
+            key={s.framework + s.subject + s.code}
             onClick={() => setDetail(s)}
           >
             <div>
@@ -334,7 +342,7 @@ export function StandardsView() {
           subject={subject === "All subjects" ? undefined : subject}
         />
       )}
-      {!filtered.length && (
+      {!filtered.length && !fetching && (
         <EmptyState
           title={
             query
