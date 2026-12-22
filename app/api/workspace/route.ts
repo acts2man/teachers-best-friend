@@ -19,6 +19,8 @@ import {
 import { createDemoWorkspace } from "@/lib/teacher-data";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Workspace } from "@/lib/teacher-types";
+import { alertClassroomSize } from "@/lib/platform-alerts";
+import { nearSizeLimit } from "@/lib/workspace-size";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { validSchoolYear } from "@/lib/school-year";
 import {
@@ -155,7 +157,10 @@ export async function PUT(request: Request) {
     } catch {
       throw new HttpError(400, "That save didn’t arrive in one piece. Please try again.");
     }
-    if (text === null) throw new HttpError(413, TOO_LARGE_MESSAGE);
+    if (text === null) {
+      await alertClassroomSize(id, true);
+      throw new HttpError(413, TOO_LARGE_MESSAGE);
+    }
     const body = parseWorkspaceSave(text) as { workspace?: { sharedStandards?: unknown } } | null;
     // The shared standards library is server-owned: it is sent to the client
     // so the catalog can resolve codes, but sync_workspace never reads it back
@@ -202,6 +207,7 @@ export async function PUT(request: Request) {
         409,
         "This classroom changed in another tab. Reload to see the latest version before saving.",
       );
+    if (nearSizeLimit(text)) await alertClassroomSize(id, false);
     return Response.json({ revision: nextRevision });
   } catch (error) {
     return apiError(error);

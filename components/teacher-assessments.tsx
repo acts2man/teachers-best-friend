@@ -117,6 +117,7 @@ import {
   applyAnswerKey,
   questionsMissingStandard,
   assignStandardToUntagged,
+  applyRubricEdit,
   rubricDimensions,
   writingRows,
   writingScored,
@@ -2465,6 +2466,7 @@ function WritingRubricPanel({
   const set = (id: string, patch: Partial<RubricDimension>) =>
     setDraft((rows) => rows.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   const dirty = JSON.stringify(draft) !== JSON.stringify(a.rubric ?? []);
+  const edit = applyRubricEdit(a, draft);
 
   // Read the teacher's own rubric (photo or PDF) into editable traits. The AI
   // suggests a matching standard per trait; nothing is scored against it until
@@ -2644,10 +2646,33 @@ function WritingRubricPanel({
           </div>
         </div>
       ))}
+      {dirty && edit.removed + edit.reopened > 0 && (
+        <div className="review-notice" role="status">
+          <Target size={18} />
+          <p>
+            {edit.removed > 0 &&
+              "Saving removes " +
+                edit.removed +
+                (edit.removed === 1 ? " score" : " scores") +
+                " you already confirmed: the trait is gone, or the score is above its new top score. "}
+            {edit.reopened > 0 &&
+              edit.reopened +
+                (edit.reopened === 1 ? " confirmed score" : " confirmed scores") +
+                " will need confirming again, because the top score changed."}
+          </p>
+        </div>
+      )}
       <div className="review-heading-actions">
         <Action
           disabled={busy || !dirty}
-          onClick={() => onSave({ ...a, rubric: draft }, "Rubric saved")}
+          onClick={() =>
+            onSave(
+              edit.assessment,
+              edit.reopened
+                ? "Rubric saved. Confirm " + edit.reopened + (edit.reopened === 1 ? " score" : " scores") + " again"
+                : "Rubric saved",
+            )
+          }
         >
           <Check size={16} /> Save rubric
         </Action>

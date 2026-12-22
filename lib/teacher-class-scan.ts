@@ -9,6 +9,7 @@ import { ensureDistinctNames, isNameSuffix } from "./teacher-classes";
 import { expectedParts, partsRead } from "./answer-parts";
 import { sameReading } from "./math-answer";
 import { localDateString, withFirstWorkDated } from "./school-year";
+import { pagesDifferNote } from "./read-notes";
 
 /** One question's graded response as read off a scanned page, before it is
  * attached to a resolved student. Mirrors the "responses" AI mode's shape: the
@@ -1205,7 +1206,7 @@ export function mergeSplitGroups(
       match: undefined,
       confidence: 0,
       verified: false,
-      misconception: "Two pages of this student were read with different answers (" + ra + " / " + rb + "). Check both pages.",
+      misconception: pagesDifferNote(ra, rb),
     };
   });
   return [...merged, ...byQuestion.values()];

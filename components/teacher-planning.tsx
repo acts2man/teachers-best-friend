@@ -81,6 +81,7 @@ import { ClassSuperGrid } from "./class-super-grid";
 import { classSuperGrid, classCommonErrors, preteachFocus, superGridCellErrors, weakestStandard } from "@/lib/super-grid";
 import { score4Text } from "@/lib/grading-mode";
 import { localDateString, schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
+import { studentObservation } from "@/lib/read-notes";
 import { catalogFor } from "@/lib/teacher-catalog";
 import {
   exitCheckStudents,
@@ -315,6 +316,10 @@ export function ReteachView() {
     [lessonTab, setLessonTab] = useState("lesson"),
     [edited, setEdited] = useState(false),
     [editing, setEditing] = useState(false),
+    // The lesson on screen was generated since the saved plan was opened or saved.
+    // Holds that lesson (or an empty marker), so a save that finishes after a
+    // newer one has arrived does not clear it.
+    [regenerated, setRegenerated] = useState<object | null>(null),
     [notes, setNotes] = useState(""),
     // The editable "Focus" line (review of #219 round 2): the gap the lesson
     // targets -- the observed misconception, a writing trait's rubric wording,
@@ -454,7 +459,9 @@ export function ReteachView() {
           !r.correct &&
           assessment.questions.some((q) => q.id === r.questionId && q.standard === standardCode),
       )
+      // The app's own "check the original work" notes are not a gap to teach to.
       .map((r) => r.misconception)
+      .map(studentObservation)
       .filter(Boolean);
     return [...new Set(observed)].join("; ");
   };
@@ -521,6 +528,7 @@ export function ReteachView() {
         setCustom(p.custom);
         setSavedId(p.id);
         setEdited(p.origin === "edited");
+        setRegenerated(null);
         setEditing(false);
       }
     } else if (st) {
@@ -642,7 +650,13 @@ export function ReteachView() {
       // mistake for the focus (review of #219 round 2). No new Lesson field.
       notes: focusText.trim(),
       date,
-      completed: false,
+      // Correcting a lesson that was already taught does not un-teach it. A newly
+      // generated lesson, a new date or other students is one still to teach.
+      completed:
+        !!savedCopy?.completed &&
+        !regenerated &&
+        savedCopy.date === date &&
+        [...savedCopy.studentIds].sort().join() === group.map((s) => s.id).sort().join(),
       studentIds: group.map((s) => s.id),
       origin: custom ? (edited ? "edited" : "ai") : "template",
       ...(custom ? { custom } : {}),
@@ -659,6 +673,7 @@ export function ReteachView() {
       )
     ) {
       setSavedId(lesson.id);
+      setRegenerated((now) => (now === regenerated ? null : now));
       setTab("plan");
     }
   }
@@ -796,6 +811,7 @@ export function ReteachView() {
         return;
       }
       setGenerateMs(ms);
+      setRegenerated(outcome.lesson);
       setCustom(outcome.lesson);
       setEdited(false);
       setEditing(false);
@@ -1354,6 +1370,7 @@ export function ReteachView() {
                         variant="secondary small"
                         disabled={aiBusy}
                         onClick={() => {
+                          setRegenerated({});
                           setCustom(undefined);
                           setEdited(false);
                           setEditing(false);

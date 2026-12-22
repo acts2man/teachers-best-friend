@@ -620,11 +620,12 @@ teacher reviews and confirms before anything counts as final.
 | Method | Plain SQL `UPDATE ... SET NULL`; no storage involved |
 | Failure behaviour | Nothing to mark and nothing to half-do -- a failed run clears the same rows on the next night |
 
-**Watched since 14 Dec 2026 (built, not yet live).** The scheduled production monitor
-(`docs/production-monitor.md`) checks every 30 minutes that these jobs actually did their work:
+**Watched (built 22 Dec 2026, not yet live).** From 14 Dec the monitor watched only the site:
+its database checks waited for a secret that was never set. Without needing one, it now
+(`docs/production-monitor.md`) checks several times a day that these jobs actually did their work:
 no photo more than 26 hours past its deletion date, no scan payload past 74 hours, no
 `app_events` row past 32 days. It reads counts through `GET /api/monitor` with the service
-role; nothing it reads or sends is student data, and only the name of a failing check is
+role (without a token the route answers only which checks pass); nothing it reads or sends is student data, and only the name of a failing check is
 published (to a GitHub issue on this public repository).
 
 **Why an edge function rather than SQL.** Postgres blocks direct `DELETE` against
@@ -660,7 +661,7 @@ browser and again on the server.
 | Who can read | The service role only. A teacher reads none. |
 | Retained | 30 days, deleted by the `purge-app-events` cron job |
 | Rate limit | 25 events per page load in the browser; 40 per session and 200 per teacher per 10 minutes in the database |
-| Watched | Since 14 Dec 2026 (built, not yet live), the production monitor counts events per type in the last 24 hours and raises an alert at 10. Only the count and the event types reach `/api/monitor`, and only the check's name reaches GitHub. |
+| Watched | Built 22 Dec 2026, not yet live: the production monitor counts events per type in the last 24 hours and raises an alert at 10. Only the count and the event types reach `/api/monitor`, and only the check's name reaches GitHub. |
 
 ## 8. Regression fixtures (`regression-fixtures` bucket, PR 1, 12 Oct 2026; NOT YET LIVE)
 

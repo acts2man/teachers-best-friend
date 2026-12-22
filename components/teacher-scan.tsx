@@ -30,6 +30,7 @@ import { gradeForSubject, gradeLabel, gradeOptions } from "@/lib/grade-labels";
 import { makeManualQuestions, reconcileEvidence } from "@/lib/teacher-data";
 import { safePdfText } from "@/lib/pdf-text";
 import { frameworkOptions } from "@/lib/states";
+import { READ_NOTES } from "@/lib/read-notes";
 import { StandardsLoader } from "./teacher-classes";
 import { ScanCamera } from "./scan-camera";
 import {
@@ -423,6 +424,9 @@ export function ScanView() {
           assessments: editing
             ? w.assessments.map((item) => (item.id === a.id ? a : item))
             : [a, ...w.assessments],
+          // The old writing's scores are gone from the test, so the progress
+          // they gave the students goes too (as the question path does above).
+          students: editing ? reconcileEvidence(w.students, a) : w.students,
         },
         editing ? "Writing assessment updated" : "Writing assessment created",
       )
@@ -447,8 +451,7 @@ export function ScanView() {
         correct: false,
         confidence: 100,
         verified: false,
-        misconception:
-          "Compare this entered answer with the teacher key before confirming.",
+        misconception: READ_NOTES.typed,
       }));
       const a = withFirstWorkDated(chosen, {
         ...chosen,

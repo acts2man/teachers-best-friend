@@ -22,7 +22,7 @@ import {
   questionsForGrading,
   multipartRule,
 } from "@/lib/prompt-payload";
-import type { AnswerRegion, ElaArea, Standard, Subject, Workspace } from "@/lib/teacher-types";
+import type { AnswerRegion, ElaArea, RubricDimension, Standard, Subject, Workspace } from "@/lib/teacher-types";
 import { ALL_ERROR_TYPES, suggestableErrorTypes } from "@/lib/error-types";
 import { clusterLabel, clusterOf } from "@/lib/super-grid";
 
@@ -305,14 +305,14 @@ const arr = (items: unknown) => ({ type: "array", items });
 const pct = { type: "integer", minimum: 0, maximum: 100 };
 // Belt to the schema's braces. A model that ignores the integer contract and
 // sends 0.92 for 92% would otherwise pass a plain 0-100 range check and show
-// up in the app as "0.92%". Anything at or below 1 is read as a fraction; a
-// genuine sub-1% alignment has no meaning here (the prompt asks for a flat 0
-// when there is no match), so the repair is unambiguous in practice.
+// up in the app as "0.92%". Anything BELOW 1 is read as a fraction. Exactly 1 is
+// 1%: the prompt's lowest band is "1-24 when it is barely related", so reading
+// it as a whole turned the least certain answer into 100%.
 const pctField = z
   .number()
   .min(0)
   .max(100)
-  .transform((v) => Math.round(v > 0 && v <= 1 ? v * 100 : v));
+  .transform((v) => Math.round(v > 0 && v < 1 ? v * 100 : v));
 /** Where on a name-area image the name sits, as fractions of its size. */
 export type NameBox = { x: number; y: number; width: number; height: number };
 // A box the model sends is kept only if it is a usable rectangle inside the
@@ -394,17 +394,21 @@ const classScanSchema = obj({
   ),
 });
 // Writing: one score and one one-line reason per rubric dimension the app
-// supplies. The score is a whole number; each dimension's real ceiling (2 or 4)
-// is enforced in finalize, since a JSON schema cannot vary the max per item.
-const writingSchema = obj({
-  scores: arr(
-    obj({
-      dimensionId: str,
-      score: { type: "integer", minimum: 0, maximum: 4 },
-      reason: str,
-    }),
-  ),
-});
+// supplies. The score is a whole number up to the rubric's largest top score;
+// each dimension's own ceiling is enforced in finalize, since a JSON schema
+// cannot vary the max per item. It was a fixed 4, so on a 5- or 6-point rubric
+// (the editor allows 6) the best essay could only ever score 4.
+const topScore = (rubric: Pick<RubricDimension, "max">[]) => Math.max(4, ...rubric.map((d) => d.max));
+const writingSchema = (max: number) =>
+  obj({
+    scores: arr(
+      obj({
+        dimensionId: str,
+        score: { type: "integer", minimum: 0, maximum: max },
+        reason: str,
+      }),
+    ),
+  });
 // Reading the names. One entry per name-area image (the top part of a page),
 // and nothing else: this call is shown no questions and no answer key. `box`
 // is where on the image the name was written, as fractions of its width and
@@ -644,7 +648,7 @@ export function buildPrompt(
       JSON.stringify(rubric) +
       ". Teacher notes: " +
       p.text;
-    schema = writingSchema;
+    schema = writingSchema(topScore(a.rubric));
   }
   if (p.mode === "name_strip") {
     if (!hasContent) throw new HttpError(400, "Add scanned pages first.");
@@ -1028,7 +1032,7 @@ export function finalizeAnalysis(
         scores: z.array(
           z.object({
             dimensionId: z.string(),
-            score: z.number().int().min(0).max(4),
+            score: z.number().int().min(0).max(topScore(a.rubric ?? [])),
             reason: z.string(),
           }),
         ),

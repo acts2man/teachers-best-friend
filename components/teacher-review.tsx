@@ -7,6 +7,7 @@ import { uploadFile } from "@/lib/upload-client";
 import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import { REQUIRE_CONFIRM_MATCHES } from "@/lib/grading-settings";
+import { READ_NOTES } from "@/lib/read-notes";
 import { analyzeRequest } from "@/lib/analyze-client";
 import {
   ArrowRight,
@@ -1752,7 +1753,7 @@ export function StudentResponseReview({
         match: 0,
         confidence: 100,
         verified: false,
-        misconception: "Compare this answer with the teacher key before confirming.",
+        misconception: READ_NOTES.compare,
       }));
       const kept = await onSave(
         captured.length

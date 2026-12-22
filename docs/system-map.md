@@ -16,6 +16,9 @@ live schema (columns, indexes and the bodies of `sync_workspace` / `get_workspac
 same day `main` at `0d7195d` was confirmed serving by the Deployed version workflow
 (run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) the scan-session save notice (§1.11) and the camera's lost-photo notices (§1.1) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged. Section 3 item 9 re-checked 2026-12-22 on Next 16.5.3 with its browser checks (PR #252).
 
+R4, G13, the writing rubric editor, points and the reteach Focus line re-checked 2026-12-22 against
+the readiness-audit branch `claude/project-thread-1b2606`, not yet merged.
+
 Contents:
 
 1. [The class scan, hop by hop](#1-the-class-scan-hop-by-hop)
@@ -349,6 +352,13 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
      of a 1.5 s save at 20 graded class sets on a lab copy, writing nothing.
    - The function then bumps `teacher_workspaces.revision` (`:301-306`).
 
+- **Size warning.** Over 12 MB unpacked (two thirds of the 18 MB limit in step 5), a saved
+  classroom files a `classroom_size` alert, once a month per teacher; a refused save files one a
+  day (`lib/workspace-size.ts`, `alertClassroomSize`). A graded class set (28 students, 10
+  questions) is about 0.13 MB. **Known limit:** until saves send only what changed, a teacher
+  with five classes and a weekly test meets 18 MB in about 27 weeks. (22 Dec 2026, built, not
+  yet live.)
+
 ### 1.9 Reload
 
 - `GET /api/workspace` (`app/api/workspace/route.ts:90-115`) calls `readWorkspace`
@@ -452,34 +462,37 @@ computer can share one scan. They are separate from the workspace.
 | AI request/response payloads | — | `scans.params/result` (48 hours) |
 | "Grade on their own" | — | `student_responses.graded_alone` (since `20261013120000`) |
 
-### 1.14 Production monitoring (built 2026-12-14, not yet live)
+### 1.14 Production monitoring (live since 2026-12-14; no-secret database checks 2026-12-22, built, not yet live)
 
 Nothing alerted anyone when production broke before this. `.github/workflows/production-monitor.yml`
-runs `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network and checks:
+asks for `scripts/production-monitor.mjs` at :07 and :37 past every hour from GitHub's network
+(GitHub actually ran it every 3 to 11 hours from 14 to 22 Dec 2026) and checks:
 
 - **Site up and current:** `GET /api/version` answers with a commit, and that commit is `main`
   once `main` is 30 minutes old (`checkSite`).
 - **Smoke:** `scripts/smoke-live.mjs` with no expected commit (the same assertions "Deployed
   version" runs after a push).
-- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`, `Bearer
-  MONITOR_TOKEN`; 503 until that is set on Netlify, 401 on a wrong token) and
-  `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
+- **Database outcomes**, through `GET /api/monitor` (`app/api/monitor/route.ts`). With no
+  Authorization header it answers check names and pass/fail only (`publicHealth`), remembered for
+  a minute per instance (less than the 75 s to the second look; `cached`) so polling is not database load; `?strict=1` answers 503 when
+  one fails, the classroom-size warning aside. With `Bearer MONITOR_TOKEN` it adds counts (503 until that is set on Netlify, 401 on
+  a wrong token). Both run `runHealthChecks` in `lib/production-health.ts`: photos more than 26h past `expires_at` and
   not purged (both upload tables), scan payloads left > 74h (catalog excluded, NULL stage
   counted), `app_events` > 32 days, 3+ `scans` failed in the last 24h, grading `scans` still
   `analyzing` 1h-7d after they started (lesson ones are listed but never alert; the three
   October name-pass orphans are older and ignored), and 10+ non-`forced_test` `app_events` in
-  the last 24h. These look at outcomes, not at `cron.job_run_details`, because the photo purge
+  the last 24h, and unacknowledged `platform_alerts` that stop teachers working (`URGENT_ALERTS`:
+  out of credit, daily spend ceiling, classroom size). These look at outcomes, not at `cron.job_run_details`, because the photo purge
   is a pg_net call and cron records it as succeeded whatever the edge function does. A count
   that comes back missing (supabase-js reports a HEAD on an unknown table as 204, no error) is
-  a failed check, not a 0. The route returns counts only; the monitor then publishes only the
+  a failed check, not a 0. The monitor publishes only the
   failing check's name, because the issue and run log of a public repository are public.
 
 A failure must still fail on a second look ~75s later. Then one issue titled "Production alert:
 the live site needs attention" is opened and assigned to the repository owner; it is refreshed
 silently while the same checks fail, commented on when the set of failing checks changes, and
 closed after two clean runs in a row. The run stays green while the issue carries the alert and
-goes red only when the monitor itself breaks. Until the `MONITOR_TOKEN` secret exists on GitHub
-**and** Netlify, the database checks report "not set up", which is itself an alert. The smoke
+goes red only when the monitor itself breaks. The smoke
 step reads the `SMOKE_BILLING_ENABLED` repository variable, as "Deployed version" now does. Setup
 and what each alert means: `docs/production-monitor.md`. Tests: `tests/production-monitor.test.mjs`.
 
@@ -545,6 +558,17 @@ App-side parts of the same pass (`tests/security-audit.test.mjs`):
   not run if it cannot (`lib/admin-audit.ts`), unless the database function writes its own.
 - **On Netlify every page carries** a frame rule (`frame-ancestors 'self'`), `nosniff`, a referrer
   rule and HSTS (`next.config.ts`).
+- **Every `/api` answer goes out `private, no-store, no-transform`.** `proxy.ts` sets it, and what the
+  proxy sets replaces the route's own header: a bare `no-transform` used to strip the
+  `private, no-store` that classrooms and student photos ask for.
+- **Access is stated, not assumed** (`20261222030100_state_the_access_the_app_needs.sql`). A Supabase
+  project made now grants nothing by default, so the older files alone built a database the server
+  could not read. CI rebuilds both ways (`DEFAULT_GRANTS=none`). A new table is now closed to the
+  browser, reading included, until its migration grants something; a new function still needs its own
+  `REVOKE`.
+- **"Last seen" and "active this week"** on the admin pages are the latest of sign-in, session renewal
+  and scan (`20261222030000_admin_last_active.sql`); sign-ins do not expire, so sign-in alone read
+  months old for a teacher using the app that week.
 - **A standards lookup takes no documents** (`/api/analyze`, `catalog`): its answer is saved to the
   library every teacher shares.
 
@@ -674,6 +698,10 @@ unassigned is always allowed.
     A key's label, a unit or noun the student left off, a thousands comma or prose around the
     answer is never a difference; a different value behind a unit/%/°/$, a different unit, a
     different number of values (± counts as two) or "x is 5" vs "x is 6" is.
+    A mixed number is the whole plus the fraction ("1 1/2" and "1½" are 3/2, never 11/2),
+    and a power is its value ("10" is not "10^2") -- since the 22 Dec 2026 audit.
+  - A `match` that read no answer ("", "?", "[unreadable]") and a `blank` that came with an
+    answer both contradict themselves, so both are Unsure, with the text kept (`readText`).
   - A question that is missing, reported twice, or short of parts becomes Unsure
     (`teacher-workflow.ts:518-520`).
   - The verdict rules are in `lib/analyze-shared.ts:187-188`.
@@ -683,6 +711,8 @@ unassigned is always allowed.
   - `tests/invariants/never-correct-when-wrong.test.mjs`: a fuzz over integers, decimals,
     fractions, LaTeX `\frac`/`\dfrac`/mixed numbers, Unicode minus and `x =` prefixes, plus a
     check that skipped answers go to Unsure;
+  - `tests/grading-lesson-audit.test.mjs`: empty matches, written "blanks", mixed numbers,
+    powers, points, rubrics above 4 points;
   - `tests/sign-flip-latex.test.mjs`, `tests/grading-verdicts.test.mjs`,
     `tests/confirm-matches-confidence.test.mjs`;
   - `tests/invariants/sign-guard-units-parts.test.mjs` (G14): the hidden differences are
@@ -984,6 +1014,14 @@ unassigned is always allowed.
   `docs/student-data-flow.md` section 4 (the `name_strip` pass now runs on writing pages too, to
   match them to students; the `writing` request adds no name or roster). Guarded by
   `tests/writing-class-set.test.mjs` and `scripts/browser-check/writing-class-set.mjs`. (The writing trait grid bullet below, PR #217, is independent.)
+- **Rubric top scores** (22 Dec 2026 audit). The AI may score a trait up to the rubric's largest
+  top score (at least 4; it was a fixed 4, so a 5- or 6-point rubric could never be scored full),
+  and each score is still cut to its own trait's top. Saving a rubric goes through
+  `applyRubricEdit` (`lib/teacher-workflow.ts`): a trait whose top score changed keeps its levels,
+  has its percentages worked out again and goes back to the teacher to confirm; a level above the
+  new top is cleared. Before saving, the panel says how many confirmed scores need confirming again
+  and how many are removed (above the new top, or on a trait that is gone). Re-making a test as a writing test also
+  clears the old test's student progress (`createWriting`).
 - **Writing trait grid** (Michael, 11 Nov 2026, "option A"; review of #217): a writing
   test's Class analysis tab shows rubric traits down the side, score levels **0..max**
   across (a confirmed 0 has its own box, so the box counts always sum to "N scored"), each
@@ -1037,8 +1075,8 @@ unassigned is always allowed.
   - `scrubEventText` and `scrubDetail` (`lib/app-events.ts:126-195`), also re-applied on the
     server (`:364-381`);
   - `logAiFailure` stores counts and enums only (`lib/app-events-server.ts:42-67`);
-  - the production monitor's `/api/monitor` returns counts and enum values only
-    (`lib/production-health.ts`), and `scripts/production-monitor.mjs` publishes only the
+  - the production monitor's `/api/monitor` returns counts and enum values only, and without
+    the token only check names and pass/fail (`lib/production-health.ts`), and `scripts/production-monitor.mjs` publishes only the
     names of failing database checks (`PRIVATE_DETAIL`), never their counts (§1.14);
   - placeholder names in tests, fixtures and browser-check scripts;
   - `.gitignore` excludes the orphan-photo manifests.
@@ -1126,6 +1164,10 @@ page, and matched to a student on our side.
   - patched fields clamp or null bad values instead of raising
     (`20261012200000…:41`, `20261013120000`, `20261013130000`, `20261020050037`);
   - the `safe_int`, `safe_numeric`, `safe_bool` and `safe_date` casts.
+  - Credit is a whole percent, so 2 of 3 is stored as 67. `pointsOf` (`lib/teacher-workflow.ts`)
+    turns it back into the half point the teacher gave (2, not 2.01) wherever points are shown or
+    added up. `percent_scale()` treats only values BELOW 1 as fractions (migration
+    `20261222025000`), so a 1% credit is no longer saved as 100%.
   - `assessments.points_possible` is `numeric` and written with `safe_numeric`, only when it
     is above 0 and at most 1,000,000 (`20261023211236`, applied on
     production: `assessments.points_possible` is `numeric`, checked 2026-12-14). It was `integer` via `safe_int`, which dropped a 2.5 total on save; the bound
@@ -1259,7 +1301,9 @@ Where a small change has the widest effect, roughly in order.
   optional flavour field, capped at 200 chars in the browser AND the server (`analyzeInput.theme`,
   and `lessonRequestBase` cuts it too), in its **own `theme` field** (not `text`), never pre-filled.
   The editable **Focus line** (`focusText`, shown when `showFocus`) is the gap to target; it is
-  prefilled from the observed misconception (`?student=`/`?students=`), a writing trait's rubric
+  prefilled from the observed misconception (`?student=`/`?students=`; never the app's own "check the
+  original work" notes, which share that field -- `studentObservation` in `lib/read-notes.ts`; the
+  grading AI no longer writes misconceptions, so this is usually empty), a writing trait's rubric
   wording (`?trait=`), or a reopened plan's saved focus (`?lesson=`), and rides as **`text`** — the
   teacher can edit it, as on main. A saved plan's single `notes` field **stores the focus** (no new
   Lesson field); reopening loads it into the Focus line and leaves the theme empty, so a plan with
@@ -1476,9 +1520,10 @@ reading the code, as marked. None has a test in the suite, because each test wou
     - reversed names ("Garcia, Maria") are a suggestion: one tap per child where a school
       teaches "Last, First" -- a tradeoff to put to the teachers;
     - a roster entry that is only a first name ("Maria") fits any "Maria …" at 1.0.
-- **G13. A model `blank` verdict erases text the student wrote**
-  (`lib/teacher-workflow.ts:527`, `:547`). The response is scored 0, unconfirmed; only the
-  photo shows the teacher it was not blank.
+- **G13. FIXED in code (22 Dec 2026 audit). A model `blank` verdict erased text the student
+  wrote.** A `blank` that comes with an answer, or with "?" / "[unreadable]", is now Unsure and
+  keeps the text (`readText` in `lib/teacher-workflow.ts`, R4). "(blank)", "no answer" and a bare
+  answer line still count as blank.
 - **G14. FIXED in code (#143). The sign guard was off for keys with units, %, °, ±, `$`, a
   second part, or "x is"** (reproduced 14 Oct). `provablyDifferent("-12", "12 cm³")`,
   `("-50%", "50%")`, `("±3", "3")` and `("2; -3", "2")` were all `false`, and `compareAnswers`
