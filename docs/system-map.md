@@ -511,6 +511,10 @@ computer can share one scan. They are separate from the workspace.
   - on 409 it merges and retries once (`:116-125`), **even mid-grade** (gap G1); the merge
     keeps the progress with more students graded (`mergeSessions`);
   - merging is in `mergeSessions` (`lib/scan-session.ts:203-240`);
+  - a poll asked before one of this device's own saves or clears, and answered after it, is
+    dropped (`writes`, 22 Dec 2026). Taken at its word it wiped just-scanned pages off the
+    screen until a later poll, and brought a cleared or already saved scan back
+    (`scripts/browser-check/scan-stale-read.mjs`);
   - a save that does not land is said out loud (14 Dec 2026, `lib/scan-sync-notice.ts`):
     a refusal (413 too large, 401 signed out, 5xx) or a dropped connection puts a red line
     on the panel (`sync.saveProblem`) saying the other device cannot
@@ -751,7 +755,8 @@ deletes anything the payload leaves out.
     workspaces through a model of the deletes; every `save({...w, students: …})` in
     `components/` is checked for the one-class list;
   - `tests/class-scan-keeps-other-classes.test.mjs`;
-  - `scripts/browser-check/class-scan-other-classes.mjs`, in CI since 22 Dec 2026: the real
+  - `scripts/browser-check/class-scan-other-classes.mjs`, in CI since 22 Dec 2026 (as every
+    script in that folder now is, bar those the `browser` job's SKIP list names): the real
     screen, two classes, reading what the save sends;
   - `tests/invariants/workspace-field-round-trip.test.mjs`, which pins the list of tables
     `sync_workspace` deletes from.
@@ -1316,6 +1321,21 @@ fails the whole save if one statement touches the same row twice.
   `distinct on`, the delete, and the catalog loader's de-duplication all use the same four
   fields). Proven on the database by `supabase/checks/custom-standards-round-trip.sql`.
 
+**R15. The app's own doors refuse, whatever the database would do.** A write from another
+website, an admin action by a non-admin, another teacher's file or scan in progress, and a
+call past the daily money cap are each turned away in our code first.
+- **Why:** `app/api/scans/session/route.ts` and the admin actions use the service role, where
+  row-level security does not apply. On 22 Dec 2026 five of these checks could be deleted
+  with the whole suite green.
+- **Enforced by:** `guardOrigin` first in every write route (bar the Stripe webhook, whose
+  signature is the proof); `requireAdmin` /
+  `requireAppManager` first in every action in `app/admin/actions.ts`; the owner filters in
+  `lib/teacher-server.ts` and the scan-session route; `enforceSpendGate`; the typed email in
+  `app/api/account/delete/route.ts`.
+- **Guarded by:** `tests/write-routes-check-origin.test.mjs` and
+  `tests/owner-and-admin-gates.test.mjs`, which read the routes and actions from the source
+  tree so a new one is covered on arrival, and `tests/spend-gate.test.mjs`.
+
 ---
 
 ## 3. Known risky areas
@@ -1488,7 +1508,7 @@ Where a small change has the widest effect, roughly in order.
 - The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
   the legal drafts in `content/legal/` still do.
 
-## The logo (written 2026-12-22 against `claude/project-thread-7kp3xc`, built, not yet live)
+## The logo and the name (written 2026-12-22 against `claude/project-thread-7kp3xc`; logo merged as `00db4ab`, name change built, not yet live)
 
 - Every on-screen logo is `BrandLogo` (`components/brand-logo.tsx`, one file:
   `public/brand/gradelume-logo.png`): public header and footer, `/login`, `/reset-password`, the app
@@ -1496,8 +1516,10 @@ Where a small change has the widest effect, roughly in order.
   panels, so those pass `plate`, which puts the logo on white in every color theme. The theme does
   not tint it. The tab icon is `public/brand/gradelume-favicon.png`; home-screen icons are in
   `public/icons/`. Guard: `tests/brand-logo.test.mjs`.
-- Only the logo changed. The written name is still "A Teacher's Best Friend" in page titles, the
-  installed app's name (its home-screen label is "Best Friend"), printed footers, the student report, the data export and the legal pages.
+- The written name is GradeLume too (Troy, 22 Dec 2026): page titles, the installed app's name and
+  label, printed footers, the student report, the data export, the "wrong address" notices
+  and the legal pages (name only; no promise changed). Web addresses, the contact email, the repository and the
+  Supabase and Netlify project names keep the old name. Guard: `tests/brand-logo.test.mjs`.
 
 ---
 

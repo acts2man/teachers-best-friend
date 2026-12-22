@@ -37,5 +37,5 @@ test("the worker build boots and serves the page", async () => {
   // became a line in CLAUDE.md. A permanently red suite is how the third
   // failure, the real one, gets ignored. Assert what the page is instead.
   assert.match(html, /<html[^>]*lang=["']en["']/i);
-  assert.match(html, /A Teacher.s Best Friend/i);
+  assert.match(html, /GradeLume/);
 });

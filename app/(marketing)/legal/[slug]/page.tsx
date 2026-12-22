@@ -20,7 +20,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const doc = DOCS[slug];
-  return doc ? { title: `${doc.title} — A Teacher's Best Friend` } : {};
+  return doc ? { title: `${doc.title} — GradeLume` } : {};
 }
 
 export default async function LegalPage({ params }: { params: Promise<{ slug: string }> }) {

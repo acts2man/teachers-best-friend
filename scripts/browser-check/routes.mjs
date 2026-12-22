@@ -29,6 +29,16 @@ const ROUTES = [
   ["/review",                "review -> /assessments redirect"],
 ];
 
+// Screens that hold student work. Signed out, each must land on sign-in with the
+// way back kept: a 200 with text on it is not enough, the app itself is that too.
+const SIGNED_IN = ["/app", "/assessments", "/lessons", "/classes", "/students", "/scan",
+  "/standards", "/diagnostics", "/resources", "/settings", "/guide", "/support"];
+const LANDS_ON = {
+  ...Object.fromEntries(SIGNED_IN.map((p) => [p, `/login?next=${encodeURIComponent(p)}`])),
+  "/review": "/login?next=%2Fassessments",
+  "/signup": "/login?mode=signup&next=%2Fapp",
+};
+
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const rows = [];
 for (const [path, label] of ROUTES) {
@@ -61,6 +71,8 @@ let bad = 0;
 console.log("ROUTE                        STATUS  LANDED ON              TEXT   FIRST WORDS");
 console.log("-".repeat(118));
 for (const r of rows) {
+  const wrongPlace = LANDS_ON[r.path] && r.finalUrl !== LANDS_ON[r.path];
+  if (wrongPlace) r.errors.push(`expected to land on ${LANDS_ON[r.path]}`);
   const ok = r.status === 200 && r.chars > 40 && r.errors.length === 0;
   if (!ok) bad++;
   console.log(
@@ -71,3 +83,6 @@ for (const r of rows) {
 }
 console.log("-".repeat(118));
 console.log(`${rows.length - bad}/${rows.length} routes clean`);
+// Until 22 Dec 2026 this printed CHECK and still exited 0, so the CI job that
+// runs it could not fail.
+process.exit(bad ? 1 : 0);

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**A Teacher's Best Friend**
+**GradeLume**
 
 Effective date: [EFFECTIVE DATE]
 Last updated: [EFFECTIVE DATE]
@@ -14,7 +14,7 @@ Last updated: [EFFECTIVE DATE]
 
 ## The short version
 
-A Teacher's Best Friend helps teachers check student work against state standards and
+GradeLume helps teachers check student work against state standards and
 get reteaching suggestions. To do that, teachers photograph or upload student
 worksheets, and we process those images with artificial intelligence.
 
@@ -37,7 +37,7 @@ The rest of this document explains all of it.
 
 ## 1. Who we are
 
-A Teacher's Best Friend is operated by [LEGAL ENTITY NAME], [ENTITY TYPE, e.g. a
+GradeLume is operated by [LEGAL ENTITY NAME], [ENTITY TYPE, e.g. a
 California limited liability company], located at [MAILING ADDRESS].
 
 Questions about this policy, or requests concerning data, go to
@@ -245,7 +245,7 @@ Submitted work is sent to OpenAI's API for analysis. Specifically:
 - The AI's output is a suggestion, not a determination. Teachers review and can correct
   every standard alignment and every score before it is recorded.
 
-A fuller description is in our companion document, *How A Teacher's Best Friend Uses
+A fuller description is in our companion document, *How GradeLume Uses
 AI*.
 
 **Accuracy.** AI systems make mistakes, particularly when reading handwriting. Results

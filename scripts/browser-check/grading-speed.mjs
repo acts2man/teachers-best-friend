@@ -78,7 +78,17 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await ctx.route("**/api/scans/reserve", (r) => r.fulfill(json({ charged: STUDENTS * 2, alreadyPaid: 0, remaining: 400 })));
   await ctx.route("**/api/scans/release", (r) => r.fulfill(json({ ok: true })));
   await ctx.route("**/api/events", (r) => r.fulfill({ status: 204, body: "" }));
-  await ctx.route("**/api/scans/session**", (r) => r.fulfill(json(r.request().method() === "GET" ? { state: null, revision: 0 } : { revision: 1, ok: true })));
+  // Keeps what it is sent, as the account does: a save acknowledged and then
+  // answered with "nothing here" reads as the other device clearing the scan.
+  let scanSession = { state: null, revision: 0 };
+  await ctx.route("**/api/scans/session**", (r) => {
+    const method = r.request().method();
+    if (method === "GET") return r.fulfill(json(scanSession));
+    scanSession = method === "PUT"
+      ? { state: JSON.parse(r.request().postData()).state, revision: scanSession.revision + 1 }
+      : { state: null, revision: 0 };
+    return r.fulfill(json({ ok: true, revision: scanSession.revision }));
+  });
   const t0 = { at: 0 };
   await ctx.route("**/api/analyze", async (r) => {
     const p = JSON.parse(r.request().postData() || "{}");

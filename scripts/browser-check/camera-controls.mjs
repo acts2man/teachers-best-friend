@@ -68,7 +68,17 @@ async function openCamera(video, W, H) {
   );
   await ctx.route("**/api/quota", (r) => r.fulfill(json({ plan_id: "starter", quota: 500, used: 0, remaining: 500, can_scan: true })));
   await ctx.route("**/api/events", (r) => r.fulfill({ status: 204, body: "" }));
-  await ctx.route("**/api/scans/session**", (r) => r.fulfill(json(r.request().method() === "GET" ? { state: null, revision: 0 } : { revision: 1, ok: true })));
+  // Keeps what it is sent, as the account does: a save acknowledged and then
+  // answered with "nothing here" reads as the other device clearing the scan.
+  let scanSession = { state: null, revision: 0 };
+  await ctx.route("**/api/scans/session**", (r) => {
+    const method = r.request().method();
+    if (method === "GET") return r.fulfill(json(scanSession));
+    scanSession = method === "PUT"
+      ? { state: JSON.parse(r.request().postData()).state, revision: scanSession.revision + 1 }
+      : { state: null, revision: 0 };
+    return r.fulfill(json({ ok: true, revision: scanSession.revision }));
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
