@@ -52,6 +52,24 @@ test("GRADE-15: right parts, and answers whose order does not matter, still matc
     assert.equal(matched(key, answer, final, parts).correct, true, `${final} for ${key}`);
 });
 
+test("GRADE-15: parts the student named are matched by name, not by place", () => {
+  for (const [text, key, answer, final, correct] of [
+    ["Solve the system.", "x = 2; y = 3", "y = 3, x = 2", "3; 2", true],
+    ["Solve the system.", "x = 2; y = 3", "x = 3, y = 2", "3; 2", false],
+    ["Solve the system.", "x = 2; y = 3", "3, 2", "3; 2", false],
+    ["Find the mean and the median.", "4; 5", "median = 5, mean = 4", "5; 4", true],
+    ["Find the slope and the y-intercept.", "m = 2; b = 3", "b = 3 and m = 2", "3; 2", true],
+    ["Find (a) the opposite of 3 (b) the opposite of -2.", "-3; 2", "(b) 2 (a) -3", "2; -3", true],
+    ["Find (a) the opposite of 3 (b) the opposite of -2.", "-3; 2", "(a) 2 (b) -3", "2; -3", false],
+    ["Solve the system.", "x = 2; y = 3", "y = 3, x = 1", "3; 1", false],
+    ["A rectangle has an area of 36 square inches and a perimeter of 26 inches. What are the dimensions?", "9; 4", "4 by 9", "4; 9", true],
+    ["Two numbers have a GCF of 6 and an LCM of 36.", "12; 18", "18, 12", "18; 12", true],
+  ]) {
+    const r = W.normalizeRecognizedResponses(testOf([question("q1", key, { text, answerParts: 2 })]), "s", [{ questionId: "q1", answer, finalAnswer: final, verdict: "match" }])[0];
+    assert.equal(r.correct, correct, `${answer} for ${key}`);
+  }
+});
+
 test("GRADE-15: a second solve of the key with its parts swapped is a disagreement", () => {
   const a = { ...testOf([question("q1", "2; -3", { answerParts: 2, text: "Find the slope and the y-intercept." }), question("q2", "x = 2; x = -3", { answerParts: 2 })]), answerKeyVerified: false };
   const checked = K.applyKeyCheck(a, [{ questionId: "q1", answer: "-3; 2" }, { questionId: "q2", answer: "x = -3; x = 2" }]);

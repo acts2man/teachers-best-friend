@@ -514,6 +514,33 @@ export function provablyDifferent(a: string, b: string, ordered = false): boolea
   return provablyDifferentByValue(a, b);
 }
 
+/** What each part is called in the answer as written: "y = 3, x = 2", "mean is
+ * 4; median: 5", "(b) 2 (a) -3". A name used twice keeps its last value. */
+function labelledValues(written: string): Map<string, string> {
+  const said = new Map<string, string>();
+  const named = /(?:\(([a-h])\)|\b([a-z][a-z-]*)\s*(?:=|:|\bis\b))\s*([^,;\n()]+?)(?=\s*(?:[,;\n(]|\band\b|$))/gi;
+  for (const [, letter, name, value] of written.matchAll(named))
+    said.set((letter ?? name).toLowerCase(), value.slice(value.lastIndexOf("=") + 1).trim());
+  return said;
+}
+
+/**
+ * provablyDifferent for a question whose parts have an order, reading the names
+ * the student gave them: the final answer lists parts as they were written, so
+ * "y = 3, x = 2" comes back as "3; 2" and is right for "x = 2; y = 3".
+ */
+export function partsDiffer(final: string, key: string, written: string): boolean {
+  if (!provablyDifferent(final, key, true)) return false;
+  if (provablyDifferent(final, key)) return true;
+  const said = labelledValues(written);
+  if (said.size < 2) return true;
+  const parts = splitParts(key);
+  const names = parts.map((p, i) => labelledValues(p).keys().next().value ?? "abcdefgh"[i]);
+  // Names the key does not use say nothing about its order: no proof either way.
+  if (!names.every((n) => said.has(n))) return false;
+  return names.some((n, i) => provablyDifferent(said.get(n) ?? "", parts[i]));
+}
+
 function provablyDifferentByValue(a: string, b: string): boolean {
   // Part by part when both are multi-part with the same count: a sign flip in
   // the second part ("y=4; (0,-10/3)" for "y=4; (0,10/3)") is a difference,

@@ -15,7 +15,7 @@ import type {
   StudentResponse,
   Workspace,
 } from "./teacher-types";
-import { provablyDifferent, wrongUnit } from "./math-answer";
+import { partsDiffer, provablyDifferent, wrongUnit } from "./math-answer";
 import { READ_NOTES } from "./read-notes";
 import { expectedParts, partsAfterKeyEdit, partsInOrder, partsRead, withParts } from "./answer-parts";
 import {
@@ -684,7 +684,8 @@ export function normalizeRecognizedResponses(
     // with its parts swapped, or with the wrong unit in what was written.
     const contradictsKey =
       response?.verdict === "match" &&
-      ((!!final && provablyDifferent(final, q.answer, partsInOrder(q))) || !!wrongUnit(response.answer, q.answer));
+      ((!!final &&
+        (partsInOrder(q) ? partsDiffer(final, q.answer, response.answer ?? "") : provablyDifferent(final, q.answer))) || !!wrongUnit(response.answer, q.answer));
     // And never marked blank when the page shows work. A question the model
     // left out, reported twice, or was not sure about is UNSURE -- for the
     // teacher, not scored zero. (A model skipping questions in a long batch is

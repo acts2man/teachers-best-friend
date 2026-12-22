@@ -26,7 +26,7 @@ export function partsRead(final: string): number {
 /** What a question can ask for side by side, each with its own place in the key. */
 const NAMED =
   "slope|[xy]-intercept|domain|range|asymptote|vertex|axis of symmetry|mean|median|mode|area|perimeter|volume|circumference|radius|diameter|length|width|height|quotient|remainder|numerator|denominator|minimum|maximum|amplitude|period|midline|center|opposite|reciprocal|greatest common factor|least common multiple|gcf|lcm";
-const TWO_NAMED = new RegExp(`\\b(${NAMED})\\b[^.;=]{0,30}(\\band\\b|,|\\?)[^.;=]{0,30}\\b(?!\\1\\b)(${NAMED})\\b`, "i");
+const TWO_NAMED = new RegExp(`\\b(${NAMED})\\b(?! (?:of|is) [$\\d])[^.;=]{0,30}(\\band\\b|,|\\?)[^.;=]{0,30}\\b(?!\\1\\b)(${NAMED})\\b`, "i");
 
 /**
  * True when the question's wording shows its several answers have an order, the
@@ -38,8 +38,11 @@ const TWO_NAMED = new RegExp(`\\b(${NAMED})\\b[^.;=]{0,30}(\\band\\b|,|\\?)[^.;=
 export function partsInOrder(q: { answerParts?: number; text?: string }): boolean {
   if (expectedParts(q) < 2) return false;
   const text = q.text ?? "";
+  // Choices to pick from, or one pair of numbers to find.
+  if (/\b(choose|select|dimensions|two (\w+ )?(numbers|integers))\b/i.test(text)) return false;
   return (
-    /\ba[.)][^]*\bb[.)]|\b(systems?|respectively)\b|\b[a-z],? and (for )?[a-z]\b/i.test(text) ||
+    /\ba[.)][^]*\bb[.)]|\b(systems?|respectively)\b/i.test(text) ||
+    /\b[a-z],? and (for )?[a-z]\b/.test(text) ||
     // "1) … 2) …", not the brackets of "(x − 1)(x − 2)".
     /(^|[^-−–+*·/=^\s])\s*\b1[.)]\s[^]*[^-−–+*·/=^\s]\s*\b2[.)]\s/.test(text) ||
     TWO_NAMED.test(text)
