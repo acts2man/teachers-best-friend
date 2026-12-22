@@ -270,7 +270,7 @@ const asStrArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 const asNum = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
-const OPEN_QUESTIONS = ["repeated", "split", "mixed", "unread"] as const;
+const OPEN_QUESTIONS = ["repeated", "split", "mixed", "long", "unread"] as const;
 
 /**
  * One matching row read back from the server, coerced into a safe ResolvedGroup,
@@ -311,10 +311,10 @@ function cleanGroup(raw: unknown): ResolvedGroup | null {
     nameUploadId: asStrOrNull(g.nameUploadId),
     nameBox: g.nameBox && typeof g.nameBox === "object" ? (g.nameBox as ResolvedGroup["nameBox"]) : null,
     unassigned,
-    ...(unassigned === "mixed"
+    ...(unassigned === "mixed" || unassigned === "long"
       ? {
           ...(Number.isInteger(mixedAt) && mixedAt > 0 && mixedAt < pageUploadIds.length ? { mixedAt } : {}),
-          mixedNames: asStrArr(g.mixedNames),
+          ...(unassigned === "mixed" ? { mixedNames: asStrArr(g.mixedNames) } : {}),
         }
       : {}),
   };

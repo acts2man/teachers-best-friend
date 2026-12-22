@@ -14,7 +14,7 @@ const S = bundle("lib/scan-session.ts");
 const student = (id, name) => ({ id, classId: "c", name, color: "#000", evidence: [], notes: "" });
 const roster = [student("ana", "Ana Lopez"), student("ben", "Ben Carter"), student("cy", "Cy Young"), student("mga", "Maria Garcia"), student("mgu", "Maria Guzman")];
 /** reads[g][p] = name | [name, confidence] | null (failed read) */
-function resolve(reads, students = roster) {
+function resolve(reads, students = roster, options) {
   const names = [];
   const groups = reads.map((pile) =>
     pile.map((r) => {
@@ -24,7 +24,7 @@ function resolve(reads, students = roster) {
       return page;
     }),
   );
-  return C.resolveScannedGroups(groups, names, [], names.map((_, i) => "u" + i), students);
+  return C.resolveScannedGroups(groups, names, [], names.map((_, i) => "u" + i), students, [], options);
 }
 const asked = (row) => assert.deepEqual([row.studentId, row.candidateIds, row.suggestedId, row.matchConfidence], [null, [], null, 0]);
 
@@ -40,6 +40,7 @@ test("two students in one pile: nobody is pre-filled, and the row says where to 
     [["Ana Lopez", "Zoe Newkid"], 1, ["Ana Lopez", "Zoe Newkid"]],
     // Shakily read, but it is a student in this class.
     [["Ana Lopez", ["Ben Carter", 40]], 1, ["Ana Lopez", "Ben Carter"]],
+    [["Ana Lopez", ["Bcn Carter", 45]], 1, ["Ana Lopez", "Bcn Carter"]],
   ]) {
     const [row] = resolve([pile]);
     assert.equal(row.unassigned, "mixed", pile.join("|"));
@@ -57,8 +58,24 @@ test("a page of another student's slipped into a pile is caught when that studen
   assert.equal(newkid[0].unassigned, "mixed", "a name with a pile of its own is a person, not a motto");
 });
 
+test("a brother or sister is another student, on the roster or not", () => {
+  for (const [a, b] of [["Ethan", "Emma"], ["Daniel", "David"], ["Daniel", "Danielle"], ["Ana", "Ava"], ["Jose", "Josue"], ["Jason", "Mason"], ["Luis", "Lucas"]])
+    for (const students of [[student("a", a + " Ruiz")], [student("a", a + " Ruiz"), student("b", b + " Ruiz")], []])
+      for (const pile of [[a + " Ruiz", b + " Ruiz"], [b + " Ruiz", a + " Ruiz"]]) {
+        const [row] = resolve([pile], students);
+        assert.equal(row.unassigned, "mixed", `${pile.join("|")} with ${students.length} on the roster`);
+        asked(row);
+      }
+});
+
+test("piles that are each one page out are asked about, with no roster too", () => {
+  const rows = resolve([["Ana Lopez", "Ben Carter"], ["Ben Carter", "Cy Young"], ["Cy Young", "Dee Park"], ["Dee Park", "Eli Stone"]], []);
+  assert.deepEqual(rows.map((r) => r.unassigned), ["mixed", "mixed", "mixed", "mixed"]);
+  assert.deepEqual(resolve([["Ana Lopez", "Zoe Newkid"], ["Ben Carter", "Zoe Newkid"]]).map((r) => r.unassigned), ["mixed", "mixed"]);
+});
+
 test("one student's name written differently on each page is still one student", () => {
-  for (const pile of [["Ana Lopez", "Ana Lopez"], ["Ana", "Ana Lopez"], ["Maria", "Maria Garcia"], ["Ana Lopez", "Ana Lopes"], ["Ana Lopez", ["Xq", 30]], ["Ana Lopez", null]]) {
+  for (const pile of [["Ana Lopez", "Ana Lopez"], ["Ana", "Ana Lopez"], ["Maria", "Maria Garcia"], ["Ana Lopez", "Ana Lopes"], ["Ana Lopez", ["Xq", 30]], ["Ana Lopez", null], ["Ana Lopez", "Lopez Ana"], ["Ana Lopez", "A. Lopez"], ["Ben Carter", "Benjamin Carter"], ["Ana Lopez", "Ana Maria Lopez"], ["Ana Lopez", ["Anq Lopez", 50]]]) {
     const [row] = resolve([pile]);
     assert.notEqual(row.unassigned, "mixed", pile.join("|"));
   }
@@ -68,6 +85,33 @@ test("one student's name written differently on each page is still one student",
 test("a line printed on every sheet does not turn the class into questions", () => {
   const rows = resolve([["Ana Lopez", "Hope Always"], ["Ben Carter", "Hope Always"], ["Cy Young", "Hope Always"]]);
   assert.deepEqual(rows.map((r) => r.studentId), ["ana", "ben", "cy"]);
+  const read = resolve([["Ana Lopez", "Hope Always"], ["Ben Carter", "Hope Always!"], ["Cy Young", "HOPE, ALWAYS"]]);
+  assert.deepEqual(read.map((r) => r.studentId), ["ana", "ben", "cy"], "read a little differently each time");
+});
+
+test("a printed line is known from the piles already on the screen", () => {
+  const all = [["Ana Lopez", "Hope Always"], ["Ben Carter", "Hope Always"], ["Cy Young", "Hope Always"]];
+  const names = all.flat().map((name, page) => ({ page, name, confidence: 95 }));
+  const ids = names.map((_, i) => "u" + i);
+  const [alone] = C.resolveScannedGroups([[4, 5]], names, [], ids, roster);
+  assert.equal(alone.unassigned, "mixed", "one pile on its own cannot tell");
+  const [row] = C.resolveScannedGroups([[4, 5]], names, [], ids, roster, [], { others: [[0, 1], [2, 3]] });
+  assert.equal(row.studentId, "cy");
+});
+
+test("in a stack split by names, a nameless paper under the student before it is asked about", () => {
+  const stack = [["Ana Lopez", ""], ["Ben Carter", "", "", ""], ["Cy Young", ""], ["Maria Garcia", "Maria Garcia"]];
+  const byName = { byName: () => true };
+  const rows = resolve(stack, roster, byName);
+  assert.deepEqual(rows.map((r) => r.studentId), ["ana", null, "cy", "mga"]);
+  asked(rows[1]);
+  assert.equal(rows[1].unassigned, "long");
+  assert.equal(rows[1].mixedAt, 2, "splits after the usual two pages");
+  const back = S.parseSession(JSON.parse(JSON.stringify({ v: 1, piles: [], groups: rows, discarded: [], pageUploadIds: [], progress: null })));
+  assert.deepEqual([back.groups[1].unassigned, back.groups[1].mixedAt], ["long", 2]);
+  assert.equal(resolve(stack)[1].studentId, "ben", "a pile the teacher declared is as long as they say");
+  assert.equal(resolve([["Ana Lopez", ""], ["Ben Carter", "Ben Carter", "Ben Carter"], ["Cy Young", ""], ["Maria Garcia", ""]], roster, byName)[1].studentId, "ben", "an extra page with their name on it is theirs");
+  assert.ok(resolve([["Ana Lopez", ""], ["Ben Carter", "", ""]], roster, byName).every((r) => r.studentId), "two papers are too few to know the usual length");
 });
 
 test("a paper whose name was not read is asked about, not saved as an invented student", () => {

@@ -20,7 +20,7 @@ import { analyzeRequest, resumeScan, isRetryableAnalyzeError } from "@/lib/analy
 import { uploadFile, type UploadOptions } from "@/lib/upload-client";
 import { readJson } from "@/lib/utils";
 import { splitForClassScan, uprightPage } from "@/lib/image-prep";
-import { isPdf, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
+import { isPdf, keepPdfMark, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
 import { describeFailure, useOnline } from "@/lib/connection";
 import { announceScanComplete, isOutOfScans, SEE_PLANS } from "@/lib/quota-client";
 import { gradeButtonLabel, stackCost } from "@/lib/scan-cost";
@@ -353,6 +353,15 @@ export function ClassScanPanel({
   // word and its student was graded short (22 Dec 2026).
   const [lostPages, setLostPages] = useState<LostPage[]>([]);
   const lostRead = useRef(false);
+  // Picked files on their way up. Written down as they start, so a reload in
+  // the middle of an upload names them too, not only the ones that had failed.
+  const [onTheWay, setOnTheWay] = useState<LostPage[]>([]);
+  /** Notes `files` as on their way; the result marks file i as arrived. */
+  function noteOnTheWay(files: File[]): (() => void)[] {
+    const pages = files.map((f) => ({ key: crypto.randomUUID(), label: f.name || "Page" }));
+    setOnTheWay(pages);
+    return pages.map((p) => () => setOnTheWay((have) => have.filter((x) => x.key !== p.key)));
+  }
   const [status, setStatus] = useState("");
   // piles[i] is student i's pages, in the order they were scanned. There is
   // always an open pile at the end for the student being scanned right now.
@@ -466,9 +475,10 @@ export function ClassScanPanel({
     if (!lostRead.current) return;
     writeLostPages(a.id, failedKey, [
       ...lostPages,
+      ...onTheWay,
       ...failedPages.filter((f) => !f.shotId).map(({ key, label }) => ({ key, label })),
     ]);
-  }, [a.id, failedKey, failedPages, lostPages]);
+  }, [a.id, failedKey, failedPages, lostPages, onTheWay]);
   const session = useMemo<ScanSession | null>(() => {
     const s: ScanSession = {
       v: 1,
@@ -633,6 +643,7 @@ export function ClassScanPanel({
     ids: string[];
     nameIds: (string | null)[];
     graded: GradedGroup[];
+    stackIds: Set<string>;
   } | null>(null);
   // The name reads behind the rows on the matching screen, so a row can be
   // split and re-graded there (#125 follow-up a).
@@ -716,14 +727,14 @@ export function ClassScanPanel({
     if (!split) {
       // A PDF, or a browser that could not do the work. Grade the whole page and
       // read no name from it; the teacher names that pile.
-      const whole = await upload(page, options);
+      const whole = await upload(await keepPdfMark(page, raw), options);
       return { bodyId: whole.id, stripId: null, pages: whole.pages, bytes: whole.bytes };
     }
-    const body = await upload(split.page, options);
+    const body = await upload(await keepPdfMark(split.page, raw), options);
     // The name area is uploaded too, but it is never reserved and never
     // charged: it is the top of a page the teacher is already paying for.
     // Charging per upload rather than per page would bill this class set twice.
-    const strip = await upload(split.nameArea, options);
+    const strip = await upload(await keepPdfMark(split.nameArea, raw), options);
     return { bodyId: body.id, stripId: strip.id, pages: body.pages, bytes: body.bytes };
   }
 
@@ -931,6 +942,10 @@ export function ClassScanPanel({
         out.push(file);
       }
     }
+    if (out.length > room) {
+      toast.error("Scan up to " + MAX_PAGES + " pages at a time, then grade and start another batch.");
+      return null;
+    }
     return out;
   }
 
@@ -942,7 +957,9 @@ export function ClassScanPanel({
     let files = picked;
     if (picked.some(isPdf)) {
       setAdding(true);
+      noteOnTheWay(picked);
       const opened = await openPdfs(picked, MAX_PAGES - captured.length, false).finally(() => {
+        setOnTheWay([]);
         setAdding(false);
         setStatus("");
         if (input.current) input.current.value = "";
@@ -978,7 +995,8 @@ export function ClassScanPanel({
       if (intoNewPile) setPiles((p) => pileForNewStudent(p).piles);
       const pile = intoNewPile ? piles.length : piles.length - 1;
       let added = openLen;
-      for (const raw of files) {
+      const arrived = noteOnTheWay(files);
+      for (const [i, raw] of files.entries()) {
         setStatus("Adding page " + (captured.length + 1) + "…");
         // One page that will not upload does not stop the rest (20 Oct).
         let prepared;
@@ -986,8 +1004,10 @@ export function ClassScanPanel({
           prepared = await preparePage(raw);
         } catch (e) {
           pageFailed(raw, pile, added, false, e);
+          arrived[i]();
           continue;
         }
+        arrived[i]();
         added++;
         const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
         landed.push(page);
@@ -1042,11 +1062,14 @@ export function ClassScanPanel({
       // so the first group opens a pile of its own too (review of #227).
       const intoNewPile = addOpensNewPile(piles, groupsListRef.current);
       const first = intoNewPile ? piles.length : piles.length - 1;
+      const arrived = noteOnTheWay(flat);
+      let nth = 0;
       for (let g = 0; g < groups.length; g++) {
         if (g > 0 || intoNewPile) setPiles((p) => [...p, []]);
         let added = g === 0 && !intoNewPile ? piles[first].length : 0;
         const groupPages: number[] = [];
         for (const raw of groups[g]) {
+          const here = arrived[nth++];
           setStatus("Uploading scanned pages…");
           // One photo that still will not upload (after uploadFile's retries)
           // no longer ends the batch: it waits with a Retry button and the
@@ -1057,8 +1080,10 @@ export function ClassScanPanel({
             prepared = await preparePage(raw);
           } catch (e) {
             pageFailed(raw, first + g, added, false, e);
+            here();
             continue;
           }
+          here();
           added++;
           const page: Page = { key: crypto.randomUUID(), label: raw.name || "Page", ...prepared };
           groupPages.push(landed.length);
@@ -1272,6 +1297,15 @@ export function ClassScanPanel({
         if (!pageIndexes.length || !pageUploadIds.length) continue;
         // Where a pile with two names splits moves with the page, or goes.
         const at = (g.mixedAt ?? 0) - (g.pageIndexes.indexOf(k) < (g.mixedAt ?? 0) && holds ? 1 : 0);
+        // Two names on it, and one page gone: it may be one student's after all.
+        if (holds && g.mixedAt && names.length) {
+          const others = prev
+            .filter((x) => x.key !== g.key)
+            .map((x) => x.pageIndexes.filter((pi) => pi !== k).map((pi) => (pi > k ? pi - 1 : pi)));
+          const [again] = resolveScannedGroups([pageIndexes], names, [], ids, students, nameIds, { others });
+          next.push({ ...again, key: g.key });
+          continue;
+        }
         next.push({
           ...g,
           pageIndexes,
@@ -1481,6 +1515,7 @@ export function ClassScanPanel({
       ids,
       students,
       nameIds,
+      { others: (groupsListRef.current ?? []).map((g) => g.pageIndexes) },
     ).map((row) => ({ ...row, key: "added-" + crypto.randomUUID() }));
     // resolveScannedGroups only sees the added rows, so its "a student matched
     // elsewhere is unlikely to be this one" narrowing cannot see the students
@@ -1538,6 +1573,7 @@ export function ClassScanPanel({
     let banked: GradedGroup[] = resume?.graded ?? [];
     const ids = pages.map((p) => p.bodyId);
     const nameIds = pages.map((p) => p.stripId);
+    const stackIds = new Set(pages.filter((p) => p.stack).map((p) => p.bodyId));
     setPageUploadIds(ids);
     // The pages this run has grouped, set once the name pass yields groups. Left
     // null until then so a failure in the name pass releases the whole reserved
@@ -1779,7 +1815,7 @@ export function ClassScanPanel({
       runGroups = pageGroups;
       total = pageGroups.length;
       showStatus();
-      partial.current = { pageGroups, names, ids, nameIds, graded: banked };
+      partial.current = { pageGroups, names, ids, nameIds, graded: banked, stackIds };
       // Writing stops here: no answers are graded, so the matching screen shows
       // every pile (not only graded ones) for the teacher to check, and the
       // per-student rubric scoring happens on save (review of PR #218).
@@ -1792,7 +1828,7 @@ export function ClassScanPanel({
             `(names done at ${Math.round((namesDoneAt - started) / 1000)} s; grading ${known ? "started with the names" : "waited for the names"}, ${GRADE_CONCURRENCY} at a time)`,
         );
       setProgress(null);
-      showGraded(pageGroups, names, graded, ids, nameIds, writing);
+      showGraded(pageGroups, names, graded, ids, nameIds, writing, stackIds);
     } catch (e) {
       // A run that stops partway leaves the pages it reserved up front but never
       // graded still reserved. Hand exactly those back now instead of leaving a
@@ -1827,6 +1863,8 @@ export function ClassScanPanel({
     /** Writing: show EVERY pile for matching, not only the graded ones --
      * nothing is graded before the teacher matches (review of PR #218). */
     showAll = false,
+    /** Pages from a whole-stack upload: their groups were made from the names. */
+    stackIds: Set<string> = new Set(),
   ) {
     const done = new Set(graded.map((g) => g.group));
     const resolved = resolveScannedGroups(
@@ -1836,6 +1874,7 @@ export function ClassScanPanel({
       ids,
       students,
       nameIds,
+      { byName: (i) => stackIds.has(ids[pageGroups[i][0]]) },
     ).filter((_, i) => showAll || done.has(i));
     if (!resolved.length) {
       // Nothing usable came back (the model answered, but for no student we
@@ -2008,6 +2047,8 @@ export function ClassScanPanel({
             partial.current.graded,
             partial.current.ids,
             partial.current.nameIds,
+            false,
+            partial.current.stackIds,
           )
         : 0;
       const message =
@@ -2045,8 +2086,10 @@ export function ClassScanPanel({
       return;
     }
     setScanning(true);
+    noteOnTheWay(picked);
     const files = await openPdfs(picked, MAX_PAGES, true);
     if (!files) {
+      setOnTheWay([]);
       setScanning(false);
       setStatus("");
       if (stack.current) stack.current.value = "";
@@ -2062,6 +2105,8 @@ export function ClassScanPanel({
     try {
       const pages: Page[] = [];
       clearFailed();
+      // None is in a pile until all of them are up, so all wait together.
+      noteOnTheWay(files);
       let failures = 0;
       for (const raw of files) {
         let prepared;
@@ -2081,6 +2126,7 @@ export function ClassScanPanel({
         });
       }
       setPiles([pages]);
+      setOnTheWay([]);
       // Not graded with a page missing: the teacher retries it (or leaves it
       // out) first, then grades.
       if (!failures) await gradePages(pages, null);
@@ -2090,6 +2136,7 @@ export function ClassScanPanel({
           " The pages are uploaded — you can try scanning again.",
       );
     } finally {
+      setOnTheWay([]);
       setScanning(false);
       setStatus("");
       if (stack.current) stack.current.value = "";
@@ -2362,6 +2409,16 @@ export function ClassScanPanel({
       );
       return;
     }
+    // The save starts the next scan clean, and the notice about a page that
+    // never uploaded would go with it.
+    if (lostPages.length) {
+      toast.error(
+        "Not saved yet: " +
+          lostPages.map((p) => p.label).join(", ") +
+          " did not upload before this page was reloaded. Answer the notice about it first.",
+      );
+      return;
+    }
     const kept = groups.filter((g) => !discarded.has(g.key) && g.name.trim());
     if (!kept.length) {
       toast.error("Nothing to save — every group was discarded.");
@@ -2507,8 +2564,8 @@ export function ClassScanPanel({
     if (writing) {
       const firstIds = g.pageUploadIds.slice(0, at);
       const secondIds = g.pageUploadIds.slice(at);
-      const rows: ResolvedGroup[] = g.unassigned === "mixed"
-        ? splitMixed(g, resolveScannedGroups([first, second], run.names, [], run.ids, students, run.nameIds))
+      const rows: ResolvedGroup[] = ownNames(g)
+        ? splitMixed(g, resolveScannedGroups([first, second], run.names, [], run.ids, students, run.nameIds, { others: otherPiles(g) }))
         : [
         { ...g, key: g.key + "-1", pageIndexes: first, pageUploadIds: firstIds, responses: [] },
         {
@@ -2535,7 +2592,7 @@ export function ClassScanPanel({
         return next;
       });
       toast.success(
-        g.unassigned === "mixed"
+        ownNames(g)
           ? "Split into two students. Check who each one is, then score."
           : "Split into two students. Choose who the second one is, then score.",
       );
@@ -2571,12 +2628,12 @@ export function ClassScanPanel({
         undefined,
         a,
       );
-      const [one, two] = resolveScannedGroups([first, second], run.names, graded, run.ids, students, run.nameIds);
+      const [one, two] = resolveScannedGroups([first, second], run.names, graded, run.ids, students, run.nameIds, { others: otherPiles(g) });
       // A half that came back with no answers would be dropped on save, and that
       // student's paper with it: keep the row as it was instead (review).
       if (!one?.responses.length || !two?.responses.length)
         throw new Error("One of the two papers came back with no answers.");
-      const rows: ResolvedGroup[] = g.unassigned === "mixed"
+      const rows: ResolvedGroup[] = ownNames(g)
         ? splitMixed(g, [one, two])
         : [
         { ...one, key: g.key + "-1", studentId: g.studentId, name: g.name, candidateIds: g.candidateIds, suggestedId: g.suggestedId, matchConfidence: g.matchConfidence, unassigned: g.unassigned },
@@ -2593,7 +2650,7 @@ export function ClassScanPanel({
         return next;
       });
       toast.success(
-        g.unassigned === "mixed"
+        ownNames(g)
           ? "Split into two students and graded again. Check who each one is."
           : "Split into two students and graded again. Choose who the second one is.",
       );
@@ -2615,7 +2672,11 @@ export function ClassScanPanel({
     shownRun && belongsToRun(g, shownRun)
       ? (g.mixedAt ?? sameFirstNameSplit(g.pageIndexes, shownRun.names))
       : -1;
-  /** The halves of a pile that carried two names. Each has its own name, so
+  /** Rows whose halves are each matched by their own pages. */
+  const ownNames = (g: ResolvedGroup) => g.unassigned === "mixed" || g.unassigned === "long";
+  const otherPiles = (g: ResolvedGroup) =>
+    (groups ?? []).filter((x) => x.key !== g.key).map((x) => x.pageIndexes);
+  /** The halves of a pile that carried two names (or ran long). Each has its own name, so
    * each is matched on its own -- and asked about again if it still holds two.
    * After a reload the name reads are gone: then both are the teacher's to
    * match. */
@@ -3256,6 +3317,8 @@ export function ClassScanPanel({
                       ? "More than one name was read in this pile: " +
                         (g.mixedNames ?? []).map((n) => "“" + n + "”").join(" and ") +
                         ". If this is two students’ work, split it so each is graded alone. "
+                      : g.unassigned === "long"
+                      ? "This paper has " + g.pageUploadIds.length + " pages, more than the others, and the extra ones have no name. They may be another student’s: if so, split them off. "
                       : g.unassigned === "unread"
                       ? "The name on this paper couldn’t be read clearly. "
                       : "“" + g.detectedName + "” was read on several papers, each after a different student. It may be printed on the sheet, or a student who isn’t on your roster. "}

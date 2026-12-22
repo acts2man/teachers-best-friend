@@ -5,13 +5,17 @@
 //   3. a whole class in one PDF -- pages compressed as office scanners do it
 //      (JBIG2, JPEG 2000, JPEG) -- is sorted page by page, and a PDF with a
 //      page that will not draw is refused, not graded as a blank sheet;
-//   4. a file that did not upload is still reported after a reload.
+//   4. a file that did not upload, or was on its way, is still reported after
+//      a reload, and the notice outlives Save;
+//   5. two PDFs that share an identical page keep it as two pages;
+//   6. a nameless paper in a stack is not filed under the student before it.
 // The fake AI answers every question with the name of the page file it was
 // sent, so a paper filed under the wrong child shows in what is saved. Demo
 // workspace, placeholder names, /api/* mocked.
 import { chromium } from "playwright";
 import { chromiumPath } from "./chromium.mjs";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -27,7 +31,7 @@ const browser = await chromium.launch({ executablePath: chromiumPath() });
 /** Page pictures "p1.jpg".. , each different, so no two are the same upload. */
 const maker = await browser.newPage();
 const pictures = await maker.evaluate(() =>
-  [1, 2, 3, 4].map((n) => {
+  [1, 2, 3, 4, 5].map((n) => {
     const c = document.createElement("canvas");
     c.width = 600;
     c.height = 800;
@@ -42,12 +46,29 @@ const pictures = await maker.evaluate(() =>
 );
 const file = (n) => ({ name: "p" + n + ".jpg", mimeType: "image/jpeg", buffer: Buffer.from(pictures[n - 1], "base64") });
 
-async function open({ names, refuse }) {
+/** A small PDF with one line of text a page. */
+function pdf(lines) {
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  const kids = lines.map((line) => {
+    const text = `BT /F 30 Tf 60 700 Td (${line}) Tj ET`;
+    objs.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${objs.length} 0 R /Resources << /Font << /F 3 0 R >> >> >>`);
+    return objs.length + " 0 R";
+  });
+  objs[1] = `<< /Type /Pages /Count ${kids.length} /Kids [${kids.join(" ")}] >>`;
+  let out = "%PDF-1.4\n";
+  const at = objs.map((o, i) => { const n = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return n; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + at.map((n) => String(n).padStart(10, "0") + " 00000 n \n").join("");
+  return Buffer.from(out + `trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+}
+
+async function open({ names, refuse, hold }) {
   const w = JSON.parse(FIXTURE);
   w.classes = w.classes.map((c) => ({ ...c, demo: false }));
   w.assessments = w.assessments.map((a) => (a.id === "ela-demo" ? { ...a, responses: [], studentUploadIds: {}, uploadIds: [], studentOrder: [] } : a));
   const roster = w.students.length;
-  const st = { w, roster, files: [], bodies: [], grades: 0, session: { state: null, revision: 0 }, refuse };
+  const st = { w, roster, files: [], shas: [], hold, bodies: [], grades: 0, session: { state: null, revision: 0 }, refuse };
   const qids = w.assessments.find((a) => a.id === "ela-demo").questions.filter((q) => !q.excluded).map((q) => q.id);
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   await ctx.route("**/api/**", async (r) => {
@@ -66,7 +87,12 @@ async function open({ names, refuse }) {
       const name = buf.toString("latin1").match(/filename="([^"]+)"/)[1];
       if (st.refuse && name.startsWith(st.refuse)) return r.fulfill(json({ error: "Not this one." }, 400));
       st.bodies.push({ name, bytes: buf.subarray(buf.indexOf("\r\n\r\n") + 4) });
-      const id = "u" + st.files.push(name.replace(/\.\w+$/, ""));
+      if (st.hold && name.startsWith(st.hold)) return; // never answered
+      // As the server does: identical bytes are one upload.
+      const sha = createHash("sha256").update(st.bodies.at(-1).bytes.toString("latin1").replace(/\r\n--[^\r]*--\r\n$/, ""), "latin1").digest("hex");
+      const known = st.shas.indexOf(sha);
+      if (known < 0) { st.shas.push(sha); st.files.push(name.replace(/\.\w+$/, "")); }
+      const id = "u" + (known < 0 ? st.files.length : known + 1);
       return r.fulfill(json({ id, name, size: buf.length, mime: "image/jpeg", pages: 1 }));
     }
     if (path.startsWith("/api/uploads")) return r.fulfill(json({ error: "no" }, 404));
@@ -98,6 +124,13 @@ async function open({ names, refuse }) {
   return {
     ctx, page, st, save, rows,
     pile: (...n) => page.locator('input[aria-label="Choose pages of this student\'s work"]').setInputFiles(n.map(file)),
+    pilePdf: (name, buffer) => page.locator('input[aria-label="Choose pages of this student\'s work"]').setInputFiles({ name, mimeType: "application/pdf", buffer }),
+    stackPages: (...n) => page.locator('input[aria-label^="Upload a whole stack"]').setInputFiles(n.map(file)),
+    next: async () => {
+      const more = page.locator(".class-scan-panel details.more-options").first();
+      if (!(await more.evaluate((e) => e.open))) await more.locator("summary").click();
+      await more.locator("button", { hasText: "Next student" }).click();
+    },
     stack: (f) => page.locator('input[aria-label^="Upload a whole stack"]').setInputFiles(join(HERE, "fixtures", f)),
     gradeButton: (n) => page.locator(".class-scan-panel button").filter({ hasText: new RegExp("^Grade " + n + " page") }).first(),
     whose: () => rows.evaluateAll((els) => els.map((e) => e.dataset.studentId)),
@@ -190,6 +223,51 @@ await Promise.all([
     await t.gradeButton(1).click();
     await t.save.waitFor();
     ok(t.st.grades === 1, "and goes ahead once they have answered");
+  }),
+  scenario("the lost-page notice, with the matching open", { names: { p1: "Amelia R." }, refuse: "p2" }, async (t, ok) => {
+    await t.pile(1);
+    await t.gradeButton(1).click();
+    await t.save.waitFor();
+    await t.pile(2).catch(() => {});
+    await t.page.locator(".failed-pages").waitFor();
+    await t.page.waitForTimeout(1500);
+    await t.page.reload();
+    await t.page.locator(".lost-pages").waitFor();
+    await t.save.click();
+    await t.page.waitForTimeout(800);
+    ok(!t.st.saved && (await t.page.locator(".lost-pages").count()) === 1, "Save waits for it to be answered");
+    await t.page.locator(".lost-pages button").click();
+    await t.save.click();
+    await t.page.waitForTimeout(800);
+    ok(t.st.saved, "then saves");
+  }),
+  scenario("a reload in the middle of an upload", { names: { p1: "Amelia R." }, hold: "p2" }, async (t, ok) => {
+    await t.pile(1, 2);
+    await t.page.waitForTimeout(1500);
+    await t.page.reload();
+    const lost = t.page.locator(".lost-pages");
+    await lost.waitFor();
+    const text = await lost.innerText();
+    ok(text.includes("p2.jpg") && !text.includes("p1.jpg"), "names the page that was on its way, and only that one");
+  }),
+  scenario("two PDFs that share a page", { names: { "ana page 1": "Amelia R.", "ben page 1": "Benjamin L." } }, async (t, ok) => {
+    await t.pilePdf("ana.pdf", pdf(["Amelia", "Blank page two"]));
+    await t.gradeButton(2).waitFor();
+    await t.next();
+    await t.pilePdf("ben.pdf", pdf(["Benjamin", "Blank page two"]));
+    await t.gradeButton(4).click();
+    await t.save.waitFor();
+    const ids = (await t.rows.evaluateAll((els) => els.map((e) => e.dataset.uploadIds))).join(" ").split(" ");
+    ok(ids.length === 4 && new Set(ids).size === 4, "four pages, four uploads " + ids.join(","));
+  }),
+  scenario("a nameless paper in a stack", { names: { p1: "Amelia R.", p2: "Benjamin L.", p3: "Chloe M.", p5: "Daniel K." } }, async (t, ok) => {
+    await t.stackPages(1, 2, 3, 4, 5);
+    await t.save.waitFor();
+    ok(same(await t.whose(), ["s1", "s2", "", "s4"]) && (await t.save.isDisabled()), "it is asked about, not filed under the last name");
+    ok(/more than the others/.test(await t.rows.nth(2).innerText()), "the reason is said");
+    await t.page.locator(".name-match-split").click();
+    await t.page.waitForFunction(() => document.querySelectorAll(".name-match-row").length === 5);
+    ok(same(await t.whose(), ["s1", "s2", "s3", "", "s4"]) && (await t.save.isDisabled()), "split off, it is still the teacher's to match");
   }),
 ]);
 await browser.close();

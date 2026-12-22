@@ -1,3 +1,4 @@
+import { contentHash } from "./content-hash";
 import { fitWithin } from "./image-prep";
 
 /**
@@ -20,15 +21,69 @@ export class TooManyPdfPages extends Error {}
 const QUALITY = 0.92;
 
 /**
+ * Which PDF and page a picture came from, carried into the uploaded bytes.
+ *
+ * Uploads are kept once per identical content, and the scan takes the same
+ * upload id to mean the same photograph. Two children's exports often share a
+ * page to the pixel -- an unanswered page 2, a blank back -- and as plain
+ * pictures those became ONE upload sitting in both children's piles: undoing
+ * one removed both rows, and merging two devices moved the page to the other
+ * child. The mark makes them two uploads, while the same PDF added again is
+ * still the same bytes, so it is not charged twice.
+ */
+const marks = new WeakMap<File, string>();
+
+/** The JPEG with a comment segment holding `mark`; the picture is unchanged. */
+export function withJpegComment(jpeg: Uint8Array<ArrayBuffer>, mark: string): Uint8Array<ArrayBuffer> {
+  if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return jpeg;
+  const text = new TextEncoder().encode(mark);
+  // After the JFIF header, which some readers want first.
+  const at = jpeg[2] === 0xff && jpeg[3] === 0xe0 ? 4 + jpeg[4] * 256 + jpeg[5] : 2;
+  const out = new Uint8Array(jpeg.length + text.length + 4);
+  out.set(jpeg.subarray(0, at));
+  out.set([0xff, 0xfe, (text.length + 2) >> 8, (text.length + 2) & 255], at);
+  out.set(text, at + 4);
+  out.set(jpeg.subarray(at), at + 4 + text.length);
+  return out;
+}
+
+/** `file`, prepared from the page picture `source`, marked with its PDF page. */
+export async function keepPdfMark(file: File, source: File): Promise<File> {
+  const mark = marks.get(source);
+  if (!mark) return file;
+  const bytes = withJpegComment(new Uint8Array(await file.arrayBuffer()), mark);
+  return new File([bytes], file.name, { type: file.type });
+}
+
+/** A page that drew almost entirely black: a picture that did not decode (a
+ * damaged fax or JPEG image). No paper page looks like that. */
+function mostlyBlack(canvas: HTMLCanvasElement): boolean {
+  const small = document.createElement("canvas");
+  small.width = 60;
+  small.height = 80;
+  const ctx = small.getContext("2d");
+  if (!ctx) return false;
+  ctx.drawImage(canvas, 0, 0, 60, 80);
+  const { data } = ctx.getImageData(0, 0, 60, 80);
+  let dark = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 90) dark++;
+  return dark > 0.85 * 60 * 80;
+}
+
+/**
  * Every page of a PDF as an upright JPEG, in page order. Throws rather than
- * return a page it could not draw: a scan whose picture did not decode comes
- * out as a blank sheet, and grading that marks every answer blank.
+ * return a page it can tell did not draw: a picture the decoder gave up on, or
+ * a page that came out nearly all black. A damaged picture that decodes to
+ * plain white cannot be told from the blank back of a sheet, and is kept.
  */
 export async function pdfPageImages(file: File, room: number): Promise<File[]> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+  const bytes = await file.arrayBuffer();
+  const hash = await contentHash(bytes);
   const task = pdfjs.getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
+    // A copy: pdf.js hands the buffer to its worker.
+    data: new Uint8Array(bytes),
     // The decoders office scanners' PDFs need (JBIG2, JPEG 2000).
     wasmUrl: "/pdfjs/",
   });
@@ -55,11 +110,14 @@ export async function pdfPageImages(file: File, room: number): Promise<File[]> {
         const from = id.startsWith("g_") ? page.commonObjs : page.objs;
         if (from.has(id) && !from.get(id)) throw new Error("A picture on page " + n + " could not be drawn.");
       });
+      if (mostlyBlack(canvas)) throw new Error("Page " + n + " could not be drawn.");
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", QUALITY));
       canvas.width = canvas.height = 0;
       page.cleanup();
       if (!blob) throw new Error("Page " + n + " could not be drawn.");
-      out.push(new File([blob], base + " page " + n + ".jpg", { type: "image/jpeg" }));
+      const picture = new File([blob], base + " page " + n + ".jpg", { type: "image/jpeg" });
+      marks.set(picture, "pdf " + hash + " page " + n);
+      out.push(picture);
     }
   } finally {
     await task.destroy();

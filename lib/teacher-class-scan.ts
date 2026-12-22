@@ -470,12 +470,14 @@ export type ResolvedGroup = ScannedGroup & {
    * each time and not on the roster (repeatedOffRoster) -- printed text, or a
    * student the roster lacks. "split": the second half of a row the teacher
    * split ("These are 2 different students"). "mixed": the pages of this one
-   * pile carry the names of different people (pileNameConflict). "unread": the
+   * pile carry the names of different people (pileNameConflict). "long": in a
+   * stack split by names, more pages than the other papers have, the extra
+   * ones without a name -- perhaps the next student's. "unread": the
    * class has a roster and no name could be read well enough to place the
    * paper, so "a new student" is not assumed. */
-  unassigned?: "repeated" | "split" | "mixed" | "unread" | false;
-  /** "mixed" only: the position in `pageIndexes` of the first page that
-   * carries someone else's name, where the row can be split in two. */
+  unassigned?: "repeated" | "split" | "mixed" | "long" | "unread" | false;
+  /** "mixed" and "long" only: the position in `pageIndexes` of the first page
+   * that carries someone else's name (or is past the usual length), where the row can be split in two. */
   mixedAt?: number;
   /** "mixed" only: the different names read, in page order. */
   mixedNames?: string[];
@@ -934,8 +936,15 @@ export function matchRosterStudent(
  * two people however alike they look (Maria Garcia and Maria Guzman), and two
  * that can be the same student are one ("Maria", then "Maria Garcia"). Only a
  * name the roster does not settle is judged on spelling.
+ *
+ * `clear`: both names were read with confidence. Then the given names have to
+ * be the same name, as they do before anyone is pre-filled (G12): a shared
+ * surname carries much of the fit score, so "Ethan Lopez" and "Emma Lopez"
+ * otherwise passed for one child, and with only one of them on the roster the
+ * other's work was filed under him.
  */
-function maySamePerson(a: string, b: string, students: Student[]): boolean {
+function maySamePerson(a: string, b: string, students: Student[], clear: boolean): boolean {
+  if (clear && !givenNamesAgree(a, b)) return false;
   const ma = matchRosterStudent(a, students);
   const mb = matchRosterStudent(b, students);
   const strong = (m: RosterMatch) => (m.score ?? 0) >= PREFILL_SCORE;
@@ -945,6 +954,20 @@ function maySamePerson(a: string, b: string, students: Student[]): boolean {
   return Math.max(rosterFit(a, b), rosterFit(b, a)) >= FUZZY_FLOOR;
 }
 
+/** Whether two clearly read names carry the same given name: written the same,
+ * a known short form, or an initial. Either may be family name first. */
+function givenNamesAgree(a: string, b: string): boolean {
+  const pa = nameParts(a);
+  const pb = nameParts(b);
+  if (!pa || !pb) return true; // no letters to compare
+  const same = (x: string, y: string) =>
+    sameGivenName(x, y) || (Math.min(x.length, y.length) === 1 && x[0] === y[0]);
+  if (same(pa.first, pb.first)) return true;
+  // "Lopez Ana" and "Ana Lopez"; or a lone word that is the other's surname.
+  if (pa.last && pb.last) return same(pa.first, pb.last) && same(pa.last, pb.first);
+  return (!pa.last && !!pb.last && pa.first === pb.last) || (!pb.last && !!pa.last && pb.first === pa.last);
+}
+
 /**
  * Whether the pages of one pile carry the names of different people -- the
  * shape of a forgotten "Next student", or of a page slipped into the wrong
@@ -952,8 +975,8 @@ function maySamePerson(a: string, b: string, students: Student[]): boolean {
  * children's papers were graded as one and pre-filled as that child, with
  * nothing on the screen saying a second name had been read (22 Dec 2026).
  *
- * A name counts when it was read with confidence, or closely fits a student on
- * the roster. `printed` names a line that sits beside a different name in
+ * A name counts when it was read with confidence, or could be a student on the
+ * roster however shakily it was read. `printed` names a line that sits beside a different name in
  * several piles (a worksheet motto) and is nobody's name. Returns where the
  * first page of someone else is, as a position in `pages`, and the names.
  */
@@ -963,18 +986,31 @@ export function pileNameConflict(
   students: Student[],
   printed: (name: string) => boolean = () => false,
 ): { at: number; names: string[] } | null {
-  const people: string[] = [];
+  const people: { name: string; clear: boolean }[] = [];
   let at = -1;
   pages.forEach((p, i) => {
     const read = nameOf.get(p);
     const name = read?.name.trim() ?? "";
     if (!read || read.failed || !name || printed(name)) return;
-    if (read.confidence < PREFILL_READ && (matchRosterStudent(name, students).score ?? 0) < PREFILL_SCORE) return;
-    if (people.some((other) => maySamePerson(name, other, students))) return;
-    people.push(name);
+    const clear = read.confidence >= PREFILL_READ;
+    if (!clear && !rosterMatchCount(name, students)) return;
+    if (people.some((other) => maySamePerson(name, other.name, students, clear && other.clear))) return;
+    people.push({ name, clear });
     if (people.length === 2) at = i;
   });
-  return at > 0 ? { at, names: people } : null;
+  return at > 0 ? { at, names: people.map((p) => p.name) } : null;
+}
+
+/**
+ * How many pages a paper in this stack has, when most agree: the size shared
+ * by at least three groups and at least 60% of them. 0 when there is no such
+ * size.
+ */
+function usualPages(groups: number[][]): number {
+  const count = new Map<number, number>();
+  for (const g of groups) count.set(g.length, (count.get(g.length) ?? 0) + 1);
+  const [size, n] = [...count].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+  return n >= 3 && n >= 0.6 * groups.length ? size : 0;
 }
 
 /**
@@ -1001,6 +1037,17 @@ export function resolveScannedGroups(
   pageUploadIds: string[],
   students: Student[],
   nameUploadIds: (string | null)[] = [],
+  {
+    others = [],
+    byName = () => false,
+  }: {
+    /** The scan's other piles, already on the screen, when only some are being
+     * resolved: a line printed on every sheet shows itself only across piles. */
+    others?: number[][];
+    /** Whether group i was put together from the names read (a whole-stack
+     * upload) rather than declared by the teacher. */
+    byName?: (i: number) => boolean;
+  } = {},
 ): ResolvedGroup[] {
   const nameOf = new Map(names.map((n) => [n.page, n]));
   const gradedByGroup = new Map(graded.map((g) => [g.group, g.responses]));
@@ -1026,8 +1073,10 @@ export function resolveScannedGroups(
   // and those students lost their identity -- which is what sent their answers
   // to the wrong child when the teacher matched names.
   const groupsWithName = new Map<string, Set<number>>();
-  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-  validPagesByGroup.forEach((pages, g) => {
+  // Case, accents and punctuation aside: "Hope Always!" is the same line.
+  const norm = (s: string) => normalizeName(s) || s.trim().toLowerCase();
+  const allPiles = [...validPagesByGroup, ...others];
+  allPiles.forEach((pages, g) => {
     for (const p of pages) {
       const nm = nameOf.get(p)?.name.trim();
       if (!nm) continue;
@@ -1036,16 +1085,17 @@ export function resolveScannedGroups(
     }
   });
   const recurs = (nm: string) => (groupsWithName.get(norm(nm))?.size ?? 0) > 1;
-  // Printed on the sheet: off the roster, and beside a different name in two
-  // or more piles. A name that recurs but has a pile to itself is a person.
+  // Printed on the sheet: off the roster, and beside a different name in three
+  // or more piles (the count repeatedOffRoster needs). Fewer is what piles
+  // that are each one page out look like: [Ana, Ben] [Ben, Cy] [Cy, Dee].
   const besideOthers = (nm: string) =>
     [...(groupsWithName.get(norm(nm)) ?? [])].filter((g) =>
-      validPagesByGroup[g].some((p) => {
+      allPiles[g].some((p) => {
         const other = nameOf.get(p)?.name.trim();
         return !!other && norm(other) !== norm(nm);
       }),
     ).length;
-  const printed = (nm: string) => rosterMatchCount(nm, students) === 0 && besideOthers(nm) > 1;
+  const printed = (nm: string) => rosterMatchCount(nm, students) === 0 && besideOthers(nm) > 2;
 
   // The group's name is the best of its pages' reads, not simply the first with
   // text: a name unique to this group beats one that recurs across groups (the
@@ -1150,7 +1200,8 @@ export function resolveScannedGroups(
   for (const { row } of rows)
     if (row.detectedName && repeated.has(nameKey(row.detectedName)))
       Object.assign(row, { unassigned: "repeated", studentId: null, candidateIds: [], suggestedId: null, matchConfidence: 0 });
-  for (const { row } of rows as { row: ResolvedGroup }[]) {
+  const usual = usualPages(validPagesByGroup.filter((_, i) => byName(i)));
+  for (const [i, { row }] of (rows as { row: ResolvedGroup }[]).entries()) {
     if (row.unassigned) continue;
     // Two people's names in one pile: whose it is, or whether it is two
     // papers, is the teacher's to say. Nothing is chosen or suggested.
@@ -1160,6 +1211,25 @@ export function resolveScannedGroups(
         unassigned: "mixed",
         mixedAt: conflict.at,
         mixedNames: conflict.names,
+        studentId: null,
+        name: row.detectedName,
+        candidateIds: [],
+        suggestedId: null,
+        matchConfidence: 0,
+      });
+    // In a stack split by names, a page with no name goes with the student
+    // before it. That is right for page 2 of a paper, and wrong for a child who
+    // forgot to write their name: a paper longer than the rest of the stack,
+    // whose extra pages start with one that has no name, is asked about (G2).
+    else if (
+      byName(i) &&
+      usual > 0 &&
+      row.pageIndexes.length > usual &&
+      !nameOf.get(row.pageIndexes[usual])?.name.trim()
+    )
+      Object.assign(row, {
+        unassigned: "long",
+        mixedAt: usual,
         studentId: null,
         name: row.detectedName,
         candidateIds: [],
