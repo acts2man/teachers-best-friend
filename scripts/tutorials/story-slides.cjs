@@ -26,6 +26,28 @@ const SLIDES = {
   start: ['dark', `<img class="logo a" src="/__film/img/brand/gradelume-logo.png"><h1 class="a">Try it with one class set.</h1><p class="i big">See what your students are really telling you.</p><p class="i pill">gradelume.com</p>`],
 };
 
+// The district film (districts.cjs).
+const list = (items) => `<ul>${items.map((t) => `<li class="i">${t}</li>`).join('')}</ul>`;
+const side = (eyebrow, h, items, pic, shot) => `<div class="split${shot ? ' shot' : ''}"><div>${head(eyebrow, h)}${list(items)}</div>${pic}</div>`;
+const img = (p) => `<img src="/__film/img/images/${p}">`;
+const card = (p) => `<div class="screen a"><img src="/__film/img/images/screens/${p}"></div>`;
+Object.assign(SLIDES, {
+  'd-weekly': ['dark', photo('district-small-group.webp', 'Every week.', '<p class="i big">Students show what they know, on paper.</p><p class="i big lime">How fast can anyone act on it?</p>')],
+  'd-pew': ['', `${head('Teacher time', 'The workday runs out')}<p class="i huge">84%</p><p class="i big">of U.S. public K–12 teachers say there isn’t enough time in the workday for all of it.</p><p class="i note">Pew Research Center, 2024</p>`],
+  'd-meet': ['dark', `<img class="logo a" src="/__film/img/brand/gradelume-logo.png"><h1 class="a">Help every teacher know<br>what to teach next.</h1><p class="i big">From the tests they already give to evidence, small groups and lessons.</p>`],
+  'd-paper': ['green', `${head('Nothing new to roll out', 'Keep what already works')}${cards([['Your tests', 'The ones teachers already give'], ['Paper', 'No student accounts or devices'], ['Your curriculum', 'Nothing to replace']])}`],
+  'd-language': ['', side('A shared language', 'Same standards, same meaning', ['California K–8 math and ELA, in the state’s own wording', 'Percentages, or standards-based 0 to 4', 'District standards can sit beside the state’s'], card('grid.webp'))],
+  'd-test': ['', side('Before the test is given', 'Check the test itself', ['Which standards are missing or thin', 'How deep the questions really go', 'A suggestion for a weak question'], `<div class="pair">${card('coverage.webp')}${card('demand.webp')}</div>`)],
+  'd-groups': ['', side('Intervention time', 'The right students in the group', ['Grouped by the gap they share', 'A lesson drafted for that skill', 'Exit ticket results count next time'], img('district-small-group.webp'))],
+  'd-meeting': ['', side('Teams and families', 'Walk in with evidence', ['One student per report', 'Progress by standard, with dates', 'Print it, save it or export it'], card('report.webp'))],
+  'd-levels': ['dark', `${head('Every level of a district', 'Who it helps')}${cards([['Classroom', 'Who needs what, and a lesson to start from'], ['School', 'Teams compare the same kind of evidence'], ['District office', 'Nothing to schedule, and no devices']]).replace(/class="i card"/g, 'class="i card"')}`],
+  'd-privacy': ['navy', `${head('Student privacy', 'Built for a privacy officer to check')}${cards([['14 days', 'Then worksheet photos are deleted'], ['No training', 'Student work never trains AI'], ['No ads', 'Student data is never sold']])}<p class="i big">Grading never sends a class list to the AI, or a name as text.</p>`],
+  'd-writing-agreements': ['', side('In writing', 'Agreements you can sign', ['SOPIPA compliance statement', 'California Student Data Privacy Agreement', 'AB 1584 provisions on request', 'Deletion on your direction'], img('district-hallway.webp'))],
+  'd-teachers': ['green', `${head('Professional judgment', 'Teachers decide')}<p class="i big">AI takes the first pass.</p><p class="i big">The teacher confirms the answer key.</p><p class="i big lime">Every standard and score can be changed.</p>`],
+  'd-pilot': ['', `${head('A first step', 'Start small')}${cards([['1. Sign', 'Privacy review comes first'], ['2. One team', 'A grade level or department'], ['3. One unit', 'Tests they planned to give'], ['4. Ask them', 'Time saved? Teaching changed?']])}`],
+  'd-start': ['dark', photo('district-hallway.webp', 'Bring us your hardest question.', '<p class="i big">Talk to us about your district.</p><p class="i pill">gradelume.com</p>')],
+});
+
 const CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1440px;height:810px;overflow:hidden}
@@ -64,6 +86,10 @@ li::before{content:'';position:absolute;left:4px;top:8px;width:20px;height:11px;
 .pill{font-weight:700;font-size:30px;background:#c3ec62;color:#0a2a1d;border-radius:999px;padding:16px 40px;margin-top:10px}
 @keyframes fade{from{opacity:0}} @keyframes rise{from{opacity:0;transform:translateY(24px)}} @keyframes pop{to{opacity:1}}
 @keyframes kb{from{transform:scale(1)}to{transform:scale(1.09)}} @keyframes pan{to{transform:translateY(calc(-100% + 650px))}}
+.screen{background:#fff;border-radius:18px;padding:12px;box-shadow:0 24px 60px rgba(0,0,0,.2);border:1px solid #cfd9d1} .screen img{width:100%;display:block;max-height:540px;object-fit:contain}
+.pair{display:flex;flex-direction:column;gap:18px} .pair .screen img{max-height:270px}
+.row .card{width:300px;flex:1} .row{width:100%;justify-content:center;max-width:1260px}
+.over .pill{align-self:flex-start} .over h1{max-width:760px}
 #tut-cursor{display:none!important}`;
 
 // The site's stylesheets and font variables, taken from its own home page.

@@ -1748,7 +1748,9 @@ Where a small change has the widest effect, roughly in order.
 - **For districts** sells first and reassures second: benefits with real screens, a suggested first step,
   then the privacy facts (`#privacy`), whose wording is unchanged. It says plainly that there is no
   district dashboard; change that answer if one is built. The 84% is Pew Research Center, April 2024.
-  Its video is the whole-class one until a district film exists.
+  Its hero is the district film
+  `public/tutorials/districts.mp4` (`scripts/tutorials/districts.cjs`, about three and a half minutes); it
+  repeats the page's claims, so a change to one of those means remaking it.
 - Prices and credits come from `lib/marketing-plans.ts` (the `plans` table, with a fallback copy).
 - **Videos:** Home shows the sales film `public/tutorials/story.mp4` (about three and a half minutes) and
   For teachers the six step videos, one between each pair of sections. All are made by `scripts/tutorials/`

@@ -1,6 +1,6 @@
 # Tutorial videos
 
-Six narrated videos, one per step on the How to use page, plus `story`, the home page’s sales film (`story.cjs`, its slides in `story-slides.cjs`). Files are in `public/tutorials/`, shown on the home page
+Six narrated videos, one per step on the How to use page, plus two films: `story` for the home page (`story.cjs`) and `districts` for the For districts hero (`districts.cjs`). Both use the slides in `story-slides.cjs` and the helpers in `film.cjs`. Files are in `public/tutorials/`, shown on the home page
 (story), on For teachers (the six) and, inside the app, by
 `components/teacher-guide.tsx`). The method comes from MinistryOS (`acts2man/apostolic-scribe-works`,
 `scripts/tutorials`). Voice: Parker (Cartesia). No VidIQ. Only the fictional sample class is filmed.

@@ -431,3 +431,8 @@ h2 + .m-plans { margin-top: 48px !important; }
   .mk .m-split.is-video, .mk .m-split.is-video.is-flipped { grid-template-columns: minmax(0, 1fr); }
   .mk .m-split.is-video.is-flipped > :first-child { order: 0; }
 }
+
+/* For districts: the film in the hero, and the team photo as a wide band above the three levels. */
+.mk .m-hero-in > .m-video { align-self: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.mk .m-photo.is-band { position: relative; width: 100%; aspect-ratio: auto; height: clamp(240px, 42vw, 560px); min-height: 0; margin-top: 40px; }
+.mk .m-photo.is-band img { object-position: center 30%; }
