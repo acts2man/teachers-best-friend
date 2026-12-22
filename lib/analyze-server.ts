@@ -204,13 +204,13 @@ export function requestKey(p: AnalyzeParams, settings: ModelSettings, content: u
 export async function joinedScanStarted(
   svc: ServiceClient,
   scanId: string,
-  { tries = 8, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)) } = {},
+  { tries = 12, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)) } = {},
 ): Promise<boolean> {
   for (let i = 0; i < tries; i++) {
     const { data } = await svc.from("scans").select("status, provider_response_id").eq("id", scanId).maybeSingle();
     if (data?.provider_response_id) return true;
     if (data && data.status !== "queued") return false;
-    await wait(1000);
+    await wait(500);
   }
   return false;
 }

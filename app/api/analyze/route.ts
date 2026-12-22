@@ -217,7 +217,7 @@ export async function POST(request: Request) {
           { key, freeKind: freeKind(p), lessonRun: p.mode === "lesson" ? p.lessonRun : null },
         );
         if (!opened.joined) scanId = opened.id;
-        else if (await joinedScanStarted(svc, opened.id, { tries: tries ? 1 : 8 }))
+        else if (await joinedScanStarted(svc, opened.id, { tries: tries ? 5 : 12 }))
           return Response.json({ scanId: opened.id, status: "analyzing" });
         // The first one never reached the AI. Take its place: once more under
         // the same key, so other copies waiting beside this one join it in
