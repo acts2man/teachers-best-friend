@@ -56,6 +56,7 @@ export const STUCK_IGNORED_STAGES = ["lesson"];
 export const URGENT_ALERTS = {
   out_of_credit: "AI account out of credit",
   platform_cost_cap: "Daily AI spend ceiling reached",
+  spend_check_failed: "AI runs refused because the spending check failed",
   classroom_size: "A classroom close to its size limit",
 };
 
