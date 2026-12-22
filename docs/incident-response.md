@@ -75,7 +75,7 @@ cannot work or their records are wrong. The incident lead owns it too.
 
 | What you see | Look here first | What usually helps |
 |---|---|---|
-| The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify, but only one whose code sends `x-app-release` (`lib/app-release.ts`): the database refuses older ones |
+| The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify, but only one whose code sends `x-app-release` (`lib/app-release.ts`): the database refuses older ones. Only a production deploy: a preview has no working database address |
 | It loads, but classrooms do not open or save | Supabase: project health, then `/api/monitor` | If a query is stuck, restart the database. The app reconnects by itself |
 | Grading fails for everyone | OpenAI: balance, limits and status page | Add credit or raise the limit. A failed run is not charged to the teacher |
 | Grading says "We couldn't start this just now" for everyone | Admin dashboard: the spending check failed. Then Supabase: logs for `spend_gate` | Run `20260921222500` again, then the `spend_gate` block of `20261222004031`, then the `revoke` and `grant` lines for `spend_gate` in `20260921215639`. Without the second the ceilings are looser; without the third any signed-in account can call it (tried on a copy 2026-12-22: same function, same access) |
@@ -201,7 +201,13 @@ cost log, correctly attributed for cost.
 - Uploads and their deletion state: `teacher_uploads` (`expires_at`, `purged_at`)
 - Deletion job history: `cron.job_run_details`
 - Revoke an admin or app manager: `admin_set_admin`, `admin_set_app_manager`
-- Suspend a teacher account: `admin_set_status`
+- Stop a teacher's AI scans: set the account to Suspended (`admin_set_status`). To shut it out as
+  well, set it to Deactivated: sign-in is refused and open sessions end. A page already open can
+  last up to an hour. A paid plan keeps charging until it is cancelled in Stripe.
+- An administrator lost the phone that shows their sign-in codes: make sure it really is them (call
+  a number you already have), then in the Supabase SQL editor run
+  `delete from auth.mfa_factors where user_id = (select id from auth.users where email = lower('...'));`
+  It must say one row was deleted. They sign in with their password and set it up again at `/two-step`.
 - Everything fails at once with `OLD_APP_COPY` in the logs: the running app is older than the
   database accepts, because a deploy without `lib/app-release.ts` was published again. Publish a
   newer one. If that cannot be done, open the check until it can:

@@ -138,12 +138,12 @@ export default async function AccountDetail({ params }: { params: Promise<{ id: 
               <select name="status" defaultValue={a.status}>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended — cannot scan</option>
-                <option value="deactivated">Deactivated — cannot scan</option>
+                <option value="deactivated">Deactivated — cannot sign in</option>
               </select>
               <input name="reason" placeholder="Reason (audited, not shown to the teacher)" defaultValue={a.status_reason ?? ""} style={{ flex: 1, minWidth: "10rem" }} />
               <button className="btn btn-quiet btn-sm">Update status</button>
             </div>
-            <p className="muted" style={{ fontSize: ".8rem", margin: 0 }}>Suspended and deactivated both stop AI scans. Neither signs the teacher out: they can still open, change and download their own classroom.</p>
+            <p className="muted" style={{ fontSize: ".8rem", margin: 0 }}>Both stop AI scans at once. Suspended: they can still sign in, and open, change and download their own classroom. Deactivated: they are signed out and cannot sign in (a page already open can last up to an hour). Nothing is deleted, and setting it back to Active lets them in again. A paid plan keeps charging: cancel it in Stripe first.</p>
           </form>
 
           <form action={setAdminRole} style={{ display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" }}>
