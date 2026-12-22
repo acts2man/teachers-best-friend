@@ -67,8 +67,8 @@ export const STAGES: Record<string, { label: string; what: string; unit: string 
   answer_key: { label: "Answer key read",        what: "Reads the teacher's answer key",                             unit: "per assignment" },
   lesson:     { label: "Lesson plan",            what: "Writes a reteaching lesson for a standard",                  unit: "per lesson" },
   reteaching: { label: "Reteaching material",    what: "Writes material aimed at one misconception",                 unit: "per group" },
-  class_scan: { label: "Whole-class scan",       what: "Grades a stack of pages, with student names already removed", unit: "per stack of pages" },
-  name_strip: { label: "Name check",             what: "Reads just the name line off each page, so grading never sees it", unit: "per stack of pages" },
+  class_scan: { label: "Whole-class scan",       what: "Grades a stack of pages and reads the name written on each student's work", unit: "per stack of pages" },
+  name_strip: { label: "Name check",             what: "Reads the name line off each page, to sort the pages by student", unit: "per stack of pages" },
   catalog:    { label: "Standards lookup",       what: "The app's own setup work, not a teacher scan — looks up a state's official standards list", unit: "per state and grade" },
   roster:     { label: "Roster read",            what: "Reads student names off a roster photo",                     unit: "per roster" },
   support:    { label: "Support reply",          what: "Drafts a first reply to a help ticket",                      unit: "per ticket" },
@@ -122,13 +122,25 @@ export function describeAudit(action: string, detail: Record<string, unknown> | 
     case "clear_failed_scans": return `Cleared ${d.removed ?? 0} failed scan${d.removed === 1 ? "" : "s"}${money(d.cost_usd) ? ` (${fmtCents(money(d.cost_usd))} had been spent on them)` : ""}`;
     case "remove_model": return `Removed ${d.model ?? ""} from the pricing table`.replace("Removed  from", "Removed a model from");
     case "internal_note": return "Updated the internal notes";
-    case "reset_teacher": return `Reset the account’s classroom data${d.keep_scans === false ? " and scan history" : ""}`;
+    case "reset_teacher":
+    case "reset_teacher_data": return `Reset the account’s classroom data${d.keep_scans === false || d.scans_kept === false ? " and scan history" : ""}`;
     case "review_reteaching": return `Marked a reteaching entry ${d.status ?? ""}${num(d.quality) != null ? ` (quality ${num(d.quality)})` : ""}`;
     case "reply_ticket": return `Replied to a support ticket${d.status ? ` and marked it ${d.status}` : ""}`;
     case "set_ticket_priority": return `Set a support ticket’s priority to ${d.priority ?? "?"}`;
     case "start_impersonation": return "Started viewing a teacher’s account as an app manager";
     case "stop_impersonation": return "Stopped viewing a teacher’s account";
     case "set_app_manager": return d.to === true ? "Granted app manager access" : d.to === false ? "Revoked app manager access" : "Changed app manager access";
+    case "export_teacher_data": return `Downloaded the teacher’s data${d.format ? ` as ${String(d.format).toUpperCase()}` : ""}${num(d.students) != null ? ` (${num(d.students)} student${num(d.students) === 1 ? "" : "s"})` : ""}`;
+    case "delete_account": return d.self_serve === true ? "A teacher deleted their own account" : "Deleted an account and everything in it";
+    case "reset_started": return "Started a reset of the account’s classroom data";
+    case "delete_account_started": return "Started deleting an account";
+    case "acknowledge_alert": return "Dismissed a platform alert";
+    case "lesson_orphan_sweep": return "Cleaned up lesson scans that were never collected";
+    case "provider_backfill": return "Asked the AI provider to delete its leftover copies";
+    case "regression_start_run": return "Started a grading test run";
+    case "regression_copy_fixtures": return "Copied an agreed assessment’s pages into the grading test set";
+    case "regression_create_cases": return "Created grading test cases from an agreed assessment";
+    case "regression_revoke": return "Removed an assessment from the grading test set";
     default: return cap(action.replace(/_/g, " "));
   }
 }

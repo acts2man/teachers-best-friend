@@ -5,6 +5,8 @@ import {
   guardOrigin,
   HttpError,
   IMPERSONATION_COOKIE,
+  impersonationCookie,
+  resolveOwningTeacher,
 } from "@/lib/teacher-server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { requireAppManagerId } from "@/lib/admin-gate";
@@ -25,8 +27,9 @@ export async function POST(request: Request) {
 
     const jar = await cookies();
     // No nesting. Starting a second session from inside the first would strand
-    // the older session open and make "stop viewing" ambiguous.
-    if (jar.get(IMPERSONATION_COOKIE)?.value)
+    // the older session open and make "stop viewing" ambiguous. A cookie whose
+    // session has already ended is not a session to be inside.
+    if (jar.get(IMPERSONATION_COOKIE)?.value && !(await resolveOwningTeacher()).lapsed)
       throw new HttpError(
         409,
         "You’re already viewing an account. Stop viewing before starting another.",
@@ -51,13 +54,7 @@ export async function POST(request: Request) {
       throw new HttpError(500, "The session couldn’t be started.");
     }
 
-    jar.set(IMPERSONATION_COOKIE, data as string, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: true,
-      path: "/",
-      maxAge: 30 * 60, // matches the session's own 30-minute expiry
-    });
+    jar.set(IMPERSONATION_COOKIE, data as string, impersonationCookie);
     return Response.json(
       { ok: true },
       { headers: { "Cache-Control": "private, no-store" } },

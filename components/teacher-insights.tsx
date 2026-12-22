@@ -1,4 +1,5 @@
 "use client";
+import { clampText } from "@/lib/workspace-body";
 import { withoutStandardNote } from "@/lib/standard-match";
 import { useEffect, useState } from "react";
 import { StudentSuperGrid } from "./class-super-grid";
@@ -1326,7 +1327,7 @@ export function StudentsView() {
     const next = distinct.map((name, i) => ({
       id: crypto.randomUUID(),
       classId: classroom.id,
-      name: name.slice(0, 80),
+      name: clampText(name, STUDENT_NAME_MAX).trim(),
       color: classroomColors[(students.length + i) % 6],
       evidence: [],
       notes: "",

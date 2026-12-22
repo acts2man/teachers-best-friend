@@ -1,6 +1,7 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/service";
 import { removeTeacherFixtures } from "@/lib/regression/fixture-purge";
+import { removeTeacherFiles } from "@/lib/teacher-files";
 import { billingEnabled } from "@/lib/billing/config";
 import { stripeClient } from "@/lib/billing/stripe";
 import {
@@ -46,6 +47,9 @@ function alreadyGone(error: unknown): boolean {
 export async function purgeTeacherDocuments(
   svc: ServiceClient,
   teacherId: string,
+  // Account deletion leaves the fixture agreement to the cascade. A reset
+  // keeps the account, so it has to withdraw the agreement itself.
+  { revokeConsent = false }: { revokeConsent?: boolean } = {},
 ): Promise<number> {
   const paths = new Set<string>();
 
@@ -63,25 +67,19 @@ export async function purgeTeacherDocuments(
   if (legacyError) throw legacyError;
   for (const row of legacy ?? []) if (row.object_path) paths.add(row.object_path);
 
-  if (paths.size) {
-    const { error } = await svc.storage
-      .from(DOCUMENT_BUCKET)
-      .remove([...paths]);
-    // A file that is already gone is not an error here: the whole point is to
-    // end up with none of them, and a resumed deletion starts from a bucket
-    // the first attempt may have half-emptied.
-    if (error && !/not found/i.test(error.message)) throw error;
-  }
+  // The rows above stop at 1,000 and miss a file whose row was never written;
+  // the folder itself does neither (lib/teacher-files.ts).
+  const files = await removeTeacherFiles(svc.storage.from(DOCUMENT_BUCKET), teacherId, paths);
 
   // Photos the teacher agreed to keep as regression test fixtures live in
   // their own private bucket and are not teacher_uploads rows. Their rows go
   // with the account by cascade; the files have to be removed here, through the
   // Storage API, before that happens.
-  const fixtureFiles = await removeTeacherFixtures(svc, teacherId, { revokeConsent: false });
+  const fixtureFiles = await removeTeacherFixtures(svc, teacherId, { revokeConsent });
 
-  // The rows themselves are deleted by delete_teacher_account, in the same
-  // transaction as everything else it removes.
-  return paths.size + fixtureFiles;
+  // The rows themselves are deleted by delete_teacher_account (or
+  // reset_teacher_data), in the same transaction as everything else it removes.
+  return files + fixtureFiles;
 }
 
 /** The real steps, wired to Supabase and Stripe. */
