@@ -16,6 +16,7 @@
  *
  * No imports beyond a type, so the test can bundle it on its own.
  */
+import { plainCell } from "./csv-safe";
 import type { Workspace } from "@/lib/teacher-types";
 
 /**
@@ -82,7 +83,7 @@ export function buildExportJson(w: Workspace, meta: ExportMeta) {
 
 /** RFC 4180: quote anything with a comma, a quote or a newline in it. */
 function csvCell(value: unknown): string {
-  const s = value === null || value === undefined ? "" : String(value);
+  const s = plainCell(value);
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
