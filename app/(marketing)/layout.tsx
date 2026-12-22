@@ -68,12 +68,11 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <div>
               <p className="mk-foot-head">Company</p>
               <Link href="/#districts">For districts</Link>
-              <a href="mailto:[PRIVACY CONTACT EMAIL]">[PRIVACY CONTACT EMAIL]</a>
               <Link href="/contact">Contact us</Link>
             </div>
           </div>
           <div className="mk-wrap mk-foot-copy">
-            <span>© {new Date().getFullYear()} [LEGAL ENTITY NAME]. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} GradeLume. All rights reserved.</span>
             <span className="mk-foot-legal">
               SOPIPA-compliant · No advertising · Never trained on student work
             </span>

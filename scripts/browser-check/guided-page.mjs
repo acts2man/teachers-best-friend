@@ -22,6 +22,10 @@ await ctx.route("**/api/quota", (r) =>
   r.fulfill({ status: 200, contentType: "application/json",
     body: JSON.stringify({ plan_id: "starter", quota: 150, used: 20, remaining: 130, can_scan: true }) }));
 
+// Left to the real server this answers 503 with a body the app never reads, which
+// Chromium counts as still loading, and "networkidle" is never reached.
+await ctx.route("**/api/scans/**", (r) =>
+  r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: null, revision: 0 }) }));
 const page = await ctx.newPage();
 const errors = [];
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 180)); });

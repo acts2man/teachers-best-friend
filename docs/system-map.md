@@ -53,6 +53,12 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   magic bytes, then calls `saveDocument`.
 - `saveDocument` (`lib/teacher-server.ts:548-614`):
   - uses the server's own key, because the database refuses an upload from a teacher's login (§1.17);
+  - counts the pages (`lib/page-count.ts`). **On 22 Dec 2026 the live site was found refusing every
+    PDF** as unreadable (the last one it had stored was from 8 Sep, before pages were counted): pdf.js looks up its parsing half (`pdf.worker.mjs`) by path at run time, and
+    that file was not in the deployed bundle. It is now imported so the bundler includes it. The
+    counter also hands pdf.js a copy, because pdf.js empties the buffer it is given and the file is
+    stored after it is counted. `tests/pdf-count-deployed.test.mjs` runs the bundle from an empty
+    folder, as the server does; a test run beside `node_modules` cannot see this fault;
   - stores the file in bucket **`teacher-documents`** at `<ownerId>/<id>`;
   - inserts a **`teacher_uploads`** row with `page_count` and `content_sha256`.
 - An insert trigger refuses a row with no hash
@@ -312,6 +318,13 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 3. The payload is the **whole workspace**:
    `{...w, students: reconcileEvidence(keepOtherClassStudents(w.students, students, result.students), result.assessment), assessments: w.assessments.map(...)}`
    (`components/teacher-class-scan.tsx:1051-1061`). Rule R1.
+   Evidence is dated by the test's **date given** (`dateGivenOf`), never the day of the save:
+   `reconcileEvidence` runs on almost every save of a test, and mastery averages a student's
+   latest three records by date, so stamping today moved an old test to the front when a
+   teacher only changed a question's points or one answer (found 22 Dec 2026). The first work on a test sets its date given
+   (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
+   date recorded keeps the date each record already has. A test shared by several classes has ONE
+   date given for all of them.
 4. `save()` (`components/teacher-app.tsx:313-362`) PUTs `{workspace, revision}`:
    - a save already in flight makes the next one **return `false` with no message**
      (`lock`, `:330`), gap G7;
@@ -1418,6 +1431,17 @@ Where a small change has the widest effect, roughly in order.
   `/auth/callback?next=...` (sign-up already relies on it), and the recovery email template.
 
 ---
+
+## Screens: accessibility and exports (22 Dec 2026)
+
+- Text colours in `app/globals.css` meet WCAG AA (4.5:1) in all 10 colour themes.
+  `scripts/browser-check/accessibility.mjs` (in CI) measures them; a new grey must pass it.
+- Every dialog and sheet gives focus back to what opened it (`components/ui/return-focus.ts`).
+  Radix does that only for its own triggers, and ours are opened by state.
+- Every spreadsheet download passes its text through `plainCell` (`lib/csv-safe.ts`): a name read
+  off a paper that starts with `=`, `+`, `-` or `@` stays text instead of running as a formula.
+- The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
+  the legal drafts in `content/legal/` still do.
 
 ## The logo and the name (written 2026-12-22 against `claude/project-thread-7kp3xc`; logo merged as `00db4ab`, name change built, not yet live)
 

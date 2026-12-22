@@ -1,5 +1,6 @@
 "use client";
 import { clampText } from "@/lib/workspace-body";
+import { plainCell } from "@/lib/csv-safe";
 import { withoutStandardNote } from "@/lib/standard-match";
 import { useEffect, useState } from "react";
 import { StudentSuperGrid } from "./class-super-grid";
@@ -89,6 +90,7 @@ import {
 } from "@/lib/teacher-classes";
 import { RosterScanner, StandardsLoader } from "./teacher-classes";
 import { MAX_PER_ADD } from "@/lib/roster-import";
+import { localDateString } from "@/lib/school-year";
 import {
   performanceBands,
   sharedGapGroups,
@@ -273,17 +275,21 @@ export function StandardsView() {
         <Pill>{filtered.length} standards</Pill>
       </div>
       {filtered.length > 0 &&
-        stateFor(framework) &&
-        !isBuiltInCatalog(framework, Number(grade)) && (
+        !isBuiltInCatalog(framework, Number(grade)) &&
+        // Shared standards are the ones AI looked up; a teacher's own district
+        // set was typed, so it gets no caution.
+        (stateFor(framework) || filtered.some((s) => w.sharedStandards?.includes(s))) && (
           <div className="standards-note">
             <Lightbulb size={15} />
             <span>
               These standards were retrieved with AI. Check codes and wording
-              against the official {stateFor(framework)!.framework} document
+              against the official {stateFor(framework)?.framework ?? framework} document
               before relying on them.{" "}
-              <a href={stateFor(framework)!.site} target="_blank" rel="noreferrer">
-                Official source
-              </a>
+              {stateFor(framework) && (
+                <a href={stateFor(framework)!.site} target="_blank" rel="noreferrer">
+                  Official source
+                </a>
+              )}
             </span>
           </div>
         )}
@@ -1230,7 +1236,7 @@ export function StudentsView() {
     [evidenceOpen, setEvidenceOpen] = useState(false),
     [score, setScore] = useState(""),
     [source, setSource] = useState("Exit ticket"),
-    [date, setDate] = useState(new Date().toISOString().slice(0, 10)),
+    [date, setDate] = useState(() => localDateString()),
     [note, setNote] = useState(""),
     [removing, setRemoving] = useState(false),
     // The rename box: whose name it is and what is typed; null while closed.
@@ -1847,13 +1853,15 @@ export function StudentsView() {
                     downloadText(
                       "student-mastery.csv",
                       "Student," +
-                        catalog.map((s) => s.code).join(",") +
+                        catalog
+                          .map((s) => '"' + plainCell(s.code).replace(/"/g, '""') + '"')
+                          .join(",") +
                         "\n" +
                         roster
                           .map(
                             (s) =>
                               '"' +
-                              s.name.replace(/"/g, '""') +
+                              plainCell(s.name).replace(/"/g, '""') +
                               '",' +
                               catalog
                                 .map((c) => mastery(s, c.code) ?? "")

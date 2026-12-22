@@ -1,5 +1,6 @@
 import { masteryLevel, masteryPercent, needsReteach, STANDARD_SCORE_PERCENT, type MasteryLevel } from "./mastery-levels";
 import { isSecondChoice } from "./standard-match";
+import { dateGivenOf, isDateString } from "./school-year";
 import type {
   Workspace,
   Standard,
@@ -681,11 +682,34 @@ export function makeManualQuestions(text: string): Question[] {
       }),
     );
 }
+/**
+ * Editing the key clears a test's records until the key is confirmed again. A
+ * test from before dates were recorded has its date nowhere else, so it takes
+ * the date those records carry before they go. Left alone when the
+ * records disagree.
+ */
+export function withRecordedDate(students: Student[], a: Assessment): Assessment {
+  // Only when this save clears the records. Otherwise they keep their own dates,
+  // which on an old test may be the day of a later save, not the day it was given.
+  if (isDateString(a.dateGiven) || a.answerKeyVerified !== false) return a;
+  const dates = new Set(students.flatMap((s) => s.evidence.filter((e) => e.assessmentId === a.id).map((e) => e.date)));
+  const [date] = dates;
+  return dates.size === 1 && isDateString(date) ? { ...a, dateGiven: date } : a;
+}
+
 export function reconcileEvidence(
   students: Student[],
   a: Assessment,
 ): Student[] {
   const classIds = [a.classId, ...(a.classIds || [])];
+  // Evidence is dated by the day the test was GIVEN, not the day of this save.
+  // This runs on almost every save of a test, and mastery is the average of a
+  // student's latest three records by date -- so stamping today moved an old
+  // test to the front (and an 85% to a 63%) when a teacher only changed a
+  // question's points or corrected one answer.
+  // A test from before dates were recorded has no date given: each record then
+  // keeps the date it already has.
+  const recorded = isDateString(a.dateGiven);
   return students.map((s) => {
     if (!classIds.includes(s.classId)) return s;
     if (a.answerKeyVerified === false)
@@ -693,6 +717,8 @@ export function reconcileEvidence(
         ...s,
         evidence: s.evidence.filter((e) => e.assessmentId !== a.id),
       };
+    const given =
+      (!recorded && s.evidence.find((e) => e.assessmentId === a.id)?.date) || dateGivenOf(a);
     const rs = a.responses.filter((r) => r.studentId === s.id && r.verified);
     const codes = [
       ...new Set(
@@ -719,7 +745,7 @@ export function reconcileEvidence(
                   0,
                 ) / selected.length,
               ),
-              date: new Date().toISOString().slice(0, 10),
+              date: given,
               source: a.title,
             },
           ]
@@ -745,7 +771,7 @@ export function reconcileEvidence(
           assessmentId: a.id,
           standard: code,
           score: Math.round(pcts.reduce((x, y) => x + y, 0) / pcts.length),
-          date: new Date().toISOString().slice(0, 10),
+          date: given,
           source: a.title,
         });
     }

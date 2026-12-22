@@ -62,6 +62,7 @@ import {
   gradebookCsv,
   reteachGroup,
   studentReport,
+  reviewScoreLabel,
   studentReview,
   standardAverage4,
   pointsOf,
@@ -73,7 +74,7 @@ import {
 } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { compareByLastName } from "@/lib/teacher-classes";
-import { withDateGiven } from "@/lib/school-year";
+import { withFirstWorkDated } from "@/lib/school-year";
 import {
   OTHER_ERROR_TYPE,
   OTHER_LABEL_MAX,
@@ -1710,7 +1711,7 @@ export function StudentResponseReview({
         await onSave(
           // Given the day its work is graded, like a class set, unless the
           // teacher set a day (review of #192).
-          withDateGiven({
+          withFirstWorkDated(a, {
             ...withFiles,
             // Layered over what the student already had, like the scan
             // screens: confirmed grades stay unless the teacher chose to
@@ -1730,10 +1731,10 @@ export function StudentResponseReview({
         setFilter("flagged");
         setLimit(12);
       } catch (e) {
-        await onSave(withFiles, "Pages saved");
+        const kept = (await onSave(withFiles, "Pages saved")) !== false;
         setNotice(
-          (describeFailure(e, "The pages couldn’t be read.")) +
-            " The pages are saved. Enter the answers below.",
+          describeFailure(e, "The pages couldn’t be read.") +
+            (kept ? " The pages are saved. Enter the answers below." : ""),
         );
       }
     } else {
@@ -1754,9 +1755,9 @@ export function StudentResponseReview({
         verified: false,
         misconception: READ_NOTES.compare,
       }));
-      await onSave(
+      const kept = await onSave(
         captured.length
-          ? withDateGiven({
+          ? withFirstWorkDated(a, {
               ...withFiles,
               responses: [
                 ...a.responses.filter(
@@ -1770,7 +1771,7 @@ export function StudentResponseReview({
           ? captured.length + " answers read from the PDF"
           : "Pages saved",
       );
-      setNotice(
+      if (kept !== false) setNotice(
         captured.length
           ? "Answers were read from the typed PDF. Check each one against your key before confirming."
           : "Pages are saved. Automatic reading of photographs needs an AI connection, so enter each answer with Enter answer below.",
@@ -1803,7 +1804,7 @@ export function StudentResponseReview({
       <div className="panel">
         <SectionTitle
           title="Grades for your gradebook"
-          description="One row per student, one column per question, ready to paste into whatever your district uses. Only answers you've confirmed are counted."
+          description="One row per student, one column per question, ready to paste into whatever your district uses. Answers you've confirmed count, and so do clean matches with your key."
         >
           <Action
             variant="secondary small"
@@ -2024,9 +2025,7 @@ export function StudentResponseReview({
               </>
             )}
             <span>
-              {summary.complete
-                ? "Confirmed assessment score"
-                : "Provisional · reviewed answers only"}
+              {reviewScoreLabel(summary)}
             </span>
           </div>
           <div className="review-attention">

@@ -80,8 +80,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ClassSuperGrid } from "./class-super-grid";
 import { classSuperGrid, classCommonErrors, preteachFocus, superGridCellErrors, weakestStandard } from "@/lib/super-grid";
 import { score4Text } from "@/lib/grading-mode";
+import { localDateString, schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { studentObservation } from "@/lib/read-notes";
-import { schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { catalogFor } from "@/lib/teacher-catalog";
 import {
   exitCheckStudents,
@@ -99,18 +99,19 @@ import {
   approachLabel,
   TEACHING_APPROACHES,
   writingTraitReteachNote,
+  lessonAudience,
   type LessonContent,
 } from "@/lib/teacher-lessons";
 import { priorities } from "@/lib/teacher-data";
 import { MASTERY_LEVELS, lessonIntent as intentFrom } from "@/lib/mastery-levels";
-import { lessonFocus } from "@/lib/teacher-class-analysis";
+import { forStudents, lessonFocus } from "@/lib/teacher-class-analysis";
 import { themes, themeById } from "@/lib/themes";
 import type { Lesson, LessonFlow, Resource, Student, Standard, TeachingApproach } from "@/lib/teacher-types";
 
 function tomorrow() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  return localDateString(d);
 }
 export function AreaModel() {
   const [n, setN] = useState(23),
@@ -428,7 +429,8 @@ export function ReteachView() {
   const classErrors = classCommonErrors(grid);
   const focus =
     dokLevels.length && sourceAssessment && standard
-      ? lessonFocus(sourceAssessment, standard, dokLevels, errorsFrom)
+      ? // This class's answers only: a shared test also holds other classes'.
+        lessonFocus(forStudents(sourceAssessment, students), standard, dokLevels, errorsFrom)
       : null;
   // The misconception(s) the student(s) actually showed on this standard, read
   // from the source test -- the error signal the one-student "Plan a reteach
@@ -876,7 +878,7 @@ export function ReteachView() {
             id,
             standard: checkLesson.standard,
             score: Number(value) * 50,
-            date: new Date().toISOString().slice(0, 10),
+            date: localDateString(),
             source: "Exit ticket · " + checkLesson.title,
           },
         ],
@@ -1235,10 +1237,7 @@ export function ReteachView() {
                           ? [
                               {
                                 value: "saved",
-                                label:
-                                  "Saved group · " +
-                                  savedPlan.studentIds.length +
-                                  " students",
+                                label: "Saved group · " + lessonAudience(savedPlan, w.students),
                               },
                             ]
                           : []),
@@ -1429,17 +1428,19 @@ export function ReteachView() {
                         Hands-on / Auditory changes the flow in place. */}
                     <div className="lesson-flow-approach">
                       <label className="eyebrow">Teaching Approach</label>
+                      {/* These tabs change the flow below rather than a panel
+                          of their own, so they name no panel to a screen reader. */}
                       <Tabs value={modality} onValueChange={setModality}>
                         <TabsList className="modality-tabs">
-                          <TabsTrigger value="Visual">
+                          <TabsTrigger value="Visual" aria-controls={undefined}>
                             <Eye size={18} />
                             Visual
                           </TabsTrigger>
-                          <TabsTrigger value="Kinesthetic">
+                          <TabsTrigger value="Kinesthetic" aria-controls={undefined}>
                             <Hand size={18} />
                             Hands-on
                           </TabsTrigger>
-                          <TabsTrigger value="Auditory">
+                          <TabsTrigger value="Auditory" aria-controls={undefined}>
                             <Headphones size={18} />
                             Auditory
                           </TabsTrigger>
@@ -1844,9 +1845,7 @@ export function ReteachView() {
                     <h2>{l.title}</h2>
                     <p>
                       {l.standard} · {l.duration} minutes · {l.modality} ·{" "}
-                      {l.studentIds.length
-                        ? l.studentIds.length + (l.studentIds.length === 1 ? " student" : " students")
-                        : "Whole class"}
+                      {lessonAudience(l, w.students)}
                     </p>
                     {l.notes && <p className="saved-note">{l.notes}</p>}
                   </div>
@@ -2738,7 +2737,7 @@ export function ResourcesView() {
       <Tabs value={category} onValueChange={setCategory}>
         <TabsList className="resource-tabs">
           {cats.map((c) => (
-            <TabsTrigger key={c} value={c}>
+            <TabsTrigger key={c} value={c} aria-controls={undefined}>
               {c}
             </TabsTrigger>
           ))}
