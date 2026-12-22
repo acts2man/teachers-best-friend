@@ -96,6 +96,15 @@ test("what is sent plus what can be fetched is the whole library", async () => {
   assert.deepEqual(codes(all).sort(), codes(SHARED).sort());
 });
 
+test("kindergarten, grade 0, counts as a grade", async () => {
+  const k = std("TX.K.1", "Texas", 0);
+  globalThis.__w = { ...classroom(), classes: [{ id: "k", name: "K", grade: 0, framework: "Texas" }], sharedStandards: [k, ...TX8] };
+  const d = await (await open()).json();
+  assert.ok(d.standardScopes.includes("Texas|0"));
+  assert.deepEqual(codes(d.workspace.sharedStandards), ["TX.K.1"]);
+  assert.deepEqual((await get({ framework: "Texas", grade: "0" })).body, { standards: [k] });
+});
+
 test("merging twice changes nothing, and merging nothing returns the same classroom", () => {
   const w = classroom();
   assert.equal(withFetchedStandards(w, new Map()), w);

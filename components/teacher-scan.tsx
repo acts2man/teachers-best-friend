@@ -32,7 +32,7 @@ import { safePdfText } from "@/lib/pdf-text";
 import { frameworkOptions } from "@/lib/states";
 import { READ_NOTES } from "@/lib/read-notes";
 import { StandardsLoader } from "./teacher-classes";
-import { useSharedStandards } from "./shared-standards";
+import { SharedStandardsNotice } from "./shared-standards";
 import { ScanCamera } from "./scan-camera";
 import {
   activeQuestions,
@@ -139,7 +139,6 @@ export function ScanView() {
   // before anything is read or charged (G5).
   const rescanRisk = confirmedGradesAtRisk(mode === "responses" ? chosen : undefined, studentId ? [studentId] : []);
   const [askRescan, setAskRescan] = useState(false);
-  useSharedStandards(framework, Number(grade));
   const catalog = catalogFor(w, Number(grade), framework, subject).filter(
     (s) => !/not applicable/i.test(s.summary),
   );
@@ -884,6 +883,7 @@ export function ScanView() {
                     {selected.length} selected
                   </Pill>
                 </div>
+                <SharedStandardsNotice framework={framework} grade={Number(grade)} />
                 {catalog.length > 0 ? (
                   <>
                     <label className="search-box standard-search">

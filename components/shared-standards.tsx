@@ -47,28 +47,56 @@ async function fetchScope(framework: string, grade: number) {
   try {
     const r = await fetch(`/api/standards?${new URLSearchParams({ framework, grade: String(grade) })}`, {
       cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
     });
     const d = await readJson(r);
     if (!r.ok || !Array.isArray(d.standards)) throw new Error(d.error);
     update({ fetched: new Map(store.fetched).set(key, d.standards) });
   } catch {
-    // Not fatal: the screen falls back to offering the lookup, which is
-    // answered from the same library.
+    // Not fatal: the screen says so and offers another try.
     update({ failed: new Set(store.failed).add(key) });
   } finally {
     running.delete(key);
   }
 }
 
-/** Asks for one framework and grade if this tab does not have it. True while it is on its way. */
-export function useSharedStandards(framework: string, grade: number): boolean {
+/** Asks for one framework and grade if this tab does not have it, and says where that stands. */
+export function useSharedStandards(framework: string, grade: number): "ready" | "loading" | "failed" {
   const { covered, fetched, failed } = useStore();
   const key = scopeKey(framework, grade);
   const missing = Boolean(covered && !covered.has(key) && !fetched.has(key) && !failed.has(key));
   useEffect(() => {
     if (missing) void fetchScope(framework, grade);
   }, [missing, framework, grade]);
-  return missing;
+  return missing ? "loading" : failed.has(key) ? "failed" : "ready";
+}
+
+/**
+ * Says when a screen's list for this grade is still arriving or did not arrive.
+ * A list can look whole and not be: a single standard is sent with the
+ * classroom when a score names it.
+ */
+export function SharedStandardsNotice({ framework, grade }: { framework: string; grade: number }) {
+  const status = useSharedStandards(framework, grade);
+  if (status === "ready") return null;
+  return (
+    <p className="quiet-empty" role="status">
+      {status === "loading" ? (
+        "Loading standards…"
+      ) : (
+        <>
+          Some standards for this grade may be missing because they couldn’t be loaded.{" "}
+          <button type="button" className="text-link" onClick={() => tryAgain(framework, grade)}>
+            Try again
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
+function tryAgain(framework: string, grade: number) {
+  update({ failed: new Set([...store.failed].filter((key) => key !== scopeKey(framework, grade))) });
 }
 
 /** The classroom with everything fetched so far. */

@@ -732,7 +732,7 @@ export function StandardsLoader({
 }) {
   const { w, save, aiReady, busy } = useTeacher();
   const [loading, setLoading] = useState(false);
-  const fetching = useSharedStandards(framework, grade);
+  const fetching = useSharedStandards(framework, grade) === "loading";
   const state = stateFor(framework);
   const subjects = subject && subject !== "Mixed" ? [subject] : ["Math", "ELA"];
   const gradeLabel = grade === 0 ? "Kindergarten" : "Grade " + grade;
@@ -769,13 +769,9 @@ export function StandardsLoader({
       setLoading(false);
     }
   }
-  // Someone may have looked these up already: check before offering to.
-  if (fetching)
-    return (
-      <p className="quiet-empty" role="status">
-        Loading standards…
-      </p>
-    );
+  // Someone may have looked these up already: check before offering to
+  // (SharedStandardsNotice, beside this, says it is loading).
+  if (fetching) return null;
   return (
     <div className="state-loader">
       <span className="soft-icon">

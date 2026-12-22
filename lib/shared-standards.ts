@@ -3,7 +3,7 @@
  * looked up, so it only grows. Opening the app used to send all of it to every
  * teacher (LOAD-4, 22 Dec 2026). Now the workspace carries the part the
  * classroom uses, and a screen showing another grade fetches that one
- * (GET /api/standards, components/shared-standards.ts).
+ * (GET /api/standards, components/shared-standards.tsx).
  *
  * Only what the browser receives changes: the server's own reads
  * (readWorkspace, and so grading) still see the whole library.

@@ -497,7 +497,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   (`standardScopes` in the answer names them), plus any single standard whose code the classroom
   mentions, because reports look titles up by code alone. The server's own reads, grading
   included, still see the whole library. A screen that shows another grade must call
-  `useSharedStandards(framework, grade)` (`components/shared-standards.ts`), which fetches that
+  `useSharedStandards(framework, grade)` (`components/shared-standards.tsx`), which fetches that
   set from `GET /api/standards` and keeps it for the tab; without the call the grade looks empty.
 - `normalizeWorkspace` (`lib/teacher-server.ts:411-444`) and `withAssessmentDefaults`
   (`lib/workspace-safety.ts:24-32`) put back the defaults a stripped key loses.
