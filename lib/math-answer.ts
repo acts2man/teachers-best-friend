@@ -514,31 +514,33 @@ export function provablyDifferent(a: string, b: string, ordered = false): boolea
   return provablyDifferentByValue(a, b);
 }
 
-/** What each part is called in the answer as written: "y = 3, x = 2", "mean is
- * 4; median: 5", "(b) 2 (a) -3". A name used twice keeps its last value. */
-function labelledValues(written: string): Map<string, string> {
-  const said = new Map<string, string>();
-  const named = /(?:\(([a-h])\)|\b([a-z][a-z-]*)\s*(?:=|:|\bis\b))\s*([^,;\n()]+?)(?=\s*(?:[,;\n(]|\band\b|$))/gi;
-  for (const [, letter, name, value] of written.matchAll(named))
-    said.set((letter ?? name).toLowerCase(), value.slice(value.lastIndexOf("=") + 1).trim());
-  return said;
+/** A number as it follows a part's name in written work. */
+const WRITTEN_NUMBER = String.raw`[-−–]?\s?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\/\d+)?`;
+
+/** Every number written straight after this name: "y = 3", "(b) 2", "area 12".
+ * Working gives a name several ("x + y = 5" after "y = 3"). */
+function numbersNamed(name: string, written: string): string[] {
+  const after = name.length > 1 ? String.raw`\s*(?:=|:|is\b)?` : String.raw`\s*(?:[=:.)]|is\b)`;
+  return [...written.matchAll(new RegExp(String.raw`(?:^|[^a-z])${name}${after}\s*(${WRITTEN_NUMBER})`, "gi"))].map((m) => m[1]);
 }
 
 /**
  * provablyDifferent for a question whose parts have an order, reading the names
  * the student gave them: the final answer lists parts as they were written, so
- * "y = 3, x = 2" comes back as "3; 2" and is right for "x = 2; y = 3".
+ * "y = 3, x = 2" comes back as "3; 2" and is right for "x = 2; y = 3". With
+ * names in the work, parts are swapped only when a name never has its own value.
  */
 export function partsDiffer(final: string, key: string, written: string): boolean {
   if (!provablyDifferent(final, key, true)) return false;
   if (provablyDifferent(final, key)) return true;
-  const said = labelledValues(written);
-  if (said.size < 2) return true;
-  const parts = splitParts(key);
-  const names = parts.map((p, i) => labelledValues(p).keys().next().value ?? "abcdefgh"[i]);
-  // Names the key does not use say nothing about its order: no proof either way.
-  if (!names.every((n) => said.has(n))) return false;
-  return names.some((n, i) => provablyDifferent(said.get(n) ?? "", parts[i]));
+  const parts = splitParts(key).map((part, i) => {
+    const name = part.match(/^\s*([a-z][a-z-]*)\s*(?:=|:|is\b)/i)?.[1] ?? "abcdefgh"[i];
+    return { part, said: numbersNamed(name, written) };
+  });
+  if (parts.some((p) => p.said.length)) return parts.some((p) => p.said.length > 0 && p.said.every((v) => provablyDifferent(v, p.part)));
+  // Named, but not as the key names them ("area 12, perimeter 14"): no proof.
+  const names = [...written.matchAll(new RegExp(String.raw`\b(?:([a-z])\s*[=:]|([a-z]{3,})\s*(?:=|:|is\b)?)\s*${WRITTEN_NUMBER}`, "gi"))];
+  return new Set(names.map((m) => (m[1] ?? m[2]).toLowerCase())).size < 2;
 }
 
 function provablyDifferentByValue(a: string, b: string): boolean {

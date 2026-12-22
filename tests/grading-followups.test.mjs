@@ -62,6 +62,15 @@ test("GRADE-15: parts the student named are matched by name, not by place", () =
     ["Find (a) the opposite of 3 (b) the opposite of -2.", "-3; 2", "(b) 2 (a) -3", "2; -3", true],
     ["Find (a) the opposite of 3 (b) the opposite of -2.", "-3; 2", "(a) 2 (b) -3", "2; -3", false],
     ["Solve the system.", "x = 2; y = 3", "y = 3, x = 1", "3; 1", false],
+    // Working shown, and names joined in other ways.
+    ["Solve the system.", "x = 2; y = 3", "2y = 6; y = 3; x + y = 5; x + 3 = 5; x = 2", "3; 2", true],
+    ["Solve the system.", "x = 2; y = 3", "y=3, x=2; 2x + y = 7", "3; 2", true],
+    ["Solve the system.", "x = 2; y = 3", "x + y = 5; x = 3; y = 2", "3; 2", false],
+    ["Solve the system.", "x = 2; y = 3", "y = 3 so x = 2", "3; 2", true],
+    ["Solve the system.", "x = 2; y = 3", "y=3. x=2.", "3; 2", true],
+    ["Solve the system.", "x = 1,200; y = 50", "y = 50, x = 1,200", "50; 1,200", true],
+    ["Find (a) the sum (b) the difference.", "5; -2", "b) -2 a) 5", "-2; 5", true],
+    ["Find the area and the perimeter.", "12; 14", "perimeter 14 area 12", "14; 12", true],
     ["A rectangle has an area of 36 square inches and a perimeter of 26 inches. What are the dimensions?", "9; 4", "4 by 9", "4; 9", true],
     ["Two numbers have a GCF of 6 and an LCM of 36.", "12; 18", "18, 12", "18; 12", true],
   ]) {
