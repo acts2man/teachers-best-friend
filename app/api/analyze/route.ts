@@ -95,6 +95,11 @@ export async function POST(request: Request) {
     if (!input.success)
       throw new HttpError(400, "Check your analysis settings and try again.");
     const p = input.data;
+    // A standards lookup fills the library every teacher shares. It is asked
+    // for by state, grade and subject only: a page sent along could tell the
+    // model what to "list", and that would be saved for everyone.
+    if (p.mode === "catalog" && p.uploadIds.length)
+      throw new HttpError(400, "A standards lookup doesn’t take documents.");
     const saved = await readWorkspace(user);
     if (!saved) throw new HttpError(400, "Open your classroom first.");
     const w = saved.data as Workspace;

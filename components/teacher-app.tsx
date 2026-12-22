@@ -1,5 +1,6 @@
 "use client";
 import { readJson } from "@/lib/utils";
+import { packWorkspaceSave } from "@/lib/workspace-body";
 import { withWorkspaceDefaults } from "@/lib/workspace-safety";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -374,8 +375,7 @@ export default function TeacherApp({ view }: { view: string }) {
     try {
       const r = await fetch("/api/workspace", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: next, revision }),
+        ...(await packWorkspaceSave(next, revision)),
       });
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
@@ -459,8 +459,7 @@ export default function TeacherApp({ view }: { view: string }) {
     try {
       const r = await fetch("/api/workspace", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace: next, revision: sendRevision }),
+        ...(await packWorkspaceSave(next, sendRevision)),
       });
       const d = await readJson(r);
       if (r.status === 409) return { ok: false, reason: "conflict" };

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireAppManager } from "@/lib/admin-gate";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { IMPERSONATION_COOKIE } from "@/lib/teacher-server";
+import { IMPERSONATION_COOKIE, impersonationCookie } from "@/lib/teacher-server";
 
 /**
  * Starts a "view as" session and drops the app manager straight into the
@@ -25,12 +25,6 @@ export async function startImpersonation(fd: FormData) {
   if (error) throw new Error(error.message);
 
   const jar = await cookies();
-  jar.set(IMPERSONATION_COOKIE, data as string, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: true,
-    path: "/",
-    maxAge: 30 * 60, // matches the session's own 30-minute expiry
-  });
+  jar.set(IMPERSONATION_COOKIE, data as string, impersonationCookie);
   redirect("/app");
 }

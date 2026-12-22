@@ -1,8 +1,10 @@
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { settingsSchema } from "@/lib/settings-schema";
 import {
   writingTeacherId,
   resolveOwningTeacher,
+  IMPERSONATION_COOKIE,
   guardOrigin,
   apiError,
   HttpError,
@@ -19,6 +21,12 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Workspace } from "@/lib/teacher-types";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { validSchoolYear } from "@/lib/school-year";
+import {
+  TOO_LARGE_MESSAGE,
+  clampNames,
+  parseWorkspaceSave,
+  readWorkspaceSave,
+} from "@/lib/workspace-body";
 
 // Optional text the relational facade can legitimately store as NULL. The
 // facade now coalesces these (see the workspace_json_defaults migration), but
@@ -115,11 +123,17 @@ export async function GET() {
       const { data } = await supabaseAdmin().auth.admin.getUserById(id);
       impersonating = { teacherEmail: data?.user?.email ?? "this account" };
     }
+    const aiReady = Boolean((await aiConfig()).key);
+    // A "view as" session that ran out: this answer is the manager's own
+    // classroom and replaces the teacher's on screen, so the cookie that was
+    // holding writes off has done its job. Last, once nothing
+    // else can fail: a failed load leaves the teacher's classroom on screen.
+    if (identity.lapsed) (await cookies()).delete(IMPERSONATION_COOKIE);
     return Response.json(
       {
         workspace: saved.data,
         revision: saved.revision,
-        aiReady: Boolean((await aiConfig()).key),
+        aiReady,
         authProvider: authProvider(),
         impersonating,
       },
@@ -134,13 +148,15 @@ export async function PUT(request: Request) {
   try {
     guardOrigin(request);
     const id = await writingTeacherId();
-    const text = await request.text();
-    if (text.length > 3500000)
-      throw new HttpError(
-        413,
-        "This classroom is too large to save in one update.",
-      );
-    const body = JSON.parse(text);
+    // A large classroom arrives gzipped (lib/workspace-body.ts).
+    let text: string | null;
+    try {
+      text = await readWorkspaceSave(request);
+    } catch {
+      throw new HttpError(400, "That save didn’t arrive in one piece. Please try again.");
+    }
+    if (text === null) throw new HttpError(413, TOO_LARGE_MESSAGE);
+    const body = parseWorkspaceSave(text) as { workspace?: { sharedStandards?: unknown } } | null;
     // The shared standards library is server-owned: it is sent to the client
     // so the catalog can resolve codes, but sync_workspace never reads it back
     // and a teacher can never change it. Drop it before validating rather than
@@ -173,13 +189,10 @@ export async function PUT(request: Request) {
       );
     }
     const workspace = parsed.data.workspace as Workspace;
-    // The database caps an assessment title at 1-200 characters
-    // (assessments_title_check). Clamp every title here, once, so no client --
-    // a stale bundle, the blob backend, or a future call site that forgets --
-    // can hand sync_workspace a title that fails the whole save. A title is
-    // never allowed to be the reason a classroom cannot be saved.
-    for (const a of workspace.assessments)
-      if (typeof a.title === "string") a.title = a.title.slice(0, 200);
+    // The database caps the length of a title and of student and class names.
+    // Clamp them here, once, so no client -- a stale bundle, the blob backend,
+    // or a future call site that forgets -- can fail the whole save with one.
+    clampNames(workspace);
     const { revision } = parsed.data;
     if (!workspace.classes.some((item) => item.id === workspace.activeClassId))
       throw new HttpError(400, "Please select a classroom.");
