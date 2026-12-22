@@ -19,7 +19,8 @@ could not reach OpenAI. Until a live run is recorded here, the app's grading acc
 
 A live run is 12 requests, one per student and test. At the average production cost of a class
 scan ($0.0078, 87 scans to 22 Dec 2026) that is about $0.10 a run. Never put a key in GitHub: the
-repository's logs are public. Check `pipeline_config` for the current `class_scan` model first and
+repository's logs are public. Replies are saved as they arrive; a request that keeps failing
+is reported, and a run marked INCOMPLETE has no quotable score. Check `pipeline_config` for the current `class_scan` model first and
 pass `BENCH_MODEL` / `BENCH_EFFORT` if it has moved from `gpt-5.6-luna` at `medium`.
 
 ## What is in it
@@ -39,12 +40,20 @@ no answer, crossed out, erased, faint, messy, unreadable, reading comprehension,
 | Scored blank when written | The second worst | 0 |
 | Unreadable but settled | A guess presented as certain | report |
 | Right but not marked right | Costs the teacher time only | report |
-| No response | The AI skipped a question | report |
+| No response | The AI skipped a question or a whole request failed. Never counted as settled rightly | report |
+| Read differently | The text read is not what is on the page. Not scored on its own: a misread wrong answer still reaches the teacher | report |
 | Another student's answer | The text belongs to someone else's paper | report |
 | Same decision in every run | Repeatability | report |
 
 The bars are those of the in-app replay (`lib/regression/score.ts`). What is scored is what the app
 would **store**, so its own checks are part of the result.
+
+## What the app catches by itself (`--guards`, 22 Dec 2026)
+
+If the AI read everything rightly but called every answer a match, 11 of the 41 wrong answers
+would still be marked correct: words, letter choices, "any number between", an equation left
+unsolved, swapped parts, and "12 m³" for 12 cm³ (the AI is asked to leave units out of the final
+answer). For those kinds the AI's judgement is the only check before the teacher.
 
 ## Limits
 
@@ -55,5 +64,5 @@ would **store**, so its own checks are part of the result.
   allows a true rate of about 7% (95% confidence, rule of three).
 - Pages are clean and straight: no photos, shadows, folds or skew beyond half a degree.
 - Not covered: writing rubrics, graphic organizers with no key, diagrams, name matching, the
-  assignment read, standards alignment, the second look at short multi-part answers, or several
+  assignment read, standards alignment, the app's second request for skipped answers and short multi-part answers, or several
   students in one request.

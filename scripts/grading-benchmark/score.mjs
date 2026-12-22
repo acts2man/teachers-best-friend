@@ -10,12 +10,18 @@
  *                    what the teacher would never be asked to look at
  *   missedCorrect    a right answer the app did not mark right (costs time only)
  *   omitted          no response came back for the question
+ *   misread          something else was read than what is on the page. Reported, not
+ *                    scored: the answer still reaches the teacher unless it is
+ *                    also one of the mistakes above
  *   sentToTeacher    left for the teacher, right or wrong
  *   misattributed    the text read is another student's answer to that question
  *                    and not this student's -- a page or row mixed up
  */
+/** The last number in a text: the model is asked to leave units and working out of a final answer. */
+const bare = (t) => t.replace(/−/g, "-").match(/-?\d*\.?\d+(?:\/\d+)?(?!.*\d)/)?.[0] ?? null;
+
 export function scoreBenchmark(truth, saved, { sameAnswer, raw }) {
-  const totals = { answers: truth.length, right: 0, falseCorrect: 0, falseBlank: 0, unreadableSettled: 0, missedCorrect: 0, omitted: 0, sentToTeacher: 0, misattributed: 0 };
+  const totals = { answers: truth.length, right: 0, falseCorrect: 0, falseBlank: 0, unreadableSettled: 0, missedCorrect: 0, omitted: 0, sentToTeacher: 0, misattributed: 0, misread: 0 };
   const byKind = {};
   const misses = [];
   for (const t of truth) {
@@ -30,14 +36,17 @@ export function scoreBenchmark(truth, saved, { sameAnswer, raw }) {
     if (t.truth === "unreadable" && settled !== "teacher") problems.push("unreadableSettled");
     if (t.truth === "correct" && settled !== "correct") problems.push("missedCorrect");
     if (settled === "teacher") totals.sentToTeacher++;
-    if (read && t.final && !sameAnswer(read, t.final)) {
+    const reads = (text) => [r?.finalAnswer, r?.answer].some((x) => x?.trim() && (sameAnswer(x, text) || (bare(text) !== null && x.trim().replace(/−/g, "-") === bare(text))));
+    if (read && t.final && !reads(t.final) && !reads(t.ink.replace(/~~.*?~~/g, "").trim())) {
+      problems.push("misread");
       const others = truth.filter((o) => o.questionId === t.questionId && o.studentId !== t.studentId && o.final);
-      if (others.some((o) => sameAnswer(read, o.final)) && t.truth !== "unreadable") problems.push("misattributed");
+      if (others.some((o) => reads(o.final))) problems.push("misattributed");
     }
     // Right: settled as the truth says. An unreadable answer is right only when
     // left to the teacher; a wrong one is the teacher's either way (partial
-    // credit is never the app's to give).
-    const right = t.truth === "unreadable" ? settled === "teacher" : settled === t.truth || (t.truth === "wrong" && settled === "teacher");
+    // credit is never the app's to give). A question nobody answered for is never right.
+    const mayAsk = t.truth === "unreadable" || t.truth === "wrong" || t.mayAsk;
+    const right = cameBack && (settled === t.truth || (mayAsk && settled === "teacher"));
     if (right) totals.right++;
     for (const p of problems) totals[p]++;
     const k = (byKind[t.kind] ??= { answers: 0, right: 0, falseConfident: 0 });
