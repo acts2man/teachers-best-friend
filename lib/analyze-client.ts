@@ -98,9 +98,14 @@ export async function analyzeRequest(
     return d;
   }
   opts?.onScanId?.(d.scanId);
-  const result = await pollScan(d.scanId);
+  // The credits are held from this moment, so the meter moves now, and again
+  // when the work lands or is given back.
   announceScanComplete();
-  return result;
+  try {
+    return await pollScan(d.scanId);
+  } finally {
+    announceScanComplete();
+  }
 }
 
 /**
@@ -114,9 +119,11 @@ export async function analyzeRequest(
  * happened and was already billed.
  */
 export async function resumeScan(scanId: string): Promise<AnalyzeResult> {
-  const result = await pollScan(scanId);
-  announceScanComplete();
-  return result;
+  try {
+    return await pollScan(scanId);
+  } finally {
+    announceScanComplete();
+  }
 }
 
 /**

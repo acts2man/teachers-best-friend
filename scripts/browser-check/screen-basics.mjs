@@ -132,7 +132,7 @@ for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [844, 390], 
 }
 {
   const { ctx, page } = await open(390, 844, { path: "/billing" });
-  check(await page.getByRole("heading", { level: 1, name: "Plan and billing" }).isVisible(), "billing has its page heading");
+  check(await page.getByRole("heading", { level: 1, name: "Plan and credits" }).isVisible(), "billing has its page heading");
   const text = await page.locator("main").innerText();
   check(/Try again/.test(text) && !/YOUR PLAN|opening soon/i.test(text), "a plan that did not load is not shown as Free", text.slice(0, 200));
   await ctx.close();

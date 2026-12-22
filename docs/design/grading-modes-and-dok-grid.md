@@ -226,6 +226,8 @@ $patch$;
 - writing tests.
 
 The cross-test screens other than the tracker stay percentages, as proposed below (Question A1).
+Writing tests are the exception since 22 Dec 2026 (Troy: "Match the rubric everywhere"): their
+records read at the rubric's 0–4 level on those screens too. See `docs/system-map.md`.
 
 These are the **per-test** places: they read this test's answers, so they follow the test's mode.
 

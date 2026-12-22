@@ -1,13 +1,16 @@
 "use client";
 import { readJson } from "@/lib/utils";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CreditCard, ExternalLink, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useTeacher } from "./teacher-context";
 import { Action, PageTitle, Pill } from "./teacher-shared";
 import { describeFailure } from "@/lib/connection";
+import { quotaLevel, SCAN_COMPLETE_EVENT } from "@/lib/quota-client";
+import type { CreditSummary } from "@/lib/credit-summary";
+import { creditCount, percentLeft } from "./credits-meter";
 
 type Plan = { id: string; name: string; price_cents: number; scan_quota: number };
 type Current = {
@@ -19,7 +22,12 @@ type Current = {
   hasCustomer: boolean;
   hasSubscription: boolean;
 };
-type State = { billingEnabled: boolean; plans: Plan[]; current: Current | null };
+type State = {
+  billingEnabled: boolean;
+  plans: Plan[];
+  current: Current | null;
+  credits: CreditSummary | null;
+};
 
 /** $19.99 keeps its cents; $0 and whole dollars read cleanly. */
 function price(cents: number) {
@@ -38,6 +46,11 @@ function renewal(date: string) {
   });
 }
 
+/** The stored name of the pilot plan is a note to ourselves: "Beta (comped)". */
+function planTitle(id: string | undefined, name: string | null | undefined) {
+  return id === "beta" ? "Beta" : name || "Free";
+}
+
 function statusNote(current: Current) {
   if (current.status === "past_due")
     return "Your last payment didn’t go through. Your plan is still working while the card is retried — updating it in Manage billing fixes it.";
@@ -47,7 +60,65 @@ function statusNote(current: Current) {
 }
 
 /**
- * Plan and billing, inside the app.
+ * What is left, what is held, when it renews and where it went. Every number
+ * comes from one database read, so they always add up.
+ */
+function CreditUsage({ credits }: { credits: CreditSummary }) {
+  const level = quotaLevel({ ...credits, canScan: credits.remaining > 0 });
+  return (
+    <>
+      <p className="billing-left">
+        <strong className="tabular">{credits.remaining.toLocaleString("en-US")}</strong>{" "}
+        of {creditCount(credits.quota)} left
+      </p>
+      <span className="credits-bar" data-level={level} aria-hidden="true">
+        <span style={{ width: `${percentLeft(credits)}%` }} />
+      </span>
+      <dl className="billing-facts">
+        <div>
+          <dt>Used this period</dt>
+          <dd>{creditCount(credits.used - credits.held)}</dd>
+        </div>
+        {credits.held > 0 && (
+          <div>
+            <dt>Held for work still running</dt>
+            <dd>{creditCount(credits.held)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Credits renew</dt>
+          <dd>{renewal(credits.periodEnd)}</dd>
+        </div>
+      </dl>
+      {credits.held > 0 && (
+        <p className="billing-small">
+          Held credits are already taken off what you have left. They come back
+          if the work doesn’t finish.
+        </p>
+      )}
+      <h3 className="billing-uses-title">Where your credits went</h3>
+      {credits.uses.length ? (
+        <ul className="billing-uses">
+          {credits.uses.map((u) => (
+            <li key={u.label}>
+              <span>{u.label}</span>
+              <span className="tabular">{creditCount(u.credits)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="billing-small">Nothing used yet this period.</p>
+      )}
+      <p className="billing-small">
+        On the renewal date you go back to {creditCount(credits.quota)}. Unused
+        credits don’t carry over.
+      </p>
+    </>
+  );
+}
+
+/**
+ * Plan and credits, inside the app.
  *
  * Written so that it is honest in the state it is actually in today: there is
  * no Stripe account, so nothing here can be bought. The plans are still shown
@@ -57,7 +128,7 @@ function statusNote(current: Current) {
  * returns an error.
  */
 export function BillingView() {
-  const { quota, refreshQuota } = useTeacher();
+  const { refreshQuota } = useTeacher();
   const [state, setState] = useState<State | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState("");
@@ -70,17 +141,28 @@ export function BillingView() {
   // docs/url-derived-state.md.
   const wanted = params.get("plan");
 
-  const load = useCallback(async () => {
+  // Reads can overlap when work is held and then finishes; only the newest
+  // answer may be shown. `asked` is a teacher pressing Try again, who must hear
+  // about a second failure.
+  const latest = useRef(0);
+  const load = useCallback(async (asked = false) => {
+    const mine = ++latest.current;
     try {
       const r = await fetch("/api/billing/state", { cache: "no-store" });
       const d = await readJson(r);
       if (!r.ok) throw new Error(d.error);
+      if (mine !== latest.current) return;
       setState(d as State);
       setFailed("");
+      if (asked && !d.credits) toast.error("Your credits still couldn’t be loaded. Try again in a minute.");
     } catch (e) {
-      setFailed(describeFailure(e, "Couldn’t load your plan."));
+      if (mine !== latest.current) return;
+      const message = describeFailure(e, "Couldn’t load your plan.");
+      setFailed(message);
+      if (asked) toast.error(message);
     } finally {
-      setLoading(false);
+      // An older read must not end the wait: the page would call them Free.
+      if (mine === latest.current) setLoading(false);
     }
   }, []);
 
@@ -89,6 +171,17 @@ export function BillingView() {
     // synchronous setState.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    // Grading in this tab, or finished on the server while the teacher was in
+    // another one, changes these numbers.
+    const again = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    window.addEventListener(SCAN_COMPLETE_EVENT, again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener(SCAN_COMPLETE_EVENT, again);
+      document.removeEventListener("visibilitychange", again);
+    };
   }, [load]);
 
   // A teacher who picked a plan on the marketing site arrives at
@@ -138,7 +231,7 @@ export function BillingView() {
   if (loading)
     return (
       <section className="view">
-        <PageTitle eyebrow="" title="Plan and billing" description="" />
+        <PageTitle eyebrow="" title="Plan and credits" description="" />
         <p className="muted">
           <LoaderCircle className="spin" size={16} aria-hidden="true" /> Loading your plan…
         </p>
@@ -150,7 +243,7 @@ export function BillingView() {
   if (failed && !state)
     return (
       <section className="view billing-view">
-        <PageTitle eyebrow="" title="Plan and billing" description="What you're on, what you've used, and what the other plans cost." />
+        <PageTitle eyebrow="" title="Plan and credits" description="What you're on, what you've used, and what the other plans cost." />
         <div className="error-banner" role="alert">
           <span>{failed}</span>
           <button
@@ -169,22 +262,26 @@ export function BillingView() {
   const current = state?.current ?? null;
   const enabled = Boolean(state?.billingEnabled);
   const note = current ? statusNote(current) : null;
-  const usedQuota = quota?.quota ?? current?.quota ?? 0;
-  const used = quota?.used ?? 0;
+  const credits = state?.credits ?? null;
 
   return (
     <section className="view billing-view">
       <PageTitle
         eyebrow=""
-        title="Plan and billing"
+        title="Plan and credits"
         description="What you're on, what you've used, and what the other plans cost."
       />
 
-      <div className="card billing-current">
+      <div className="panel billing-current" data-tour="plan">
         <div className="billing-current-head">
           <div>
             <p className="eyebrow">YOUR PLAN</p>
-            <h3>{current?.planName ?? "Free"}</h3>
+            <h2>{planTitle(current?.planId, current?.planName)}</h2>
+            {current?.planId === "beta" && (
+              <p className="billing-plan-note">
+                You’re helping us test, so this plan costs you nothing.
+              </p>
+            )}
           </div>
           {current?.hasCustomer && enabled && (
             <Action
@@ -201,14 +298,16 @@ export function BillingView() {
             </Action>
           )}
         </div>
-        <div className="billing-facts">
-          <Pill>
-            {/* Credits are the teacher-facing unit: one credit is one page a
-                teacher photographs or uploads (1 credit = 1 page for now). */}
-            {used} of {usedQuota} credits used this period
-          </Pill>
-          {current && <Pill>Renews {renewal(current.periodEnd)}</Pill>}
-        </div>
+        {credits ? (
+          <CreditUsage credits={credits} />
+        ) : (
+          <p className="billing-note" role="status">
+            Your credits couldn’t be loaded just now.{" "}
+            <button type="button" className="text-link" onClick={() => void load(true)}>
+              Try again
+            </button>
+          </p>
+        )}
         {note && <p className="billing-note">{note}</p>}
       </div>
 
@@ -234,7 +333,7 @@ export function BillingView() {
                 <small>/month</small>
               </span>
               <span className="billing-plan-quota">
-                <strong className="tabular">{p.scan_quota}</strong> credits per month
+                <strong className="tabular">{p.scan_quota.toLocaleString("en-US")}</strong> credits per month
               </span>
               {isCurrent ? (
                 <Pill>Your plan</Pill>

@@ -800,7 +800,7 @@ const withEvidence=(evidence)=>({id:"s1",classId:"c1",name:"Maria G.",color:"#00
 test("several records on one day are one point, averaged",()=>{
   const p=progressOverTime(withEvidence([
     ev("7.RP.3",80,"2026-09-01"),ev("7.EE.1",60,"2026-09-01"),
-  ]));
+  ]),[]);
   assert.equal(p.length,1);
   assert.equal(p[0].score,70);
   assert.equal(p[0].records,2);
@@ -809,15 +809,15 @@ test("several records on one day are one point, averaged",()=>{
 test("points come back oldest first, whatever order they were recorded",()=>{
   const p=progressOverTime(withEvidence([
     ev("7.RP.3",90,"2026-09-15"),ev("7.RP.3",50,"2026-09-01"),ev("7.RP.3",70,"2026-09-08"),
-  ]));
+  ]),[]);
   assert.deepEqual(p.map(x=>x.date),["2026-09-01","2026-09-08","2026-09-15"]);
   assert.deepEqual(p.map(x=>x.score),[50,70,90]);
 });
 test("a student with no evidence has no progress line rather than a zero",()=>{
-  assert.deepEqual(progressOverTime(withEvidence([])),[]);
+  assert.deepEqual(progressOverTime(withEvidence([]),[]),[]);
 });
 test("a record with no date is skipped instead of making an undefined point",()=>{
-  const p=progressOverTime(withEvidence([ev("7.RP.3",80,""),ev("7.RP.3",90,"2026-09-01")]));
+  const p=progressOverTime(withEvidence([ev("7.RP.3",80,""),ev("7.RP.3",90,"2026-09-01")]),[]);
   assert.equal(p.length,1);
   assert.equal(p[0].date,"2026-09-01");
 });

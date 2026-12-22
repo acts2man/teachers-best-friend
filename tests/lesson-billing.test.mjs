@@ -46,7 +46,7 @@ test("only the full lesson is billable; the other versions and Add question are 
 
 test("free parts still pass the spend gate, before any scan is opened", () => {
   const gate = route.indexOf("await enforceSpendGate(gate, user);");
-  const start = route.indexOf("scanId = await startScan(");
+  const start = route.indexOf("await startScan(");
   assert.ok(gate > 0 && start > gate, "the gate runs first");
   const block = route.slice(route.lastIndexOf("if (svc) {", gate), gate);
   assert.doesNotMatch(block, /billable|lessonPart/, "the gate is not skipped for free requests");
