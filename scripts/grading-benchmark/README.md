@@ -50,10 +50,9 @@ would **store**, so its own checks are part of the result.
 
 ## What the app catches by itself (`--guards`, 22 Dec 2026)
 
-If the AI read everything rightly but called every answer a match, 11 of the 41 wrong answers
-would still be marked correct: words, letter choices, "any number between", an equation left
-unsolved, swapped parts, and "12 m³" for 12 cm³ (the AI is asked to leave units out of the final
-answer). For those kinds the AI's judgement is the only check before the teacher.
+If the AI read everything rightly but called every answer a match, 9 of the 41 wrong answers
+would still be marked correct: words, letter choices, "any number between", and an equation left
+unsolved. For those kinds the AI's judgement is the only check before the teacher.
 
 ## Limits
 

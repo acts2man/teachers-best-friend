@@ -1,5 +1,6 @@
 import type { Assessment, Question } from "./teacher-types";
 import { compareAnswers } from "./math-answer";
+import { expectedParts } from "./answer-parts";
 import { activeQuestions } from "./teacher-workflow";
 
 /**
@@ -43,7 +44,7 @@ export function applyKeyCheck(
         ...q,
         keyCheck: {
           answer,
-          status: compareAnswers(q.answer, answer) === "same" ? "agrees" : "differs",
+          status: compareAnswers(q.answer, answer, expectedParts(q) > 1) === "same" ? "agrees" : "differs",
         },
       };
     }),

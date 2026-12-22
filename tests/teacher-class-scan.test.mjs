@@ -645,7 +645,7 @@ test("one row per student, one column per question, plus the points and score",(
   const a=scored([["s1","q1",100,true],["s1","q2",50,true]]);
   const rows=asRows(gradebookCsv(a,[student("s1","Maria G.")]));
   // Each question column is points earned, headed with what it is worth.
-  assert.deepEqual(rows[0],["Student","Q1 (1 pts)","Q2 (1 pts)","Points (of 2)","Score %","Reviewed","Needs grading"]);
+  assert.deepEqual(rows[0],["Student","Q1 (1 pts)","Q2 (1 pts)","Points (of 2)","Score %","Graded","Needs grading"]);
   // Fully graded: 1 + 0.5 points, 75%, 2/2 reviewed, nothing waiting.
   assert.deepEqual(rows[1],["Maria G.","1","0.5","1.5","75","2/2",""]);
 });

@@ -15,7 +15,7 @@ import type {
   StudentResponse,
   Workspace,
 } from "./teacher-types";
-import { provablyDifferent } from "./math-answer";
+import { provablyDifferent, wrongUnit } from "./math-answer";
 import { READ_NOTES } from "./read-notes";
 import { expectedParts, partsAfterKeyEdit, partsRead, withParts } from "./answer-parts";
 import {
@@ -537,16 +537,51 @@ export function applyAnswerKey(
   };
 }
 
+/** Question numbers more than one question uses (sections that start again at 1). */
+export function repeatedNumbers(questions: Question[]): number[] {
+  const numbers = questions.map((q) => q.number);
+  return [...new Set(numbers.filter((n, i) => numbers.indexOf(n) !== i))];
+}
+
+/**
+ * Numbered answers as typed or pasted: "1. 238", "Q2: 15", "3a. 5" and "3b. 7"
+ * (one question, two parts). Text on the next line belongs to the answer above.
+ */
 export function parseAnswerKey(text: string, questions: Question[]) {
+  const lines = text.split("\n");
+  const label = (line: string) => {
+    const m = line.match(/^\s*(?:Q(?:uestion)?\s*)?(\d+)(?:([.):-])|\s*([a-h])[.):])\s*(.*)$/i);
+    if (!m) return null;
+    const rest = m[4];
+    // "3.14" and "3-4" can be question 3 without a space, or an answer.
+    const tight = !!m[2] && m[2] !== ")" && /^\s*\d+[.:-]\d/.test(line);
+    return { number: Number(m[1]), part: (m[3] ?? "").toLowerCase(), rest, tight };
+  };
+  const clear = new Set(lines.map(label).flatMap((l) => (l && !l.tight ? [l.number] : [])));
+  const entries: { number: number; part: string; answer: string }[] = [];
+  for (const line of lines) {
+    const last = entries[entries.length - 1];
+    const l = label(line);
+    // Without a space it is a question only when the whole key is written that
+    // way, or when it is the next number and is not written out elsewhere.
+    const isLabel =
+      !!l && (!l.tight || !clear.size || (!clear.has(l.number) && !!last?.answer.trim() && l.number === last.number + 1));
+    if (!isLabel) {
+      if (last) last.answer += "\n" + line;
+    } else if (l.part && last?.number === l.number && last.part && last.part < l.part) {
+      // "2b" after "2a" is the next answer to question 2, not a new question.
+      last.part = l.part;
+      last.answer = last.answer.trim() + "; " + l.rest;
+    } else entries.push({ number: l.number, part: l.part, answer: l.rest });
+  }
   const answers: Record<string, string> = {};
-  const entries = text.split(/\n(?=\s*(?:Q(?:uestion)?\s*)?\d+[.):\-]\s*)/i);
-  for (const entry of entries) {
-    const match = entry
-      .trim()
-      .match(/^(?:Q(?:uestion)?\s*)?(\d+)[.):\-]\s*([\s\S]+)$/i);
-    if (!match) continue;
-    const question = questions.find((q) => q.number === Number(match[1]));
-    if (question && match[2].trim()) answers[question.id] = match[2].trim();
+  for (const number of new Set(entries.map((e) => e.number))) {
+    const given = entries.filter((e) => e.number === number && e.answer.trim());
+    const asked = questions.filter((q) => q.number === number);
+    // Several questions share this number: matched in order when there is an
+    // answer for each, and left for the teacher otherwise.
+    if (!given.length || (asked.length > 1 && asked.length !== given.length)) continue;
+    asked.forEach((q, i) => (answers[q.id] = given[asked.length > 1 ? i : given.length - 1].answer.trim()));
   }
   return answers;
 }
@@ -613,9 +648,11 @@ export function normalizeRecognizedResponses(
     const final = response?.finalAnswer?.trim() || response?.answer || "";
     // Ricky's rule: never marked correct when it is wrong. A "match" whose
     // final answer provably differs from the key by value -- a sign, a missing
-    // variable -- is not trusted; it goes to the teacher as unsure.
+    // variable -- is not trusted; it goes to the teacher as unsure. So does one
+    // with its parts swapped, or with the wrong unit in what was written.
     const contradictsKey =
-      response?.verdict === "match" && !!final && provablyDifferent(final, q.answer);
+      response?.verdict === "match" &&
+      ((!!final && provablyDifferent(final, q.answer, expectedParts(q) > 1)) || wrongUnit(response.answer, q.answer));
     // And never marked blank when the page shows work. A question the model
     // left out, reported twice, or was not sure about is UNSURE -- for the
     // teacher, not scored zero. (A model skipping questions in a long batch is
@@ -1356,7 +1393,12 @@ export function groupAnswers(
     // must never land in the "(blank)" group (Ricky's question 8).
     const normalized = answerKey(final);
     const written = (r.answer.trim() || final.trim()).toLowerCase();
-    const answerPart = normalized || (written ? WRITTEN_PREFIX + written : "");
+    // "12 m³" and "12 cm³" both read as "12": the wrong unit is its own answer,
+    // or full credit for the group would cover it.
+    const offUnit = !!normalized && !!question && wrongUnit(r.answer, question.answer);
+    const answerPart = offUnit
+      ? WRITTEN_PREFIX + answerKey(r.answer)
+      : normalized || (written ? WRITTEN_PREFIX + written : "");
     // Not yet decided and the model was unsure (or skipped it): one Unsure
     // group per question, whatever was written, for the teacher to look at.
     const unsure = !r.verified && r.confidence < 50;
@@ -1396,7 +1438,7 @@ export function groupAnswers(
     }
     groups.set(key, {
       key,
-      answer: normalized ? final : final.trim() || r.answer.trim(),
+      answer: offUnit ? r.answer.trim() : normalized ? final : final.trim() || r.answer.trim(),
       responseIds: [r.id],
       studentIds: [r.studentId],
       correct: r.correct,
@@ -1597,10 +1639,10 @@ function csvField(value: unknown) {
  * able to get them out is the difference between saving an evening and adding
  * one. It costs nothing: this is arithmetic over answers already graded.
  *
- * Only confirmed answers count toward the score, matching what the class
- * analysis does and what the teacher was told: a grade they have not looked at
- * is not a grade yet. `Reviewed` says how far along each student is, so a
- * half-checked class is obvious in the file rather than quietly understated.
+ * Confirmed answers and clean AI matches count toward the score, as on screen
+ * (countsAsGraded). `Graded` says how many of the questions that is, so a
+ * half-graded class is obvious in the file. It does not say the teacher has
+ * looked at each one, which is why it is not called "Reviewed".
  */
 /** An answer's stored credit, 0–100. */
 function creditOf(r: StudentResponse): number {
@@ -1686,7 +1728,7 @@ export function gradebookCsv(a: Assessment, students: Student[]) {
     ...questions.map((q) => "Q" + q.number + " (" + pointsText(questionPoints(a, q)) + " pts)"),
     "Points (of " + pointsText(total) + ")",
     "Score %",
-    "Reviewed",
+    "Graded",
     "Needs grading",
   ];
   const rows = students.map((student) => {
@@ -1729,7 +1771,7 @@ function gradebookCsv4(a: Assessment, students: Student[]) {
     ...questions.map((q) => "Q" + q.number + " (0–4)"),
     "Average (0–4)",
     "Level",
-    "Reviewed",
+    "Graded",
     "Needs grading",
   ];
   const rows = students.map((student) => {

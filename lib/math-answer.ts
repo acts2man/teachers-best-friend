@@ -431,7 +431,27 @@ export function sameReading(a: string, b: string): boolean {
   return fa === fb || sameValue(fa, fb) === true;
 }
 
-export function compareAnswers(a: string, b: string): Verdict {
+/**
+ * The parts of a multi-part question, paired in order, or null when order does
+ * not matter. A key lists its answers in the order the question asks, so
+ * "-3; 2" is not "2; -3". Values that all carry one letter ("x = 2; x = -3")
+ * are the solutions of one equation, right in any order.
+ */
+function orderedParts(a: string, b: string): [string, string][] | null {
+  const letters = (s: string) => splitParts(s).map((p) => plain(p).match(/^([a-z]) ?= ?/)?.[1]);
+  const oneLetter = (ls: (string | undefined)[]) => !!ls[0] && ls.every((l) => l === ls[0]);
+  const la = letters(a);
+  const lb = letters(b);
+  if (oneLetter(la) || oneLetter(lb)) return null;
+  // "y = 3; x = 2" for "x = 2; y = 3": each says which answer it is.
+  if (la.every(Boolean) && lb.every(Boolean)) return null;
+  return pairedParts(a, b);
+}
+
+/** `ordered`: both answer a question that asks for several things in order. */
+export function compareAnswers(a: string, b: string, ordered = false): Verdict {
+  const inOrder = ordered ? orderedParts(a, b) : null;
+  if (inOrder) return inOrder.every(([x, y]) => compareAnswers(x, y) === "same") ? "same" : "different";
   // Two lists of values ("x = 3, x = -3", "±3", "2; -3"): the same values,
   // and as many of them. finalAnswer below keeps only the first one, so
   // "x = 3, x = -3" and "x = 3" used to be "same" (gap G14).
@@ -480,7 +500,9 @@ function compareSingle(a: string, b: string): Verdict {
  * below reads as variables ("(C) 1,250 cm" is c·1250·c·m to it, and "y = -1;
  * x = 2" is only its first part).
  */
-export function provablyDifferent(a: string, b: string): boolean {
+export function provablyDifferent(a: string, b: string, ordered = false): boolean {
+  const inOrder = ordered ? orderedParts(a, b) : null;
+  if (inOrder) return inOrder.some(([x, y]) => provablyDifferent(x, y));
   const la = valueList(a);
   const lb = valueList(b);
   if (la && lb) return listsDiffer(la, lb);
@@ -725,6 +747,23 @@ function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
   if (qb.alt !== undefined && qa.alt === undefined && near(qb.alt, qa.value)) return false;
   const pct = (p: Quantity, o: Quantity) => p.unit === "%" && o.unit !== "%" && near(p.value / 100, o.value);
   return !pct(qa, qb) && !pct(qb, qa);
+}
+
+/** The unit an answer ends in: "12 m³", and "3 × 2 × 2 = 12 m³" after its working. */
+const writtenUnit = (s: string) => (quantity(s) ?? quantity(s.slice(s.lastIndexOf("=") + 1)))?.unit ?? "";
+
+/**
+ * The student wrote a unit and it is not the key's: "12 m³" for "12 cm³". Read
+ * from everything written, because the final answer comes back with its units
+ * removed. A unit missing on either side is not a difference.
+ */
+export function wrongUnit(written: string | undefined, key: string | undefined): boolean {
+  if (!written || !key) return false;
+  if (unitsConflict(writtenUnit(written), writtenUnit(key))) return true;
+  const parts = (s: string) => s.split(/;|\([a-h]\)/i).map((p) => p.trim()).filter(Boolean);
+  const pw = parts(written);
+  const pk = parts(key);
+  return pk.length > 1 && pw.length === pk.length && pw.some((p, i) => unitsConflict(writtenUnit(p), writtenUnit(pk[i])));
 }
 
 type Listed = { label: string; value: number };
