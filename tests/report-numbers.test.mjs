@@ -149,7 +149,12 @@ test("a test with no date given keeps each record's own date, and a later paper 
   const has = { ...learner("s1"), evidence: [{ id: "e", assessmentId: old.id, standard: CODE, score: 85, date: "2026-10-01", source: "T" }] };
   const [first, second] = reconcileEvidence([has, learner("s2")], old);
   assert.equal(first.evidence[0].date, "2026-10-01");
-  assert.equal(second.evidence[0].date, "2026-09-08", "no earlier record: the day the test was created");
+  assert.equal(second.evidence[0].date, "2026-10-01", "a first late paper takes the day the class's records carry");
+  const other = { ...learner("s3"), evidence: [{ ...has.evidence[0], date: "2026-10-05" }] };
+  assert.equal(reconcileEvidence([has, other, learner("s2")], old)[2].evidence[0].date, "2026-09-08", "records that disagree: the day the test was created");
+  const elsewhere = { ...has, id: "s4", classId: "other" };
+  assert.equal(reconcileEvidence([elsewhere, learner("s2")], old)[1].evidence[0].date, "2026-09-08", "another class's date is not this class's");
+  assert.equal(reconcileEvidence([learner("s2")], old)[0].evidence[0].date, "2026-09-08", "no records at all: the same");
   const [moved] = reconcileEvidence([has], { ...old, dateGiven: "2026-11-02" });
   assert.equal(moved.evidence[0].date, "2026-11-02", "a date the teacher sets still moves it");
 });

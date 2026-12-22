@@ -95,7 +95,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(await grid.isVisible(), `${tag}: the writing trait grid shows on the analysis tab`);
 
     // B2: the level-0 box exists and counts the one 0 score (Focus).
-    const lvl0 = page.getByRole("button", { name: /Focus, level 0 of 4: 1 student/ });
+    const lvl0 = page.getByRole("button", { name: /Level 0 1 student\s*, Focus, out of 4/ });
     check(await lvl0.isVisible(), `${tag}: Focus has a level-0 box counting the 0 score`);
 
     // B3: the 2-point trait (Conventions) shows disabled cells and its own "of 2".

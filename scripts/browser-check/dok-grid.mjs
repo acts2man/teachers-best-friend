@@ -79,11 +79,11 @@ for (const [W, H, data, label] of [
         text: c.innerText.replace(/\s+/g, " ").trim(),
         top: Math.round(c.getBoundingClientRect().top),
         // Clipped or spilling: content wider or taller than the cell, or any
-        // line of text running past the cell's inner edge.
+        // line of text running past the cell's inner edge (.sr-only text is never drawn).
         clipped:
           c.scrollWidth > c.clientWidth + 1 ||
           c.scrollHeight > c.clientHeight + 1 ||
-          [...c.querySelectorAll("strong, span, small")].some((t) => {
+          [...c.querySelectorAll("strong, span:not(.sr-only), small")].some((t) => {
             const range = document.createRange();
             range.selectNodeContents(t);
             const box = c.getBoundingClientRect();

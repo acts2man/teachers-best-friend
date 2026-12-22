@@ -1,5 +1,6 @@
 import { MASTERY_LEVELS, masteryLevel, masteryPercent, needsReteach } from "./mastery-levels";
-import { mastery, masteryRaw } from "./teacher-data";
+import { mastery } from "./teacher-data";
+import { averageScores, standardScore, type EvidenceTests, type StandardScore } from "./rubric-evidence";
 import type {
   Assessment,
   Question,
@@ -195,18 +196,18 @@ export function alignmentSuggestions(
   return suggestions;
 }
 
-export function studentOverall(student: Student, catalog: Standard[]) {
-  const scores = catalog
-    .map((standard) => masteryRaw(student, standard.code))
-    .filter((score): score is number => score !== null);
-  return scores.length
-    ? masteryPercent(scores.reduce((sum, score) => sum + score, 0) / scores.length)
-    : null;
+export function studentOverall(student: Student, catalog: Standard[], tests: EvidenceTests): number | null {
+  const s = overallScore(student, catalog, tests);
+  return s === null ? null : masteryPercent(s.percent);
+}
+/** The same average with its 0–4 score, for a student with only rubric scores. */
+export function overallScore(student: Student, catalog: Standard[], tests: EvidenceTests): StandardScore | null {
+  return averageScores(catalog.map((standard) => standardScore(student, standard.code, tests)));
 }
 
 /** The class in the four mastery levels (lib/mastery-levels.ts), each
  * student by their overall score, plus those with no evidence yet. */
-export function performanceBands(students: Student[], catalog: Standard[]) {
+export function performanceBands(students: Student[], catalog: Standard[], tests: EvidenceTests) {
   const bands = [
     ...MASTERY_LEVELS.map((l) => ({
       id: l.level.toLowerCase(),
@@ -226,7 +227,7 @@ export function performanceBands(students: Student[], catalog: Standard[]) {
     },
   ];
   for (const student of students) {
-    const score = studentOverall(student, catalog);
+    const score = studentOverall(student, catalog, tests);
     const band =
       score === null
         ? bands[bands.length - 1]
@@ -236,13 +237,14 @@ export function performanceBands(students: Student[], catalog: Standard[]) {
   return bands;
 }
 
-export function sharedGapGroups(students: Student[], catalog: Standard[]) {
+export function sharedGapGroups(students: Student[], catalog: Standard[], tests: EvidenceTests) {
   return catalog
     .map((standard) => {
       const members = students.filter((student) => {
         // Beginning: the level the app recommends reteaching for.
-        return needsReteach(mastery(student, standard.code));
+        return needsReteach(mastery(student, standard.code, tests));
       });
+      const average = averageScores(members.map((student) => standardScore(student, standard.code, tests)));
       return {
         standard,
         students: members,
@@ -250,14 +252,8 @@ export function sharedGapGroups(students: Student[], catalog: Standard[]) {
           members.length >= Math.ceil(students.length / 2)
             ? "Whole class"
             : "Small group",
-        average: members.length
-          ? masteryPercent(
-              members.reduce(
-                (sum, student) => sum + (masteryRaw(student, standard.code) || 0),
-                0,
-              ) / members.length,
-            )
-          : 0,
+        average: average ? masteryPercent(average.percent) : 0,
+        averageScore: average,
       };
     })
     .filter((group) => group.students.length)

@@ -26,6 +26,7 @@ import {
   chargesForMode,
   confirmPages,
   generationKey,
+  freeKind,
   releasePages,
 } from "@/lib/page-ledger";
 import {
@@ -36,6 +37,8 @@ import {
   runModelSync,
   startModelBackground,
   startScan,
+  requestKey,
+  joinedScanStarted,
   sharedCatalog,
   shareCatalog,
   isAdminUser,
@@ -196,16 +199,31 @@ export async function POST(request: Request) {
       // that does not fit the teacher's quota raises here, and no scan row is
       // created (nothing to unwind). The scan is stamped with the build that
       // opened it at the same moment.
-      scanId = await startScan(
-        svc,
-        user,
-        assessmentRow,
-        studentRow,
-        p.mode,
-        billable,
-        p.uploadIds,
-        process.env.COMMIT_REF || null,
-      );
+      // The same request already running is waited on rather than sent to the
+      // AI again, and a free request needs something paid behind it (open_scan).
+      // Joining needs the background path: a job run inside another request
+      // leaves nothing on the row to collect.
+      let key = analyzeAsyncEnabled() ? requestKey(p, settings, content) : null;
+      for (let tries = 0; !scanId; tries++) {
+        const opened = await startScan(
+          svc,
+          user,
+          assessmentRow,
+          studentRow,
+          p.mode,
+          billable,
+          p.uploadIds,
+          process.env.COMMIT_REF || null,
+          { key, freeKind: freeKind(p), lessonRun: p.mode === "lesson" ? p.lessonRun : null },
+        );
+        if (!opened.joined) scanId = opened.id;
+        else if (await joinedScanStarted(svc, opened.id, { tries: tries ? 5 : 12 }))
+          return Response.json({ scanId: opened.id, status: "analyzing" });
+        // The first one never reached the AI. Take its place: once more under
+        // the same key, so other copies waiting beside this one join it in
+        // turn, and without the key if the first is still sitting there.
+        else if (tries) key = null;
+      }
       // Stamp the read fingerprint so a later identical read can reuse this
       // result. Set at creation and carried through completion (the poll route
       // only writes `result` onto the same row), so it is present whether the

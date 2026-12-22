@@ -120,11 +120,15 @@ function Cell({ trait, rowMax, cell, onOpen }: { trait: string; rowMax: number; 
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
-      aria-label={`${trait}, level ${cell.level} of ${rowMax}: ${cell.count} student${cell.count === 1 ? "" : "s"} (${cell.levelInfo.level}) — tap for who, and to reteach`}
     >
-      <span className="dok-cell-dok">Level {cell.level}</span>
-      <strong>{cell.count}</strong>
+      {/* Its name is what it shows, then where it is, so a teacher who controls
+          the screen by voice can say what they see (WCAG 2.5.3). */}
+      <span className="dok-cell-dok">Level {cell.level}</span>{" "}
+      <strong>{cell.count}</strong>{" "}
       <span className="dok-cell-advice">{cell.count === 1 ? "student" : "students"}</span>
+      <span className="sr-only">
+        , {trait}, out of {rowMax}, {cell.levelInfo.level}. Opens who, and reteaching.
+      </span>
     </div>
   );
 }

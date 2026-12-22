@@ -97,6 +97,8 @@ export function DokGrid({
 
 function Cell({ code, cell, onOpen }: { code: string; cell: DokCell; onOpen: () => void }) {
   const qs = cell.questions + " question" + (cell.questions === 1 ? "" : "s");
+  // Its name is what it shows, then where it is, so a teacher who controls the
+  // screen by voice can say what they see (WCAG 2.5.3).
   // Ricky, 26 Oct 2026: "Not Tested", and tapping it says why.
   if (!cell.questions)
     return (
@@ -106,10 +108,10 @@ function Cell({ code, cell, onOpen }: { code: string; cell: DokCell; onOpen: () 
         tabIndex={0}
         onClick={onOpen}
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
-        aria-label={`${code}, DOK ${cell.dok}: not tested`}
       >
-        <span className="dok-cell-dok">DOK {cell.dok}</span>
+        <span className="dok-cell-dok">DOK {cell.dok}</span>{" "}
         <span className="dok-cell-empty">Not Tested</span>
+        <span className="sr-only">, {code}</span>
       </div>
     );
   if (cell.percent === null || !cell.level)
@@ -127,20 +129,23 @@ function Cell({ code, cell, onOpen }: { code: string; cell: DokCell; onOpen: () 
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen())}
-      aria-label={`${code}, DOK ${cell.dok}: ${cell.score4 !== null ? score4Text(cell.score4) + " out of 4" : cell.percent + "%"}, ${cell.level.level}, ${cell.level.advice}, ${qs}`}
     >
-      <span className="dok-cell-dok">DOK {cell.dok}</span>
+      <span className="dok-cell-dok">DOK {cell.dok}</span>{" "}
       {/* Standards-Based: the 0–4 score, one decimal, its level on the 0–4
           cuts -- the same rule as the class card. */}
-      <strong>{cell.score4 !== null ? score4Text(cell.score4) : cell.percent + "%"}</strong>
+      <strong>{cell.score4 !== null ? score4Text(cell.score4) : cell.percent + "%"}</strong>{" "}
       {/* A phone's cell is about 60px wide inside at 360px: "Recommended" is
           one word longer than that, so phones show the short form ("Reteach",
-          "Extension"); the full recommendation is the cell's label. */}
+          "Extension"); the full recommendation is its title. */}
       <span className="dok-cell-advice" title={cell.level.advice}>
         <span className="advice-full">{cell.level.advice}</span>
         <span className="advice-short">{shortAdvice(cell.level.advice)}</span>
-      </span>
+      </span>{" "}
       <small>{qs}</small>
+      <span className="sr-only">
+        , {code}, {cell.level.level}
+        {cell.score4 !== null ? ", out of 4" : ""}
+      </span>
     </div>
   );
 }

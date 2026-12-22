@@ -85,6 +85,8 @@ import {
   classAnalysis,
   dokGrid,
   classAnalysisReport,
+  notListedNote,
+  standardsNotListed,
   assessmentErrorTypes,
   forStudents,
   type ErrorTypeTally,
@@ -3341,14 +3343,15 @@ function ClassAnalysisPanel({
       />
     );
   const analysis = classAnalysis(a, students, catalog);
+  const leftOut = notListedNote(standardsNotListed(a, catalog));
   if (!analysis.length)
     return (
       <EmptyState
         title="No standards to analyze yet"
-        description="Assign standards to this assessment's questions, then class analysis appears here."
+        description={leftOut || "Assign standards to this assessment's questions, then class analysis appears here."}
       />
     );
-  const report = classAnalysisReport(a, analysis);
+  const report = classAnalysisReport(a, analysis, leftOut);
   const errorTypes = assessmentErrorTypes(a, students);
   // Answers across the class that have been read but not yet decided by the
   // teacher. They are not counted as zero anywhere; this just says the class
@@ -3398,6 +3401,12 @@ function ClassAnalysisPanel({
             still need grading. These aren’t counted as zero — the picture below
             is from graded answers only and will change as you finish.
           </p>
+        </div>
+      )}
+      {leftOut && (
+        <div className="review-notice" data-tone="warn" role="status">
+          <AlertCircle size={18} />
+          <p>{leftOut}</p>
         </div>
       )}
       {/* Every section and every group under a standard folds, open by
