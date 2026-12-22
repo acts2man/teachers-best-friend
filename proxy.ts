@@ -56,11 +56,10 @@ export async function proxy(request: NextRequest) {
   // untouched. The client is defended too (lib/upload-client.ts, readJson), but
   // the cheapest fix is to not compress a 200-byte reply in the first place.
   if (response && request.nextUrl.pathname.startsWith("/api/")) {
-    const existing = response.headers.get("cache-control");
-    if (!existing)
-      response.headers.set("cache-control", "no-transform");
-    else if (!/\bno-transform\b/.test(existing))
-      response.headers.set("cache-control", existing + ", no-transform");
+    // Whatever is set here REPLACES the route's own cache-control. A bare
+    // `no-transform` did that until 22 Dec 2026, so classrooms and student
+    // photos went out without the `private, no-store` their routes ask for.
+    response.headers.set("cache-control", "private, no-store, no-transform");
   }
   return response;
 }
