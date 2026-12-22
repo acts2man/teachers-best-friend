@@ -21,8 +21,11 @@ the readiness audit (merged as `bc1c313`, live the same day). R4's part order an
 the pasted answer key and the gradebook's "Graded" column written the same day on
 `claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
 and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
-first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers written the same day
-on the same branch, not yet merged.
+first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers the same day
+(merged as `75a3a99`). Its same-value note written the same day on the same branch, not yet merged.
+
+The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
+class with every `/api` call faked (see its README). A screen change makes its video out of date.
 
 Contents:
 
@@ -916,7 +919,7 @@ unassigned is always allowed.
     `misreadForm`), is Unsure; so is
     a choice letter that is not the key's. Multi-part answers are not checked this way. An `other` that is a plain number
     equal to the key ("1.25" for 5/4) stays "other", uncredited, but
-    no mistake is suggested for it.
+    no mistake is suggested for it and Grade by question says it has the key's value (`sameValueAsKey`).
   - An answer that was rubbed out or crossed out with no new one is the teacher's to decide, even
     when it can be read and is right. The AI says how each answer looks (`mark`, not stored) and
     `verdictAsSeen` turns a `match` on a rubbed-out or crossed-out one into Unsure. The app cannot
