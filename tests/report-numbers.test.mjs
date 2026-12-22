@@ -176,3 +176,17 @@ test("the first typed answer dates the test, through the one save every other pa
   const scan = readFileSync("components/teacher-scan.tsx", "utf8");
   assert.equal((scan.match(/withFirstWorkDated\(chosen!?, \{/g) ?? []).length, 2);
 });
+
+test("a name that looks like a formula reaches the spreadsheet as text", () => {
+  const a = assessment([question(1)], []);
+  const csv = W.gradebookCsv(a, [{ ...learner("s1"), name: '=HYPERLINK("http://x","y")' }, { ...learner("s2"), name: "Ana-Maria" }]);
+  assert.match(csv, /\n"'=HYPERLINK/);
+  assert.match(csv, /\n"Ana-Maria"/);
+  const { plainCell } = bundle("lib/csv-safe.ts");
+  assert.deepEqual(["@x", "+cmd", "-2", -2, "-3.5%", null].map(plainCell), ["'@x", "'+cmd", "-2", "-2", "-3.5%", ""]);
+});
+
+test("every spreadsheet download guards its text", () => {
+  for (const file of ["components/teacher-insights.tsx", "components/teacher-assessments.tsx", "lib/teacher-workflow.ts", "lib/account-export.ts"])
+    assert.match(readFileSync(file, "utf8"), /plainCell\((s\.name|x|value)\)/, file);
+});

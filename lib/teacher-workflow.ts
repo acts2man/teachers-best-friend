@@ -1,5 +1,6 @@
 import { average4, gradingModeOf, isSbg, SBG_QUESTION_POINTS, score4OfMatch, score4Text } from "./grading-mode";
 import { withFirstWorkDated } from "./school-year";
+import { plainCell } from "./csv-safe";
 import { isSecondChoice, withoutStandardNote } from "./standard-match";
 import { shownErrorType } from "./error-types";
 import { masteryLevel4, masteryPercent, type MasteryLevel as MasteryLevelName } from "./mastery-levels";
@@ -1583,7 +1584,7 @@ export function confirmResponses(a: Assessment, responseIds: string[]): Assessme
 /** Escapes one CSV field. Excel and Sheets both treat a doubled quote inside
  * quotes as a literal quote, which is the only escaping either needs. */
 function csvField(value: unknown) {
-  return '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  return '"' + plainCell(value).replace(/"/g, '""') + '"';
 }
 
 /**

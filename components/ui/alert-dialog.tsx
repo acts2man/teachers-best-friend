@@ -4,6 +4,7 @@ import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { returnFocus } from "@/components/ui/return-focus"
 import { Button } from "@/components/ui/button"
 
 function AlertDialog({
@@ -47,6 +48,7 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
@@ -62,6 +64,7 @@ function AlertDialogContent({
           className
         )}
         {...props}
+        onCloseAutoFocus={returnFocus(onCloseAutoFocus)}
       />
     </AlertDialogPortal>
   )

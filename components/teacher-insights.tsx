@@ -1,5 +1,6 @@
 "use client";
 import { clampText } from "@/lib/workspace-body";
+import { plainCell } from "@/lib/csv-safe";
 import { withoutStandardNote } from "@/lib/standard-match";
 import { useEffect, useState } from "react";
 import { StudentSuperGrid } from "./class-super-grid";
@@ -1854,7 +1855,7 @@ export function StudentsView() {
                           .map(
                             (s) =>
                               '"' +
-                              s.name.replace(/"/g, '""') +
+                              plainCell(s.name).replace(/"/g, '""') +
                               '",' +
                               catalog
                                 .map((c) => mastery(s, c.code) ?? "")

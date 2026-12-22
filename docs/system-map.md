@@ -1350,6 +1350,17 @@ Where a small change has the widest effect, roughly in order.
 
 ---
 
+## Screens: accessibility and exports (22 Dec 2026)
+
+- Text colours in `app/globals.css` meet WCAG AA (4.5:1) in all 10 colour themes.
+  `scripts/browser-check/accessibility.mjs` (in CI) measures them; a new grey must pass it.
+- Every dialog and sheet gives focus back to what opened it (`components/ui/return-focus.ts`).
+  Radix does that only for its own triggers, and ours are opened by state.
+- Every spreadsheet download passes its text through `plainCell` (`lib/csv-safe.ts`): a name read
+  off a paper that starts with `=`, `+`, `-` or `@` stays text instead of running as a formula.
+- The public pages carry no bracketed placeholders (`tests/public-pages-no-placeholders.test.mjs`);
+  the legal drafts in `content/legal/` still do.
+
 ## 4. Open gaps
 
 These are ways the code breaks the rules today. Each one is reproduced or confirmed by
