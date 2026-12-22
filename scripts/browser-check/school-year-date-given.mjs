@@ -97,6 +97,7 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     const second = page.getByLabel("Date given to Second period");
     await second.waitFor({ timeout: 10000 });
     check((await second.inputValue()) === "2026-10-21", `${tag}: a second class starts with the test's day`);
+    check(await page.getByText("Change it if this class took it another day").first().isVisible(), `${tag}: and says it is the test's`);
     await second.fill("2026-11-04");
     await page.waitForTimeout(800);
     check(quiz().classDates?.["second-class"] === "2026-11-04" && quiz().dateGiven === "2026-10-21", `${tag}: its own day is saved, the test's is left`);

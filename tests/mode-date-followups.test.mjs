@@ -48,6 +48,8 @@ test("(c) re-saving a test's setup keeps its date given", () => {
   const scan = readFileSync("components/teacher-scan.tsx", "utf8");
   const make = scan.slice(scan.indexOf("function makeAssessment("), scan.indexOf("async function saveManual("));
   assert.match(make, /\.\.\.\(editing && isDateString\(editing\.dateGiven\) \? \{ dateGiven: editing\.dateGiven \} : \{\}\),/);
+  assert.match(make, /\.\.\.\(editing\?\.classDates \? \{ classDates: editing\.classDates \} : \{\}\),/, "and each class's own");
+  assert.match(make, /classId: editing\?\.classId \|\| classroom\.id,/, "and the class it was made in");
 });
 
 test("(d) the super grid says whose answers it counts", () => {

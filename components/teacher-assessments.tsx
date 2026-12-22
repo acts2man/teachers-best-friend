@@ -1177,6 +1177,9 @@ export function AssessmentView() {
                 }}
               />
               {!hasDateGiven(a, c.id) && <small>Not recorded yet: this is the day the test was created.</small>}
+              {using.length > 1 && hasDateGiven(a, c.id) && !isDateString(a.classDates?.[c.id]) && (
+                <small>The test&rsquo;s date. Change it if this class took it another day.</small>
+              )}
             </label>
           ))}
           {w.classes.length > 1 && (

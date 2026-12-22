@@ -689,16 +689,24 @@ export function makeManualQuestions(text: string): Question[] {
 /**
  * Editing the key clears a test's records until the key is confirmed again. A
  * test from before dates were recorded has its date nowhere else, so it takes
- * the date those records carry before they go. Left alone when the
- * records disagree.
+ * the date those records carry before they go -- each class its own, when the
+ * classes sharing it have different ones. A class whose records disagree is
+ * left alone.
  */
 export function withRecordedDate(students: Student[], a: Assessment): Assessment {
   // Only when this save clears the records. Otherwise they keep their own dates,
   // which on an old test may be the day of a later save, not the day it was given.
   if (isDateString(a.dateGiven) || a.answerKeyVerified !== false) return a;
-  const dates = new Set(students.flatMap((s) => s.evidence.filter((e) => e.assessmentId === a.id).map((e) => e.date)));
-  const [date] = dates;
-  return dates.size === 1 && isDateString(date) ? { ...a, dateGiven: date } : a;
+  const dates = new Map<string, Set<string>>();
+  for (const s of students)
+    if (!hasDateGiven(a, s.classId))
+      for (const e of s.evidence)
+        if (e.assessmentId === a.id) dates.set(s.classId, (dates.get(s.classId) ?? new Set()).add(e.date));
+  const all = [...new Set([...dates.values()].flatMap((d) => [...d]))];
+  const ownDates = Object.keys(a.classDates ?? {}).length > 0;
+  if (!ownDates && all.length === 1 && isDateString(all[0])) return { ...a, dateGiven: all[0] };
+  const agreed = [...dates].flatMap(([id, [date, ...others]]) => (!others.length && isDateString(date) ? [[id, date]] : []));
+  return agreed.length ? { ...a, classDates: { ...a.classDates, ...Object.fromEntries(agreed) } } : a;
 }
 
 export function reconcileEvidence(

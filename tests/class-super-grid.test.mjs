@@ -117,6 +117,19 @@ test("a class with no tests this year shows an empty grid, not an error", () => 
   assert.equal(grid.tests, 0);
 });
 
+test("a shared test counts by the day this class took it", () => {
+  const cell = (classDates) => {
+    const shared = { ...test1, dateGiven: "2026-05-01", classIds: ["c1", "c2"], classDates };
+    const only = { ...w, assessments: [shared] };
+    return { tests: G.classSuperGrid(only, { id: "c1" }, NOW).tests, recent: G.classSuperGrid(only, { id: "c1" }, NOW).rows[0]?.cells.find((c) => c.answers || c.recent !== undefined)?.recent, counts: G.clusterAnswererCounts(only, { id: "c1" }, NOW).size };
+  };
+  assert.equal(cell({ c2: "2026-10-20" }).tests, 0, "the other class's day does not bring it into this class's year");
+  assert.equal(cell({ c2: "2026-10-20" }).counts, 0);
+  assert.equal(cell({ c1: "2026-10-20" }).tests, 1);
+  assert.ok(cell({ c1: "2026-10-20" }).counts > 0);
+  assert.notDeepEqual(cell({ c1: "2026-10-20" }).recent, cell({ c1: "2026-09-01" }).recent, "the last 30 days, by this class's day");
+});
+
 test("it is the first thing on Lesson Planning, and makes no AI call", () => {
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
   const view = planning.slice(planning.indexOf("export function ReteachView("));
