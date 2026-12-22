@@ -103,6 +103,20 @@ try {
   const glide = await page.evaluate(() => { cancelAnimationFrame(window.watching); return window.steps; });
   const moves = glide.slice(1).map((v, i) => v - glide[i]).filter((v) => v !== 0);
   check(moves.length >= 5 && moves.every((v) => v > 0), "home: the wheel moves the story in one glide", { moves: moves.length, back: moves.filter((v) => v < 0).length });
+
+  // A step pressed while the story plays itself wins, and the page stays there.
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.getByRole("button", { name: "Watch it happen" }).click();
+  await page.waitForTimeout(1500);
+  await rail.getByRole("button", { name: "Reteach" }).click();
+  await page.waitForTimeout(6000);
+  const rest = await page.evaluate(async () => {
+    const a = scrollY;
+    await new Promise((r) => setTimeout(r, 1200));
+    const e = document.querySelector(".ls");
+    return { a, b: scrollY, want: ((e.offsetHeight - innerHeight) * 4) / 4.4 };
+  });
+  check(rest.a === rest.b && Math.abs(rest.b - rest.want) < 3, "home: a step pressed during the playback stays put", rest);
   await ctx.close();
 
   // Phones and tablets: the 3D scene keeps clear of the menu bar and the words.

@@ -28,6 +28,7 @@ export function LivingStack() {
   const home = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const wheel = useRef<Lenis | null>(null);
+  const stopPlay = useRef<() => void>(() => {});
 
   useEffect(() => {
     const el = home.current;
@@ -65,8 +66,11 @@ export function LivingStack() {
     addEventListener("scroll", onScroll, { passive: true });
 
     let gone = false;
-    // A mouse wheel moves the page in steps; this turns them into one glide. Touch,
-    // the keyboard and the scroll bar keep working the way the browser does them.
+    // A mouse wheel moves the page in steps; this turns them into one glide. A key or a
+    // press ends the glide, so the keyboard and the scroll bar work as they always do.
+    const settle = () => wheel.current?.reset();
+    addEventListener("keydown", settle);
+    addEventListener("pointerdown", settle);
     import("lenis")
       .then(({ default: Wheel }) => { if (!gone) wheel.current = new Wheel({ autoRaf: true, lerp: 0.1 }); })
       .catch(() => null);
@@ -91,6 +95,9 @@ export function LivingStack() {
       removeEventListener("scroll", onScroll);
       el.classList.remove("is-live");
       scene?.dispose();
+      removeEventListener("keydown", settle);
+      removeEventListener("pointerdown", settle);
+      stopPlay.current();
       wheel.current?.destroy();
       wheel.current = null;
     };
@@ -107,12 +114,13 @@ export function LivingStack() {
     wheel.current?.scrollTo(from, { immediate: true });
     const to = placeOf(el, 4.1);
     const start = performance.now();
-    const stops = ["wheel", "touchstart", "keydown"] as const;
+    const stops = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     let stopped = false;
     const halt = () => {
       stopped = true;
       stops.forEach((e) => removeEventListener(e, halt));
     };
+    stopPlay.current = halt;
     stops.forEach((e) => addEventListener(e, halt, { passive: true }));
     const go = (now: number) => {
       if (stopped || !el.isConnected) return halt();
@@ -127,8 +135,10 @@ export function LivingStack() {
   const goTo = (chapter: number) => {
     const el = home.current;
     if (!el) return;
+    stopPlay.current();
     const top = placeOf(el, chapter);
-    if (wheel.current) wheel.current.scrollTo(top, { duration: 1.8 });
+    const far = Math.abs(top - scrollY) / innerHeight;
+    if (wheel.current) wheel.current.scrollTo(top, { duration: Math.min(4, 1.2 + far * 0.5), easing: smooth });
     else scrollTo({ top, behavior: "smooth" });
   };
 

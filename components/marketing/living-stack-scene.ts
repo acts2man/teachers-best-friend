@@ -451,7 +451,7 @@ export async function startScene(opts: {
       const [top, bottom, l, r] = (wide ? WIDE : NARROW)[i];
       // Beside the words on a computer, above them on a phone, however long the words are.
       const x0 = wide ? cap.offsetLeft + cap.offsetWidth + 24 : 8;
-      const x1 = right - (wide ? 24 : 0);
+      const x1 = right + (wide ? -24 : 10);
       const y1 = wide ? h - 28 : cap.offsetTop - 16;
       const unit = Math.min(Math.max(80, x1 - x0) / (r - l), Math.max(80, y1 - bar) / (top - bottom));
       return [
@@ -527,7 +527,7 @@ export async function startScene(opts: {
     uScan.value = mix(-5, 6.4, pass);
     uGlow.value = clamp((s - 0.7) * 8) * clamp((1.5 - s) * 6);
     beam.position.x = uScan.value;
-    show(beam, uGlow.value * 0.75 * clamp((4.8 - Math.abs(uScan.value)) * 3));
+    show(beam, uGlow.value * 0.75 * clamp((4 - Math.abs(uScan.value)) * 3));
   };
   const WHOLE = whole();
   const cellRect = ORDER.map(rect);
@@ -564,6 +564,9 @@ export async function startScene(opts: {
   let pace = 16;
   let frames = 0;
   let still = false;
+  /** The pace before the resolution was last lowered; -1 once it is settled. */
+  let paceWas = 0;
+  let clock = 0;
   const lost = () => onLost();
   const back = () => { ready = false; fresh = true; };
   canvas.addEventListener("webglcontextlost", lost);
@@ -598,12 +601,18 @@ export async function startScene(opts: {
     if (gap < 250) pace += (gap - pace) * 0.08;
     if (++frames > 45 && pace > 23) {
       frames = 0;
-      if (ratio > 1) {
+      if (paceWas > 0 && pace > paceWas * 0.85 && pace < 40) {
+        // Fewer pixels didn't help: the screen itself runs at 30, as a phone saving power does.
+        ratio = Math.min(devicePixelRatio, 2);
+        paceWas = -1;
+        size();
+      } else if (paceWas >= 0 && ratio > 1) {
+        paceWas = pace;
         ratio = Math.max(1, ratio * 0.75);
         size();
-      } else still = true;
+      } else if (pace >= 40) still = true;
     }
-    const clock = still ? 0 : now / 1000;
+    if (!still) clock += dt;
     // Between chapters the camera swings a little to one side and back.
     rig.rotation.y = -lookX + Math.sin(clock * 0.45) * 0.018 + Math.sin(s * Math.PI) * 0.1;
     rig.rotation.x = -lookY + Math.sin(clock * 0.37 + 1) * 0.01;

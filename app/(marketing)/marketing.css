@@ -95,11 +95,22 @@
 .ls { height: 640vh; background: var(--deep); position: relative; }
 .ls-stage {
   --side: max(20px, calc((100% - var(--wide)) / 2));
+  /* The steps, from the edge of the window to the start of their names. */
+  --rail: calc(max(24px, var(--side) - 40px) + 118px);
   position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; color: #fff;
   background: radial-gradient(90% 80% at 68% 40%, #1b5a45 0, #0c3f2f 40%, var(--deep) 80%);
 }
 .ls-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s; }
 .ls-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .5s .15s; }
+/* Beside the words, in the space the 3D scene fits (living-stack-scene.ts). The
+   picture has room around the piles for their shadows, hence the scale. */
+@media (min-width: 901px), (max-height: 560px) and (min-width: 561px) {
+  .ls-still img {
+    left: calc(var(--side) + min(560px, 42vw) + 24px); top: 96px; height: calc(100svh - 124px);
+    width: calc(100% - var(--side) - min(560px, 42vw) - 48px - var(--rail));
+    object-fit: contain; transform: scale(1.5);
+  }
+}
 .is-live .ls-stage canvas { opacity: 1; }
 .is-live .ls-still img { opacity: 0; }
 .ls-cap {
@@ -312,9 +323,9 @@ h2 + .m-plans { margin-top: 48px !important; }
   .ls-cap .m-btn { padding-inline: 18px; }
   .ls-cap .ls-fine { display: none; }
   /* On a phone the steps are dots on the right edge, beside the scene. */
-  .ls-rail { right: 6px; top: 98px; transform: none; }
-  .ls-rail::before, .ls-rail::after { right: 13px; top: 20px; bottom: 20px; }
-  .ls-rail button { min-height: 40px; width: 28px; justify-content: center; gap: 0; }
+  .ls-rail { right: 0; top: 94px; transform: none; }
+  .ls-rail::before, .ls-rail::after { right: 19px; top: 22px; bottom: 22px; }
+  .ls-rail button { min-height: 44px; width: 40px; justify-content: center; gap: 0; }
   .ls-rail button::after { width: 9px; height: 9px; }
   .ls-rail b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -364,6 +375,7 @@ h2 + .m-plans { margin-top: 48px !important; }
   .ls-cap p { font-size: 1rem; margin-top: .6rem; }
   .ls-cap .m-acts { margin-top: .9rem; }
   .ls-cap .ls-fine, .ls-rail { display: none; }
+  .ls-still img { left: calc(var(--side) + 46vw + 24px); top: 76px; height: calc(100svh - 104px); width: calc(100% - var(--side) - 46vw - 48px); }
 }
 /* No script, or reduced motion asked for: the picture of the stack, then the
    chapters one after another. */
@@ -371,7 +383,6 @@ h2 + .m-plans { margin-top: 48px !important; }
   .ls { height: auto; }
   .ls-stage { position: relative; height: auto; overflow: hidden; padding-bottom: 40px; background: linear-gradient(#0c3f2f, var(--deep)); }
   .ls-rail, .ls-stage canvas, .mk .ls-cap button { display: none; }
-  .ls-still img { height: 100vh; height: 100svh; }
   .ls .ls-cap { position: relative; transform: none; opacity: 1; pointer-events: auto; width: auto; inset: auto; max-width: var(--wide); margin: 0 max(20px, calc(50vw - var(--wide) / 2)); padding: 40px 0; border-top: 1px solid rgba(255, 255, 255, .22); }
   .ls .ls-cap .m-btn { visibility: visible; }
   .ls .ls-cap:has(h1) { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 110px 0 0; border: 0; }
@@ -379,6 +390,7 @@ h2 + .m-plans { margin-top: 48px !important; }
   .ls .ls-cap:has(h1) > h1 { max-width: min(560px, 42vw); }
 }
 @media (scripting: none) and (max-width: 900px) and (min-height: 561px), (scripting: none) and (max-width: 560px), (prefers-reduced-motion: reduce) and (max-width: 900px) and (min-height: 561px), (prefers-reduced-motion: reduce) and (max-width: 560px) {
+  .ls-still img { height: 100vh; height: 100svh; }
   .ls .ls-cap:has(h1) { justify-content: flex-end; padding: 0 0 48px; }
   .ls .ls-cap:has(h1) > * { max-width: none !important; }
 }
