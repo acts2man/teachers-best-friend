@@ -53,6 +53,12 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   magic bytes, then calls `saveDocument`.
 - `saveDocument` (`lib/teacher-server.ts:548-614`):
   - uses the server's own key, because the database refuses an upload from a teacher's login (§1.17);
+  - counts the pages (`lib/page-count.ts`). **On 22 Dec 2026 the live site was found refusing every
+    PDF** as unreadable (the last one it had stored was from 8 Sep, before pages were counted): pdf.js looks up its parsing half (`pdf.worker.mjs`) by path at run time, and
+    that file was not in the deployed bundle. It is now imported so the bundler includes it. The
+    counter also hands pdf.js a copy, because pdf.js empties the buffer it is given and the file is
+    stored after it is counted. `tests/pdf-count-deployed.test.mjs` runs the bundle from an empty
+    folder, as the server does; a test run beside `node_modules` cannot see this fault;
   - stores the file in bucket **`teacher-documents`** at `<ownerId>/<id>`;
   - inserts a **`teacher_uploads`** row with `page_count` and `content_sha256`.
 - An insert trigger refuses a row with no hash

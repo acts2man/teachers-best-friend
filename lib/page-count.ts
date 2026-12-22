@@ -26,19 +26,32 @@ export const MAX_PAGES_PER_UPLOAD = 200;
  */
 export async function countPages(mime: string, bytes: ArrayBuffer): Promise<number> {
   if (mime !== "application/pdf") return 1;
+  // The legacy build is the one that runs outside a browser. Outside the try:
+  // a reader that will not load is our fault, and must not be reported to the
+  // teacher as a bad file.
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  // pdf.js does its parsing in a second file that it looks up by path when it
+  // first runs. The bundler cannot see that lookup, so the file was never
+  // deployed and the live site refused EVERY PDF (found 22 Dec 2026). Importing
+  // it here puts it in the bundle; pdf.js checks this global before the path.
+  (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker ??= await import(
+    "pdfjs-dist/legacy/build/pdf.worker.mjs"
+  );
   let numPages: number;
   try {
-    // The legacy build is the one that runs outside a browser. System fonts
-    // are off because nothing here renders anything -- the page count is read
-    // from the document catalog and the file is dropped.
-    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    // System fonts are off because nothing here renders anything -- the page
+    // count is read from the document catalog and the file is dropped.
     const doc = await pdfjs.getDocument({
-      data: new Uint8Array(bytes),
+      // A copy: pdf.js takes the buffer it is given for itself and leaves the
+      // original empty, and the caller still has to store these bytes.
+      data: new Uint8Array(bytes.slice(0)),
       useSystemFonts: false,
     }).promise;
     numPages = doc.numPages;
     await doc.cleanup?.();
-  } catch {
+  } catch (error) {
+    // The kind only: a parser message can quote the file.
+    console.error("PDF page count failed", error instanceof Error ? error.name : typeof error);
     throw new HttpError(
       400,
       "This PDF couldn’t be read. Try exporting it again, or photograph the pages instead.",
