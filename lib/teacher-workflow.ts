@@ -581,14 +581,9 @@ function placeAnswers(text: string, questions: Question[]) {
       (!l.tight ||
         !clear.size ||
         (!taken(l.number) && (!last || !!answerOf(last) || questions.some((q) => q.number === l.number))));
-    // "5g." alone on a line under question 2 is an amount, not question 5 part
-    // g: a lettered number with nothing after it has to come next in order.
-    const amount =
-      !!l?.part &&
-      !l.rest.trim() &&
-      !!last &&
-      l.number !== last.number &&
-      (l.number !== last.number + 1 || labels.some((x) => x && !x.tight && !x.part && x.number === l.number));
+    // "5g." or "5g. of salt" under question 2 is an amount, not question 5 part
+    // g: a new question's lettered parts begin at a.
+    const amount = !!l?.part && !!last && l.number !== last.number && l.part !== "a";
     const sameQuestion = !!l?.part && last?.number === l.number && !last.part;
     if (!isLabel || amount || (sameQuestion && answerOf(last))) {
       if (last) last.parts[last.parts.length - 1] += "\n" + line;
