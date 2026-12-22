@@ -82,8 +82,25 @@ test("answers nobody graded, or graded from a misread, never look like a good sc
   assert.equal(scoreRun(gradeWith(misreads)).misread, 41);
   assert.equal(scoreRun(gradeWith(careful)).misread, 0);
 
-  // A reply the app would refuse stores nothing, and does not stop the scoring.
-  assert.equal(scoreRun(gradeWith(() => ({ groups: [{ nonsense: true }] }))).passed, false);
+  // Part of an answer is a misread too.
+  const half = simulated((t) => ({ verdict: "other", ...({ "1 1/2": { finalAnswer: "1/2" }, "2x − 7": { finalAnswer: "7" }, "2; 3": { finalAnswer: "3" } }[t.final] ?? {}) }));
+  assert.equal(scoreRun(gradeWith(half)).misread, 3);
+
+  // A paper whose reply the app would refuse was not graded: it can never pass, however few it is.
+  for (const bad of [{ groups: [] }, { groups: [{ group: 0, nameSeen: "", responses: [null] }] }, { groups: [{ group: 0, nameSeen: "", responses: [] }] }, { groups: [{ nonsense: true }] }, undefined]) {
+    const g = gradeWith((paper, student) => (student.id === "reading-s6" ? bad : careful(paper, student)));
+    assert.deepEqual(g.ungraded, ["reading-s6"]);
+    const one = scoreRun(g);
+    assert.equal(one.omitted, 3);
+    assert.equal(one.passed, false);
+  }
+  const noVerdicts = gradeWith((paper, student) => {
+    const out = careful(paper, student);
+    if (student.id === "reading-s6") for (const r of out.groups[0].responses) delete r.verdict;
+    return out;
+  });
+  assert.equal(scoreRun(noVerdicts).omitted, 3);
+  assert.equal(consistency([[], []]), null);
 });
 
 test("a live run keeps what was paid for when a request fails, and says so", async () => {

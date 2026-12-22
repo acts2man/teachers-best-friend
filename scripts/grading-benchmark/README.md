@@ -40,7 +40,7 @@ no answer, crossed out, erased, faint, messy, unreadable, reading comprehension,
 | Scored blank when written | The second worst | 0 |
 | Unreadable but settled | A guess presented as certain | report |
 | Right but not marked right | Costs the teacher time only | report |
-| No response | The AI skipped a question or a whole request failed. Never counted as settled rightly | report |
+| No response | The AI skipped a question or a whole request failed. A run with any cannot pass | 0 |
 | Read differently | The text read is not what is on the page. Not scored on its own: a misread wrong answer still reaches the teacher | report |
 | Another student's answer | The text belongs to someone else's paper | report |
 | Same decision in every run | Repeatability | report |

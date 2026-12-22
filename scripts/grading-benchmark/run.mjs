@@ -54,29 +54,34 @@ function request(paper, student, pageCount) {
 }
 
 /** What the app would store for a model output on one student. A reply the app would
- * refuse (no output, or not in the asked-for shape) stores nothing. */
+ * refuse (no output, or not in the asked-for shape) is null: nobody was graded. */
 function store(paper, student, output, pageCount) {
   const { params, w } = request(paper, student, pageCount);
-  let stored;
   try {
-    stored = shared.finalizeAnalysis(params, structuredClone(output), w, []);
+    const stored = shared.finalizeAnalysis(params, structuredClone(output), w, []);
+    return workflow.normalizeRecognizedResponses(paper.assessment, student.id, stored.groups[0].responses);
   } catch {
-    return [];
+    return null;
   }
-  return workflow.normalizeRecognizedResponses(paper.assessment, student.id, stored.groups[0]?.responses ?? []);
 }
 
 /** Grades the whole class with `model(paper, student)` standing in for the AI. */
 export function gradeWith(model) {
   const saved = [];
   const raw = [];
+  const ungraded = [];
   for (const paper of papers)
     for (const student of paper.students) {
       const output = model(paper, student);
-      saved.push(...store(paper, student, output, 2));
-      raw.push(...((Array.isArray(output?.groups) && output.groups[0]?.responses) || []).map((r) => ({ studentId: student.id, questionId: r.questionId })));
+      const stored = store(paper, student, output, 2);
+      if (!stored || !output.groups[0].responses.length) {
+        ungraded.push(student.id);
+        continue;
+      }
+      saved.push(...stored);
+      raw.push(...output.groups[0].responses.map((r) => ({ studentId: student.id, questionId: r.questionId })));
     }
-  return { saved, raw };
+  return { saved, raw, ungraded };
 }
 
 const region = { page: 0, x: 0, y: 0, width: 0, height: 0 };
@@ -127,7 +132,11 @@ async function ask(key, body, wait = 2000) {
       const refusal = content.find((c) => c.type === "refusal");
       if (refusal) return { error: "refused: " + refusal.refusal, usage: d.usage };
       if (d?.status !== "completed") return { error: `reply ${d?.status ?? "unreadable"} ${d?.incomplete_details?.reason ?? ""}`.trim(), usage: d?.usage };
-      return { output: JSON.parse(content.find((c) => c.type === "output_text").text), usage: d.usage };
+      try {
+        return { output: JSON.parse(content.find((c) => c.type === "output_text").text), usage: d.usage };
+      } catch {
+        return { error: "the reply was not readable JSON", usage: d.usage };
+      }
     } catch (e) {
       error = e.message;
     }
@@ -180,8 +189,7 @@ export function scoreOutputs(outputs) {
   const graded = outputs.map((byStudent) => gradeWith((_, student) => byStudent[student.id] ?? { groups: [] }));
   graded.forEach((g, i) => {
     const s = scoreRun(g);
-    const failed = Object.entries(outputs[i]).filter(([, o]) => o.error);
-    if (failed.length) console.log(`\nRun ${i + 1} is INCOMPLETE: no reply for ${failed.map(([id]) => id).join(", ")}. Do not quote its score.`);
+    if (g.ungraded.length) console.log(`\nRun ${i + 1} is INCOMPLETE: nothing usable came back for ${g.ungraded.join(", ")}. Do not quote its score.`);
     report(`Run ${i + 1}`, s);
     for (const m of s.misses) console.log(`      ${m.studentId} Q${m.number} [${m.kind}] key ${m.key} | wrote ${m.wrote} | read ${m.read || "(nothing)"} -> ${m.settled}`);
   });

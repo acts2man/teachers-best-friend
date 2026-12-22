@@ -17,8 +17,8 @@
  *   misattributed    the text read is another student's answer to that question
  *                    and not this student's -- a page or row mixed up
  */
-/** The last number in a text: the model is asked to leave units and working out of a final answer. */
-const bare = (t) => t.replace(/−/g, "-").match(/-?\d*\.?\d+(?:\/\d+)?(?!.*\d)/)?.[0] ?? null;
+/** What is left of "12 cm³" or "36 − 9 = 27" once units and working are out, as the model is asked to do. */
+const bare = (t) => t.replace(/−/g, "-").match(/^(-?[\d.]+) \p{L}.*$|= (-?[\d.]+)$/u)?.slice(1).find(Boolean) ?? null;
 
 export function scoreBenchmark(truth, saved, { sameAnswer, raw }) {
   const totals = { answers: truth.length, right: 0, falseCorrect: 0, falseBlank: 0, unreadableSettled: 0, missedCorrect: 0, omitted: 0, sentToTeacher: 0, misattributed: 0, misread: 0 };
@@ -36,7 +36,7 @@ export function scoreBenchmark(truth, saved, { sameAnswer, raw }) {
     if (t.truth === "unreadable" && settled !== "teacher") problems.push("unreadableSettled");
     if (t.truth === "correct" && settled !== "correct") problems.push("missedCorrect");
     if (settled === "teacher") totals.sentToTeacher++;
-    const reads = (text) => [r?.finalAnswer, r?.answer].some((x) => x?.trim() && (sameAnswer(x, text) || (bare(text) !== null && x.trim().replace(/−/g, "-") === bare(text))));
+    const reads = (text) => sameAnswer(read, text) || read.replace(/−/g, "-") === bare(text);
     if (read && t.final && !reads(t.final) && !reads(t.ink.replace(/~~.*?~~/g, "").trim())) {
       problems.push("misread");
       const others = truth.filter((o) => o.questionId === t.questionId && o.studentId !== t.studentId && o.final);
@@ -62,7 +62,7 @@ export function scoreBenchmark(truth, saved, { sameAnswer, raw }) {
     falseConfident,
     accuracy: totals.answers ? totals.right / totals.answers : 0,
     // The same bars as the in-app replay (lib/regression/score.ts).
-    passed: totals.right / totals.answers >= 0.95 && totals.falseCorrect === 0 && totals.falseBlank === 0,
+    passed: totals.right / totals.answers >= 0.95 && totals.falseCorrect === 0 && totals.falseBlank === 0 && totals.omitted === 0,
     byKind,
     misses,
   };
@@ -73,6 +73,6 @@ export function consistency(runs) {
   if (runs.length < 2) return null;
   const key = (r) => (r.confidence < 50 ? "teacher" : r.correct ? "correct" : r.match === 0 && !r.answer.trim() ? "blank" : "wrong");
   const at = runs.map((run) => new Map(run.map((r) => [r.studentId + "|" + r.questionId, key(r)])));
-  const ids = [...at[0].keys()];
-  return ids.filter((id) => at.every((m) => m.get(id) === at[0].get(id))).length / ids.length;
+  const ids = [...new Set(at.flatMap((m) => [...m.keys()]))];
+  return !ids.length ? null : ids.filter((id) => at.every((m) => m.get(id) === at[0].get(id))).length / ids.length;
 }
