@@ -14,7 +14,7 @@
  * gone; an export that quietly named files that no longer exist would be worse
  * than one that says so.
  *
- * No imports beyond a type, so the test can bundle it on its own.
+ * Imports only a type and a text helper, so the test can bundle it on its own.
  */
 import { plainCell } from "./csv-safe";
 import type { Workspace } from "@/lib/teacher-types";
