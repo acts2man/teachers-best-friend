@@ -118,8 +118,10 @@ math grader, it reads the whole page image, which can show a name the student wr
 
 **Importing a roster from a photo or PDF.** If you photograph a class roster, or upload one
 as a PDF, to add students to a class, that file is sent to the AI provider so it can read the
-names on it. You check the names before any are saved. The file is not sent with student
-work, and we delete it once the names are read. You can avoid sending it: importing a
+names on it. You check the names before any are added to the class; the list the AI read is
+held for delivery and cleared 48 hours after the scan. The file is not sent with student
+work. We delete it once the names are read, and if that deletion fails, automatically
+14 days after upload. You can avoid sending it: importing a
 spreadsheet, or typing or pasting names, does not use the AI provider.
 
 ### 3.3 Collected automatically

@@ -121,8 +121,10 @@ class list. Neither is sent any name as text.
 
 **Importing a roster from a photo or PDF.** If a teacher photographs a class roster, or
 uploads one as a PDF, to add students to a class, that file is sent to the AI provider so it
-can read the names on it. The teacher checks the names before any are saved. The file is not
-sent with student work, and we delete it once the names are read. A district that does not
+can read the names on it. The teacher checks the names before any are added to the class; the
+list the AI read is held for delivery and cleared 48 hours after the scan. The file is not
+sent with student work. We delete it once the names are read, and if that deletion fails,
+automatically 14 days after upload. A district that does not
 want this can direct teachers to import a spreadsheet, or type or paste the names or labels
 instead; none of those use the AI provider.
 
