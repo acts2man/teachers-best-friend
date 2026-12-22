@@ -103,8 +103,21 @@ export function providerEffort(effort: ReasoningEffort | "minimal"): ReasoningEf
 export type ResponsesUsage = {
   input_tokens?: number;
   output_tokens?: number;
-  input_tokens_details?: { cached_tokens?: number };
+  input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
 };
+
+/**
+ * Input tokens as they are billed. `cached` is billed at the cheap rate. From
+ * GPT-5.6 on, storing a prompt in the provider's cache (automatic over 1,024
+ * tokens) costs 1.25x the input rate, so each stored token counts as 1.25 in
+ * `fresh`: the cost and the daily caps then follow the invoice, not 80% of it.
+ * https://developers.openai.com/api/docs/guides/prompt-caching (read 2026-12-22)
+ */
+export function billedInput(usage: ResponsesUsage | undefined): { fresh: number; cached: number } {
+  const cached = usage?.input_tokens_details?.cached_tokens ?? 0;
+  const written = usage?.input_tokens_details?.cache_write_tokens ?? 0;
+  return { fresh: Math.round((usage?.input_tokens ?? 0) - cached + written * 0.25), cached };
+}
 
 export type ResponsesResult = {
   status?: string;
