@@ -753,44 +753,56 @@ function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
  * are both money, and "45 m" is minutes as often as metres. */
 const plainUnit = (q: Quantity | null) => (q?.unit.startsWith("$") ? "$" : (q?.unit ?? ""));
 
+/** The amounts written in an answer and its working: "3 ft = 36 in" has two,
+ * "A = 12 cm², P = 14 cm" too. The last one is the answer. */
+function amounts(s: string): Quantity[] {
+  return [s, ...s.split(/=|;|,(?!\d{3}(?!\d))|\band\b/i)].map(quantity).filter((q) => q !== null);
+}
+
 /** The wrong unit in one part of an answer, or "" when it names none. */
 function wrongUnitIn(written: string, key: string): string {
-  const k = quantity(key) ?? quantity(key.slice(key.lastIndexOf("=") + 1));
-  const ku = plainUnit(k);
-  if (!k || !ku) return "";
-  // "3 ft = 36 in" for 3 ft, "3 × 2 × 2 = 12 m³": the working is read too, and
-  // the key's own answer anywhere in it settles it.
-  const steps = [written, ...written.split("=")].map(quantity).filter((q) => q !== null);
-  if (steps.some((q) => plainUnit(q) === ku && near(q.value, k.value))) return "";
-  const last = quantity(written) ?? quantity(written.slice(written.lastIndexOf("=") + 1));
-  const u = plainUnit(last);
-  if (!last || !unitsConflict(u, ku)) return "";
-  if ((u === "m" && ku === "min") || (u === "min" && ku === "m")) return "";
-  // "50 cents" for $0.50 is the same money; "5 cents" for $5 is not.
-  if (u === "¢" && ku === "$" && near(last.value / 100, k.value)) return "";
-  if (u === "$" && ku === "¢" && near(last.value * 100, k.value)) return "";
-  return last.unit;
+  const keys = amounts(key).filter((k) => plainUnit(k));
+  const said = amounts(written);
+  // The key's own answer anywhere in what was written settles it.
+  if (!keys.length || said.some((q) => keys.some((k) => plainUnit(q) === plainUnit(k) && near(q.value, k.value)))) return "";
+  const last = said[said.length - 1];
+  const u = last ? plainUnit(last) : "";
+  const conflicts = (k: Quantity) => {
+    const ku = plainUnit(k);
+    if (!unitsConflict(u, ku)) return false;
+    // Minutes are written "m" too.
+    if ((u === "m" && ku === "min") || (u === "min" && ku === "m")) return false;
+    // "50 cents" for $0.50 is the same money; "5 cents" for $5 is not.
+    if (u === "¢" && ku === "$") return !near(last.value / 100, k.value);
+    if (u === "$" && ku === "¢") return !near(last.value * 100, k.value);
+    return true;
+  };
+  return keys.every(conflicts) ? last.unit : "";
+}
+
+/** The parts of an answer, by the name each gives itself: "(b) 20 cm² (a) 12
+ * cm", "A = 5 cm²; P = 12 cm". Without names they stay as written. */
+function namedParts(s: string): string[] {
+  const letters = [...s.matchAll(/\(([a-h])\)/gi)].map((m) => m[1]);
+  const texts = s.split(/;|\([a-h]\)/i).map((p) => p.trim()).filter(Boolean);
+  const names = letters.length ? letters : texts.map((t) => t.match(/^([a-z]+)\s*=/i)?.[1] ?? "");
+  if (names.length !== texts.length || names.some((n) => !n) || new Set(names).size !== names.length) return texts;
+  return texts.map((t, i) => ({ t, name: names[i] })).sort((x, y) => (x.name < y.name ? -1 : 1)).map((x) => x.t);
 }
 
 /**
  * The unit the student wrote when it is not the key's: "m^3" in "12 m³" for
- * "12 cm³", and "" when nothing is wrong. Read from everything written, because
- * the final answer comes back with its units removed. A unit missing on either
- * side is not a difference.
+ * "12 cm³", "; cm" when only the second part is wrong, and "" when nothing is.
+ * Read from everything written, because the final answer comes back with its
+ * units removed. A unit missing on either side is not a difference.
  */
 export function wrongUnit(written: string | undefined, key: string | undefined): string {
   if (!written || !key) return "";
-  const parts = (s: string) => {
-    const letters = [...s.matchAll(/\(([a-h])\)/gi)].map((m) => m[1].toLowerCase());
-    const texts = s.split(/;|\([a-h]\)/i).map((p) => p.trim()).filter(Boolean);
-    // "(b) 20 cm² (a) 12 cm": each part says which it is.
-    if (letters.length !== texts.length || new Set(letters).size !== letters.length) return texts;
-    return texts.map((t, i) => [letters[i], t]).sort((x, y) => (x[0] < y[0] ? -1 : 1)).map((x) => x[1]);
-  };
-  const pw = parts(written);
-  const pk = parts(key);
+  const pw = namedParts(written);
+  const pk = namedParts(key);
   if (pk.length < 2 || pw.length !== pk.length) return wrongUnitIn(written, key);
-  return pw.map((p, i) => wrongUnitIn(p, pk[i])).filter(Boolean).join("; ");
+  const wrong = pw.map((p, i) => wrongUnitIn(p, pk[i]));
+  return wrong.some(Boolean) ? wrong.join("; ") : "";
 }
 
 type Listed = { label: string; value: number };

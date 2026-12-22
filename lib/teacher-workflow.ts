@@ -547,10 +547,20 @@ export function repeatedNumbers(questions: Question[]): number[] {
  * Numbered answers as typed or pasted: "1. 238", "Q2: 15", "3a. 5" and "3b. 7"
  * (one question, two parts). Text on the next line belongs to the answer above.
  */
-export function parseAnswerKey(text: string, questions: Question[]) {
+export function parseAnswerKey(text: string, questions: Question[]): Record<string, string> {
+  return placeAnswers(text, questions).answers;
+}
+
+/** Numbers several questions share that were typed but not once for each, so
+ * their answers were placed nowhere. */
+export function unplacedNumbers(text: string, questions: Question[]): number[] {
+  return placeAnswers(text, questions).unplaced;
+}
+
+function placeAnswers(text: string, questions: Question[]) {
   const lines = text.split(/\r\n?|\n/);
   const labels = lines.map((line) => {
-    const m = line.match(/^\s*(?:Q(?:uestion)?\s*)?(\d+)(?:([.):-])|\s*([a-h])[.):])\s*(.*)$/i);
+    const m = line.match(/^\s*(?:Q(?:uestion)?\s*)?(\d+)(?:([.):-])|([a-h])[.):](?!m\b))\s*(.*)$/i);
     if (!m) return null;
     // "3.14" and "3-4" can be question 3 without a space, or an answer.
     const tight = !!m[2] && m[2] !== ")" && /^\s*\d+[.:-]\d/.test(line);
@@ -558,20 +568,26 @@ export function parseAnswerKey(text: string, questions: Question[]) {
   });
   const entries: { number: number; part: string; parts: string[] }[] = [];
   const answerOf = (e: { parts: string[] }) => e.parts.map((p) => p.trim()).join("; ");
-  const anyClear = labels.some((l) => l && !l.tight);
+  const clear = new Set(labels.flatMap((l) => (l && !l.tight ? [l.number] : [])));
   lines.forEach((line, i) => {
     const last = entries[entries.length - 1];
     const l = labels[i];
-    // With other lines written clearly, a tight one is a question when it comes
-    // before the next clear number, is not taken, and the one above has an answer.
-    const next = labels.slice(i + 1).find((x) => x && !x.tight);
+    const taken = (n: number) => clear.has(n) || entries.some((e) => e.number === n);
+    // Among lines written clearly, a tight one is a question unless its number
+    // is written elsewhere ("2." then "3.14", with a "3." further down) or the
+    // question above still waits for an answer and no question has the number.
     const isLabel =
       !!l &&
       (!l.tight ||
-        !anyClear ||
-        ((!last || !!answerOf(last)) && !entries.some((e) => e.number === l.number) && (!next || l.number < next.number)));
-    if (!isLabel) {
+        !clear.size ||
+        (!taken(l.number) && (!last || !!answerOf(last) || questions.some((q) => q.number === l.number))));
+    const sameQuestion = !!l?.part && last?.number === l.number && !last.part;
+    if (!isLabel || (sameQuestion && answerOf(last))) {
       if (last) last.parts[last.parts.length - 1] += "\n" + line;
+    } else if (sameQuestion) {
+      // "2." on its own, then "2a. 5".
+      last.part = l.part;
+      last.parts = [l.rest];
     } else if (l.part && last?.number === l.number && last.part && last.part < l.part) {
       // "2b" after "2a" is the next answer to question 2, not a new question.
       last.part = l.part;
@@ -579,8 +595,10 @@ export function parseAnswerKey(text: string, questions: Question[]) {
     } else entries.push({ number: l.number, part: l.part, parts: [l.rest] });
   });
   const answers: Record<string, string> = {};
+  const unplaced: number[] = [];
   for (const number of new Set(entries.map((e) => e.number))) {
-    const given = entries.filter((e) => e.number === number && e.parts.some((p) => p.trim()));
+    const written = entries.filter((e) => e.number === number);
+    const given = written.filter((e) => e.parts.some((p) => p.trim()));
     const asked = questions.filter((q) => q.number === number);
     if (!given.length || !asked.length) continue;
     if (asked.length === 1) {
@@ -590,10 +608,11 @@ export function parseAnswerKey(text: string, questions: Question[]) {
     // Several questions share this number: matched in order when there is an
     // answer for each ("2a" and "2b" for two question 2s), and left for the
     // teacher otherwise.
-    const each = given.length === 1 ? given[0].parts.map((p) => p.trim()) : given.map(answerOf);
+    const each = written.length === 1 ? written[0].parts.map((p) => p.trim()) : written.map(answerOf);
     if (each.length === asked.length) asked.forEach((q, i) => each[i] && (answers[q.id] = each[i]));
+    else unplaced.push(number);
   }
-  return answers;
+  return { answers, unplaced };
 }
 
 /**
@@ -1343,7 +1362,7 @@ export function answerKey(answer: string) {
 
 /** How a wrong-unit group reads: "12 m³". Several parts show what was written. */
 const unitLabel = (final: string, unit: string, written: string) =>
-  unit.includes(";") || final.includes(";") ? written : final + " " + unit.replace("^2", "²").replace("^3", "³");
+  unit.includes(";") || final.includes(";") ? written : /[a-z°$%¢]/i.test(final) ? final : final + " " + unit.replace("^2", "²").replace("^3", "³");
 
 /**
  * Every distinct answer given to one question, with the students who gave it.

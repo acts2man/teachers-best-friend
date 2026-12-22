@@ -846,6 +846,9 @@ unassigned is always allowed.
     the same way. The unit is also read from everything the student wrote (`wrongUnit`),
     because the model is asked to leave units out of `finalAnswer`; an answer with a wrong
     unit gets its own group, so credit for "12 cm³" never reaches "12 m³".
+    Pasted keys and typed student answers share one reader (`parseAnswerKey`). When a test
+    uses a number twice and the text does not give one answer for each, none is placed and
+    the screen says so (`unplacedNumbers`).
   - A `match` that read no answer ("", "?", "[unreadable]") and a `blank` that came with an
     answer both contradict themselves, so both are Unsure, with the text kept (`readText`).
   - A question that is missing, reported twice, or short of parts becomes Unsure

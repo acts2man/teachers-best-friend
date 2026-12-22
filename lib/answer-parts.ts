@@ -32,8 +32,13 @@ export function partsRead(final: string): number {
 export function partsInOrder(q: { answerParts?: number; text?: string }): boolean {
   if (expectedParts(q) < 2) return false;
   const text = q.text ?? "";
-  const oneSet = /\b(solve|solutions?|zeros|zeroes|roots|x-intercepts|factors|any order)\b/i.test(text);
-  return !oneSet || /\(?\b[a-d][.)]\s|\b(systems?|each|both)\b/i.test(text);
+  const oneSet = /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|factors|any order|both (answers|values))\b|\bzero\(s\)/i.test(text);
+  if (!oneSet) return true;
+  const several =
+    /\ba[.)][^]*\bb[.)]|\b1[.)][^]*\b2[.)]|\b(systems?|each)\b|\bfor [a-z],? and [a-z]\b/i.test(text) ||
+    // Two equations: "x + y = 0 and x − y = 8", not the blank in "x = ___".
+    (text.match(/=\s*[^\s_?=]/g) ?? []).length > 1;
+  return several;
 }
 
 /**
