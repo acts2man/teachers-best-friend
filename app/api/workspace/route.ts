@@ -17,6 +17,7 @@ import {
   deleteAllDocuments,
 } from "@/lib/teacher-server";
 import { createDemoWorkspace } from "@/lib/teacher-data";
+import { withOnboarding } from "@/lib/onboarding";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Workspace } from "@/lib/teacher-types";
 import { alertClassroomSize } from "@/lib/platform-alerts";
@@ -102,7 +103,9 @@ const dataSchema = z.object({
 /** A new teacher's workspace: the demo, in the school year they chose at
  * sign-up (stored on the account as school_year; lib/school-year.ts). */
 async function firstWorkspace(id: string): Promise<Workspace> {
-  const workspace = createDemoWorkspace();
+  // "new" is what opens the welcome (lib/onboarding.ts). Set only here, so a
+  // teacher who already had an account is never sent through it.
+  const workspace = withOnboarding(createDemoWorkspace(), "new");
   if (!hasSupabaseConfig()) return workspace;
   try {
     const { data } = await supabaseAdmin().auth.admin.getUserById(id);

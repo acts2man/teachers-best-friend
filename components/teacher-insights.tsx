@@ -1785,7 +1785,7 @@ export function StudentsView() {
               (students.length === 1 ? " student" : " students")
             }
           >
-            <Action onClick={() => setAdd(true)}>
+            <Action tour="add-students" onClick={() => setAdd(true)}>
               <Plus size={17} />
               Add students
             </Action>
@@ -1845,6 +1845,7 @@ export function StudentsView() {
           </AlertDialog>
           <div
             className="student-view-switch"
+            data-tour="student-views"
             role="group"
             aria-label="Student mastery view"
           >
@@ -1928,6 +1929,7 @@ export function StudentsView() {
                     <button
                       className="panel student-card"
                       key={s.id}
+                      data-tour={s.id === filtered[0].id ? "student-card" : undefined}
                       onClick={() => go("/students?id=" + s.id)}
                     >
                       <div>

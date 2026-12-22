@@ -199,6 +199,7 @@ export function ClassesView() {
             <section
               className={"panel class-card " + (active ? "active" : "")}
               key={c.id}
+              data-tour={active ? "class-card" : undefined}
             >
               <header>
                 <span className="soft-icon">
@@ -252,6 +253,7 @@ export function ClassesView() {
               </div>
               <footer>
                 <Action
+                  tour={active ? "open-roster" : undefined}
                   variant={active ? "secondary small" : "small"}
                   disabled={busy}
                   onClick={() => open(c)}
