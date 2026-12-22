@@ -78,6 +78,7 @@ cannot work or their records are wrong. The incident lead owns it too.
 | The site does not load | Netlify: latest deploy and status page | Publish the previous deploy in Netlify |
 | It loads, but classrooms do not open or save | Supabase: project health, then `/api/monitor` | If a query is stuck, restart the database. The app reconnects by itself |
 | Grading fails for everyone | OpenAI: balance, limits and status page | Add credit or raise the limit. A failed run is not charged to the teacher |
+| Grading says "We couldn't start this just now" for everyone | Admin dashboard: the spending check failed. Then Supabase: logs for `spend_gate` | Restore the function from the newest migration that defines it |
 | Grading is paused for everyone | Admin dashboard: daily spend ceiling | Decide whether the day was real use before raising it |
 | Records are missing or wrong | **Stop. Change nothing.** Write down the time it started | Restore, below |
 

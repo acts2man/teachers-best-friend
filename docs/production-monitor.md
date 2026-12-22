@@ -57,6 +57,7 @@ Notifications → "Participating, @mentions and custom" → Email ticked.
 | Errors logged by the app (last 24h) | 10 or more rows in `app_events` (browser errors, failed API calls, AI or sync failures). Any signed-in account can write these, and a save conflict from a second device counts, so one is not an outage. | Read the rows in `app_events` (Supabase) for the message and route. |
 | AI account out of credit | Every AI run fails until it is topped up. | Add credit at OpenAI, then acknowledge the alert on the admin dashboard. |
 | Daily AI spend ceiling reached | All scans are paused until midnight Pacific. | Decide whether the day was real use. The ceiling is on the admin dashboard. Acknowledge the alert. |
+| AI runs refused because the spending check failed | The app could not read today's spending, so it refused to start a run rather than spend unchecked. Nothing was charged. | Check Supabase is healthy and that `spend_gate` exists. If teachers can grade again, acknowledge the alert. |
 | A classroom close to its size limit | One teacher's classroom is over 12 MB; past 18 MB their saves are refused. | See "Size warning" in `docs/system-map.md` §1.8. Acknowledge the alert once someone owns it. |
 | Database checks are not set up | `MONITOR_TOKEN` is set on GitHub but not on Netlify. | Set both or neither. |
 | Monitor token rejected | The two `MONITOR_TOKEN` values differ. | Set the same value in both places, redeploy Netlify. |

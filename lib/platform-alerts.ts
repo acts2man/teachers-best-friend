@@ -18,7 +18,8 @@ export type AlertKind =
   | "platform_cost_cap"
   | "teacher_cost_cap"
   | "teacher_burst_cap"
-  | "classroom_size";
+  | "classroom_size"
+  | "spend_check_failed";
 
 /**
  * Files an alert. Never throws; false when it could not be filed.
@@ -117,6 +118,19 @@ export async function alertTeacherCap(
     `A teacher reached their $${cap.toFixed(2)} daily safety limit.`,
     { teacher_id: teacherId, cap_usd: cap, spent_usd: spent },
     `teacher_cost_cap:${teacherId}:${pacificDay()}`,
+  );
+}
+
+/**
+ * The check on the daily money ceilings gave no answer, so a run was refused
+ * (lib/spend-gate.ts). If it goes on, nobody can grade.
+ */
+export async function alertSpendCheckFailed(code: string): Promise<void> {
+  await recordAlert(
+    "spend_check_failed",
+    "The daily spending check could not be read, so an AI run was refused. If this goes on, no teacher can grade.",
+    { code },
+    `spend_check_failed:${pacificDay()}`,
   );
 }
 
