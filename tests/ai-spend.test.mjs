@@ -124,7 +124,7 @@ test("the spend page renders the 66-page set as one row with its test, pages, ca
   const { createRequire } = await import("node:module");
   const require = createRequire(import.meta.url);
   const { build } = await import("esbuild");
-  const stubbed = /^(@\/lib\/supabase-admin|next\/link)$/;
+  const stubbed = /^(@\/lib\/supabase-admin|@\/lib\/admin-gate|next\/link)$/;
   const r = await build({
     entryPoints: ["app/admin/usage/spend/page.tsx"], bundle: true, platform: "node", format: "cjs", write: false, jsx: "automatic",
     external: ["react", "react-dom"],
@@ -135,6 +135,8 @@ test("the spend page renders the 66-page set as one row with its test, pages, ca
   const stubs = {
     // Node-mode interop: the module itself is the default export.
     "next/link": ({ href, children }) => require("react").createElement("a", { href }, children),
+    // An administrator; the page checks that itself (admin-pages-gate.test.mjs).
+    "@/lib/admin-gate": { requireAdmin: async () => ({ id: "admin", email: "" }) },
     "@/lib/supabase-admin": { getSpendPage: async () => ({ items, next: 50, titles: new Map([["test-1", "Unit 3 quiz"]]), emails: new Map(), totalCalls: 45 }) },
   };
   const m = { exports: {} };

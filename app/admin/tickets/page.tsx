@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import Link from "next/link";
 import { getTickets, supabaseAdmin, type SupportMessage } from "@/lib/supabase-admin";
 import { replyTicket, setTicketPriority } from "@/app/admin/actions";
@@ -12,6 +13,7 @@ function planPill(planId: string | null, planName: string | null, priceCents: nu
 }
 
 export default async function TicketsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  await requireAdmin();
   const { status } = await searchParams;
   const tickets = await getTickets(status || undefined);
   const open = tickets.filter((t) => ["open", "escalated"].includes(t.status));

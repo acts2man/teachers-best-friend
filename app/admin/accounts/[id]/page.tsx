@@ -4,13 +4,14 @@ import { Eye } from "lucide-react";
 import { getAccount, getTeacherScans, getTeacherAudit, getPipeline, getCostBreakdown, supabaseAdmin } from "@/lib/supabase-admin";
 import { setPlan, setStatus, setAdminRole, setAppManagerRole, resetTeacher, addInternalNote, clearFailedScans, deleteAccount } from "@/app/admin/actions";
 import { startImpersonation } from "@/lib/impersonation-actions";
-import { currentIsAppManager, currentCanGrantAppManager } from "@/lib/admin-gate";
+import { currentIsAppManager, currentCanGrantAppManager, requireAdmin } from "@/lib/admin-gate";
 import { groupSpend, spendHref } from "@/lib/ai-spend";
 import { fmtUsd, fmtBytes, fmtRel, fmtDate, fmtCents, fmtPerScan, fmtInt, stageInfo, modelLabel, describeAudit } from "@/components/admin/format";
 
 const TARGET_COST_PER_SCAN = 0.01;
 
 export default async function AccountDetail({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const [a, scans, audit, { models }, breakdown, appManager, canGrantAppManager] = await Promise.all([getAccount(id), getTeacherScans(id), getTeacherAudit(id), getPipeline(), getCostBreakdown({ teacherId: id }), currentIsAppManager(), currentCanGrantAppManager()]);
   if (!a) notFound();

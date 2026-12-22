@@ -25,7 +25,8 @@ async function getSessionUserId(): Promise<string | null> {
 export type AdminIdentity = { id: string; email: string };
 
 /**
- * Call at the top of every admin page and server action.
+ * Call FIRST in every admin page and server action, before anything is read.
+ * tests/admin-pages-gate.test.mjs fails if a page under app/admin does not.
  * Redirects non-admins away. The check is the database's is_admin()
  * function, so a user cannot become admin by editing their own profile —
  * the profiles trigger blocks self-writes to that column.

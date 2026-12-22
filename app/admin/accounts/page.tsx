@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import Link from "next/link";
 import { getAccounts, type AdminAccount } from "@/lib/supabase-admin";
 import { fmtUsd, fmtBytes, fmtRel } from "@/components/admin/format";
@@ -5,6 +6,7 @@ import { fmtUsd, fmtBytes, fmtRel } from "@/components/admin/format";
 type Search = { q?: string; filter?: string; sort?: string };
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireAdmin();
   const sp = await searchParams;
   const all = await getAccounts();
 
