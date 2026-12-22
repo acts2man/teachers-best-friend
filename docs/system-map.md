@@ -1380,7 +1380,7 @@ Where a small change has the widest effect, roughly in order.
   not tint it. The tab icon is `public/brand/gradelume-favicon.png`; home-screen icons are in
   `public/icons/`. Guard: `tests/brand-logo.test.mjs`.
 - Only the logo changed. The written name is still "A Teacher's Best Friend" in page titles, the
-  home-screen label, printed footers, the student report, the data export and the legal pages.
+  installed app's name (its home-screen label is "Best Friend"), printed footers, the student report, the data export and the legal pages.
 
 ---
 
