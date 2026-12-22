@@ -80,6 +80,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ClassSuperGrid } from "./class-super-grid";
 import { classSuperGrid, classCommonErrors, preteachFocus, superGridCellErrors, weakestStandard } from "@/lib/super-grid";
 import { score4Text } from "@/lib/grading-mode";
+import { studentObservation } from "@/lib/read-notes";
 import { schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { catalogFor } from "@/lib/teacher-catalog";
 import {
@@ -452,7 +453,9 @@ export function ReteachView() {
           !r.correct &&
           assessment.questions.some((q) => q.id === r.questionId && q.standard === standardCode),
       )
+      // The app's own "check the original work" notes are not a gap to teach to.
       .map((r) => r.misconception)
+      .map(studentObservation)
       .filter(Boolean);
     return [...new Set(observed)].join("; ");
   };
@@ -640,7 +643,8 @@ export function ReteachView() {
       // mistake for the focus (review of #219 round 2). No new Lesson field.
       notes: focusText.trim(),
       date,
-      completed: false,
+      // Editing a lesson that was already taught does not un-teach it.
+      completed: savedCopy?.completed ?? false,
       studentIds: group.map((s) => s.id),
       origin: custom ? (edited ? "edited" : "ai") : "template",
       ...(custom ? { custom } : {}),

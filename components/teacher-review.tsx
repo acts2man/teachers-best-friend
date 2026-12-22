@@ -7,6 +7,7 @@ import { uploadFile } from "@/lib/upload-client";
 import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import { REQUIRE_CONFIRM_MATCHES } from "@/lib/grading-settings";
+import { READ_NOTES } from "@/lib/read-notes";
 import { analyzeRequest } from "@/lib/analyze-client";
 import {
   ArrowRight,
@@ -63,6 +64,7 @@ import {
   studentReport,
   studentReview,
   standardAverage4,
+  pointsOf,
   pointsText,
   withReteachGroup,
   confirmedGradesAtRisk,
@@ -846,7 +848,7 @@ function AnswerGroupCard({
     .slice(0, 3);
   const decidedLabel = isSbg(a)
     ? "Score " + score4OfMatch(g.match).score + (score4OfMatch(g.match).converted ? " (converted — check)" : "")
-    : pointsText((Math.round(g.match) / 100) * worth) + " of " + pointsText(worth) + " points";
+    : pointsText(pointsOf(Math.round(g.match), worth)) + " of " + pointsText(worth) + " points";
   const fullCredit = g.verified && Math.round(g.match) >= 100;
   const together = g.unsure ? [] : responses;
 
@@ -968,7 +970,7 @@ function AnswerGroupCard({
           sbg={isSbg(a)}
           busy={busy}
           label={g.answer || (g.alone ? "read as blank" : "blank")}
-          initial={g.verified ? (Math.round(g.match) / 100) * worth : null}
+          initial={g.verified ? pointsOf(Math.round(g.match), worth) : null}
           who={together.length === 1 ? "this student" : "all " + together.length}
           onGive={(points) => onGrade(points, errorType, together.map((r) => r.id))}
         >
@@ -1028,7 +1030,7 @@ function AnswerGroupCard({
                     sbg={isSbg(a)}
                     busy={busy}
                     label={r.answer || "blank"}
-                    initial={r.verified ? (responseMatch(r) / 100) * worth : null}
+                    initial={r.verified ? pointsOf(responseMatch(r), worth) : null}
                     who="this student"
                     onGive={(points) => onGradeOne(r.id, points, errorType)}
                   />
@@ -1750,7 +1752,7 @@ export function StudentResponseReview({
         match: 0,
         confidence: 100,
         verified: false,
-        misconception: "Compare this answer with the teacher key before confirming.",
+        misconception: READ_NOTES.compare,
       }));
       await onSave(
         captured.length

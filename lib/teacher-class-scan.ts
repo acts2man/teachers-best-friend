@@ -8,6 +8,7 @@ import { classroomColors } from "./teacher-data";
 import { ensureDistinctNames, isNameSuffix } from "./teacher-classes";
 import { expectedParts, partsRead } from "./answer-parts";
 import { sameReading } from "./math-answer";
+import { pagesDifferNote } from "./read-notes";
 import { localDateString, withDateGiven } from "./school-year";
 
 /** One question's graded response as read off a scanned page, before it is
@@ -1205,7 +1206,7 @@ export function mergeSplitGroups(
       match: undefined,
       confidence: 0,
       verified: false,
-      misconception: "Two pages of this student were read with different answers (" + ra + " / " + rb + "). Check both pages.",
+      misconception: pagesDifferNote(ra, rb),
     };
   });
   return [...merged, ...byQuestion.values()];

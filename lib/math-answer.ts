@@ -55,10 +55,27 @@ function fromLatex(raw: string): string {
   return s.replace(/\\[,;:! ]/g, "");
 }
 
+/** "1½" as "1 ½". NFKC alone turns it into "11/2", an answer nobody wrote. */
+const spaceFractions = (s: string) => s.replace(/(\d)\s*([\u00BC-\u00BE\u2150-\u215E])/g, "$1 $2");
+
+/**
+ * "1 1/2" as "(1+1/2)": a mixed number is the whole part plus the fraction.
+ *
+ * Without this the space was simply dropped, so "1 1/2" read as 11/2: a right
+ * answer of 3/2 or 1.5 went to Unsure as "the value differs", and 11/2 passed
+ * for 1 1/2. Only a proper fraction after a whole number that is not part of
+ * something else ("x^2 1/2", "2.1 1/2" are left alone). A minus in front stays
+ * in front of the bracket, so "-1 1/2" is -1.5.
+ */
+const mixedNumbers = (s: string) =>
+  s.replace(/(^|[^\w.^)/\s]|[^\w.^)/\s]\s+|[a-z]\s*[=:]\s*|\b(?:is|or|and)\s+)(\d+)\s+(\d+)\s*\/\s*(\d+)(?![\w.^/(])/gi, (all, before, whole, n, d) =>
+    Number(n) < Number(d) ? `${before}(${whole}+${n}/${d})` : all,
+  );
+
 /** Characters people and models use that mean the same thing. */
 function canonical(raw: string): string {
   return (
-    fromLatex(raw)
+    spaceFractions(fromLatex(raw))
       // Superscripts first: NFKC below would turn x² into "x2".
       .replace(/\u00B2/g, "^2")
       .replace(/\u00B3/g, "^3")
@@ -88,7 +105,7 @@ function canonical(raw: string): string {
  * answer itself, sign included, is kept.
  */
 export function finalAnswer(raw: string): string {
-  let s = canonical(raw);
+  let s = mixedNumbers(canonical(raw));
   // "x is 5" says "x = 5": cut at "is" below, it was just "x", so "x is 5"
   // and "x is 6" read as the same answer (gap G14).
   s = s.replace(/^\s*([a-z])\s+is\s+(?=[-+\d.($])/, "$1 = ");
@@ -303,8 +320,7 @@ function pairedParts(a: string, b: string): [string, string][] | null {
  * are different answers.
  */
 function bare(raw: string): string {
-  return fromLatex(raw)
-    .normalize("NFKC")
+  return mixedNumbers(spaceFractions(fromLatex(raw)).normalize("NFKC").replace(/\u2044/g, "/"))
     .replace(/[\u2212\u2012\u2013\u2014\u2010\uFE63\uFF0D]/g, "-")
     .replace(/\u2264/g, "<=")
     .replace(/\u2265/g, ">=")
@@ -406,8 +422,8 @@ export function sameReading(a: string, b: string): boolean {
   // product of two variables.
   const mathy = (s: string) => /[\d+\-*/^]/.test(s) && !/[a-z]{2,}/i.test(s.replace(/sqrt|pi/gi, ""));
   if (!mathy(a) || !mathy(b)) return false;
-  const fa = canonical(a).replace(/\s+/g, "");
-  const fb = canonical(b).replace(/\s+/g, "");
+  const fa = mixedNumbers(canonical(a)).replace(/\s+/g, "");
+  const fb = mixedNumbers(canonical(b)).replace(/\s+/g, "");
   if (/[[\]{}]/.test(a + b)) return false;
   return fa === fb || sameValue(fa, fb) === true;
 }
@@ -516,7 +532,7 @@ function provablyDifferentSingle(a: string, b: string): boolean {
 
 /** Plain text: Unicode minus and dashes as "-", superscripts as ^2/^3, lower case. */
 function plain(raw: string): string {
-  return fromLatex(raw)
+  return spaceFractions(fromLatex(raw))
     .replace(/\\pm(?![a-zA-Z])/g, "±")
     .replace(/\^\s*\\circ|\\circ|\\degree/g, "°")
     .replace(/\\%/g, "%")
@@ -524,6 +540,7 @@ function plain(raw: string): string {
     .replace(/²/g, "^2")
     .replace(/³/g, "^3")
     .normalize("NFKC")
+    .replace(/\u2044/g, "/")
     .replace(/[−‒–—‐﹣－]/g, "-")
     .replace(/\+\/-|\+-(?=\s*\d)/g, "±")
     .replace(/\s+/g, " ")
@@ -602,10 +619,18 @@ function unitOf(words: string): string {
  * quantity: "5 more than x", "3 times as many", "2 and 3". */
 const NOT_A_QUANTITY = /\b(than|more|less|fewer|times|plus|minus|of|or|and|is|are|was|were|equals?|over|by|to|from|each|not|no|between|remainder|r)\b/;
 
-/** A number with thousands commas, a decimal, or a fraction "3/4". */
-const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:/\d+)?|\.\d+`;
+/** A number with thousands commas, a decimal, a fraction "3/4", or a mixed
+ * number "1 1/2". */
+const NUMBER = String.raw`\d+ \d+/\d+|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:/\d+)?|\.\d+`;
 
 function numberValue(text: string): number {
+  // Over one denominator, so 1 1/3 is exactly the number 4/3 is. "2 5/3" is
+  // not how a mixed number is written: not a number here (NaN).
+  const mixed = text.match(/^(\d+) (\d+)\/(\d+)$/);
+  if (mixed) {
+    const [w, n, d] = mixed.slice(1).map(Number);
+    return n < d ? (w * d + n) / d : NaN;
+  }
   const [n, d] = text.replace(/,/g, "").split("/");
   return d === undefined ? Number(n) : Number(n) / Number(d);
 }
@@ -625,6 +650,9 @@ function quantity(raw: string): Quantity | null {
   if (!m) return null;
   const [, sign1, dollar, sign2, num, symbol, after = ""] = m;
   if (sign1 && sign2) return null;
+  // "10^2", "4!": the number is only the start of the value. Read as 10 it made
+  // "10" pass for "10^2" and put "2^3" in Unsure against a key of 8.
+  if (/^\s*[\^!]/.test(after)) return null;
   // Words only after the number: no digits, operators or brackets.
   if (/[\d=<>+*()[\]±,;:]|(^|\s)-/.test(after.replace(/\^\s*[23]\b/g, "")) || NOT_A_QUANTITY.test(after)) return null;
   // "5x", "5ab": a variable, not a unit.

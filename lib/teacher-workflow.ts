@@ -14,6 +14,7 @@ import type {
   Workspace,
 } from "./teacher-types";
 import { provablyDifferent } from "./math-answer";
+import { READ_NOTES } from "./read-notes";
 import { expectedParts, partsAfterKeyEdit, partsRead, withParts } from "./answer-parts";
 import {
   cognitiveReportLines,
@@ -310,13 +311,28 @@ export function pointsText(n: number): string {
   return String(roundPoints(n));
 }
 
+/**
+ * Stored credit (a whole percent) as points out of `worth`. 2 of 3 is kept as
+ * 67% and used to read back as 2.01 (six of them as 12.06 of 18). When the
+ * nearest half point is stored as exactly this percent, that is what the
+ * teacher gave. Used wherever credit is shown or added up as points.
+ */
+export function pointsOf(match: number, worth: number): number {
+  const earned = (match / 100) * worth;
+  if (match > 0 && match < 100 && Number.isInteger(worth * 2)) {
+    const given = Math.round(earned * 2) / 2;
+    if (Math.round((given / worth) * 100) === match) return given;
+  }
+  return roundPoints(earned);
+}
+
 /** Points earned on one answer: its credit (a percentage of the question)
  * times what the question is worth. 3 of 4 is stored as 75%, so changing a
  * question's worth later keeps the same share of credit. */
 export function pointsEarned(a: Assessment, r: StudentResponse): number {
   const q = a.questions.find((x) => x.id === r.questionId);
   if (!q) return 0;
-  return roundPoints((responseMatch(r) / 100) * questionPoints(a, q));
+  return pointsOf(responseMatch(r), questionPoints(a, q));
 }
 
 /**
@@ -533,6 +549,25 @@ export type RecognizedResponse = {
 };
 
 /**
+ * What a read's text says about the answer, whatever the verdict was:
+ *   "nothing"    -- no text, a bare answer line, or the word for it ("(blank)")
+ *   "unreadable" -- the model could not read it ("?", "[unreadable]")
+ *   "answer"     -- something was written
+ * The key's own text is always an answer: a punctuation question can have "?"
+ * for a key.
+ */
+function readText(text: string | undefined, key: string): "nothing" | "unreadable" | "answer" {
+  const t = (text ?? "").trim().toLowerCase();
+  if (!t || /^[_\s]+$/.test(t)) return "nothing";
+  if (t === key.trim().toLowerCase()) return "answer";
+  const words = t.replace(/^[[(<{]+|[\])>}.]+$/g, "").trim();
+  if (/^(?:(?:left |is )?blank|empty|no (?:answer|response|work)(?: given| written| shown)?|not (?:answered|attempted))$/.test(words))
+    return "nothing";
+  if (/^[?\s;,]*\?[?\s;,]*$/.test(t) || /^(?:unreadable|illegible|not (?:visible|legible|readable))\b/.test(words)) return "unreadable";
+  return "answer";
+}
+
+/**
  * Maps the AI's verdicts onto StudentResponses.
  *
  * The AI decides three things and only three: a clean "match" is full credit
@@ -566,8 +601,15 @@ export function normalizeRecognizedResponses(
     // whatever the verdict said.
     const partsShort =
       !!response && response.verdict !== "blank" && expectedParts(q) > 1 && partsRead(final) !== expectedParts(q);
-    const unsure = !response || response.verdict === "unsure" || contradictsKey || partsShort;
-    const isMatch = response?.verdict === "match" && !contradictsKey && !partsShort;
+    // A "match" that names no answer ("", "?", "[unreadable]") shows nothing that
+    // could match, and a "blank" that comes with an answer is not blank. Both
+    // are the model contradicting itself: for the teacher, with what it read.
+    const texts = [readText(response?.answer, q.answer), readText(response?.finalAnswer, q.answer)];
+    const emptyMatch = response?.verdict === "match" && !texts.includes("answer");
+    const writtenBlank = response?.verdict === "blank" && texts.some((t) => t !== "nothing");
+    const unsure =
+      !response || response.verdict === "unsure" || contradictsKey || partsShort || emptyMatch || writtenBlank;
+    const isMatch = response?.verdict === "match" && !contradictsKey && !partsShort && !emptyMatch;
     const isBlank = !unsure && response?.verdict === "blank";
     return {
       id: crypto.randomUUID(),
@@ -583,12 +625,16 @@ export function normalizeRecognizedResponses(
       match: isMatch ? 100 : isBlank ? 0 : undefined,
       misconception:
         matches.length > 1
-          ? "More than one answer was recognized. Check the original work."
+          ? READ_NOTES.twice
           : matches.length === 0
-            ? "No answer came back for this question. Check the original work."
-            : contradictsKey
-              ? "Read as matching the key, but the value differs. Check the original work."
-              : "",
+            ? READ_NOTES.missing
+            : emptyMatch
+              ? READ_NOTES.emptyMatch
+              : writtenBlank
+                ? READ_NOTES.writtenBlank
+                : contradictsKey
+                  ? READ_NOTES.contradictsKey
+                  : "",
       // Confidence is binary: 100 when the model read and judged the answer,
       // 0 when the teacher has to look (the Unsure group in Grade by question).
       confidence: unsure ? 0 : 100,
@@ -844,6 +890,44 @@ export function setWritingScore(
   };
 }
 
+/**
+ * Saves an edited rubric. A trait whose top score changed no longer means what
+ * it did -- a confirmed 4 of 4 is not 4 of 6 -- so its scores keep their level,
+ * get their percentage worked out again, and go back to the teacher to confirm,
+ * the way answers do when the key changes (applyAnswerKey). A level above the
+ * new top score is cleared rather than guessed. Nothing else is touched.
+ *
+ * `reopened` is how many confirmed scores that sends back; `orphaned` how many
+ * belong to a trait the new rubric no longer has (reading a rubric from a photo
+ * replaces every trait), which the teacher is told before saving.
+ */
+export function applyRubricEdit(
+  a: Assessment,
+  rubric: RubricDimension[],
+): { assessment: Assessment; reopened: number; orphaned: number } {
+  const before = new Map(rubricDimensions(a).map((d) => [d.id, d.max]));
+  const changed = new Map(rubric.filter((d) => before.has(d.id) && before.get(d.id) !== d.max).map((d) => [d.id, d.max]));
+  let reopened = 0;
+  const responses = a.responses.map((r) => {
+    const max = changed.get(r.questionId);
+    if (max === undefined || r.rubricScore === undefined) return r;
+    if (r.verified) reopened++;
+    const fits = r.rubricScore <= max;
+    return {
+      ...r,
+      rubricScore: fits ? r.rubricScore : undefined,
+      match: fits ? Math.round((r.rubricScore / max) * 100) : undefined,
+      correct: fits && r.rubricScore === max,
+      verified: false,
+    };
+  });
+  const kept = new Set(rubric.map((d) => d.id));
+  const orphaned = a.responses.filter(
+    (r) => r.verified && r.rubricScore !== undefined && before.has(r.questionId) && !kept.has(r.questionId),
+  ).length;
+  return { assessment: { ...a, rubric, responses }, reopened, orphaned };
+}
+
 /** Confirms every scored dimension for one student at its current level, so the
  * teacher can accept the AI's suggestions in one step. A dimension the AI left
  * unscored is skipped -- it still needs a level. */
@@ -1005,8 +1089,10 @@ export function studentReport(a: Assessment, student: Student) {
     " answers confirmed" +
     "\n" +
     (summary.complete
-      ? "Confirmed assignment score: "
-      : "Provisional score from reviewed answers: ") +
+      ? summary.allConfirmed
+        ? "Confirmed assignment score: "
+        : "Assignment score, including answers matched to the key but not confirmed by you: "
+      : "Provisional score from the answers counted so far: ") +
     (summary.score === null
       ? "Not yet available"
       : summary.score +
