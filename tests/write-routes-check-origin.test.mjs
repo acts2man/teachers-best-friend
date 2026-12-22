@@ -18,11 +18,9 @@ import { buildSync } from "esbuild";
 const ROOT = process.cwd();
 const require = createRequire(import.meta.url);
 
-/** Not asked, each for its own reason. */
+/** Not asked, and why. */
 const EXEMPT = new Map([
   ["app/api/billing/webhook/route.ts", "Stripe's own servers call it; the signature is the proof"],
-  ["app/api/admin/provider-backfill/route.ts", "admin only; the origin check arrives with PR 251"],
-  ["app/api/admin/lesson-orphan-sweep/route.ts", "admin only; the origin check arrives with PR 251"],
 ]);
 
 /** Refuses with something other than 403: the event log never reports anything back. */
@@ -92,16 +90,29 @@ function routeFiles(dir = "app", found = []) {
   for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
     const rel = `${dir}/${e.name}`;
     if (e.isDirectory()) routeFiles(rel, found);
-    else if (e.name === "route.ts") found.push(rel);
+    else if (/^route\.[jt]sx?$/.test(e.name)) found.push(rel);
   }
   return found;
 }
 
-const WRITES = routeFiles().flatMap((file) =>
-  [...fs.readFileSync(path.join(ROOT, file), "utf8").matchAll(
-    /export (?:async function|const) (POST|PUT|PATCH|DELETE)\b/g,
-  )].map((m) => [file, m[1]]),
-);
+/** What a route really exports, however the export is written. */
+function writeMethods(file) {
+  const r = buildSync({
+    entryPoints: [file],
+    bundle: true,
+    packages: "external",
+    external: ["@/*"],
+    format: "esm",
+    write: false,
+    metafile: true,
+    absWorkingDir: ROOT,
+    outdir: "out",
+  });
+  const names = Object.values(r.metafile.outputs).flatMap((o) => o.exports);
+  return names.filter((n) => ["POST", "PUT", "PATCH", "DELETE"].includes(n));
+}
+
+const WRITES = routeFiles().flatMap((file) => writeMethods(file).map((method) => [file, method]));
 
 test("the write routes were found, and every exemption still names one", () => {
   assert.ok(WRITES.length >= 20, `found ${WRITES.length}`);

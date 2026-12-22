@@ -72,8 +72,8 @@ jobs:
       matrix:
         part: [1, 2, 3, 4, 5]
     env:
-      # Not a real project. The sign-in pages need an address to be configured,
-      # and every request to it is answered by the checks themselves.
+      # Not a real project. The sign-in pages need an address to be configured;
+      # the checks answer or ignore every request made to it.
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_browser_checks
     steps:
@@ -141,7 +141,7 @@ jobs:
           failed=""
           for c in $mine; do
             echo "::group::$c"
-            if timeout 900 node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; failed="$failed $c"; fi
+            if timeout 600 node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; failed="$failed $c"; fi
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi

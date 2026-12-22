@@ -1147,7 +1147,8 @@ call past the daily money cap are each turned away in our code first.
 - **Why:** `app/api/scans/session/route.ts` and the admin actions use the service role, where
   row-level security does not apply. On 22 Dec 2026 five of these checks could be deleted
   with the whole suite green.
-- **Enforced by:** `guardOrigin` first in every write route; `requireAdmin` /
+- **Enforced by:** `guardOrigin` first in every write route (bar the Stripe webhook, whose
+  signature is the proof); `requireAdmin` /
   `requireAppManager` first in every action in `app/admin/actions.ts`; the owner filters in
   `lib/teacher-server.ts` and the scan-session route; `enforceSpendGate`; the typed email in
   `app/api/account/delete/route.ts`.

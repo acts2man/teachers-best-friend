@@ -42,6 +42,7 @@ function fakeClient(tables, files = {}) {
     const rows = (tables[table] ??= []);
     let match = () => true;
     let verb = "select";
+    let change = {};
     const and = (next) => {
       const prev = match;
       match = (row) => prev(row) && next(row);
@@ -50,6 +51,7 @@ function fakeClient(tables, files = {}) {
     const run = () => {
       const hit = rows.filter(match);
       if (verb === "delete") tables[table] = rows.filter((r) => !hit.includes(r));
+      if (verb === "update") for (const row of hit) Object.assign(row, change);
       return hit;
     };
     const q = {
@@ -57,6 +59,7 @@ function fakeClient(tables, files = {}) {
       order: () => q,
       limit: () => q,
       delete: () => ((verb = "delete"), q),
+      update: (values) => ((verb = "update"), (change = values), q),
       eq: (k, v) => and((r) => r[k] === v),
       lt: (k, v) => and((r) => r[k] < v),
       is: (k, v) => and((r) => (r[k] ?? null) === v),
@@ -258,4 +261,24 @@ test("clearing a scan in progress leaves another teacher's alone", async () => {
   const own = scanSession("teacher-b");
   assert.equal((await own.route.DELETE(new Request(SESSION_URL, { method: "DELETE" }))).status, 200);
   assert.equal(own.tables.class_scan_sessions.length, 0);
+});
+
+test("saving a scan in progress never writes over another teacher's scan of the same test", async () => {
+  // Two teachers, the same test id, the same revision: only the teacher filter
+  // tells the rows apart.
+  const { route, tables } = scanSession("teacher-a");
+  const theirs = tables.class_scan_sessions[0];
+  const mine = { ...theirs, teacher_id: "teacher-a", state: { groups: [] } };
+  tables.class_scan_sessions.push(mine);
+
+  const response = await route.PUT(
+    new Request("https://example.test/api/scans/session", {
+      method: "PUT",
+      body: JSON.stringify({ assessmentId: "test-1", state: { groups: ["mine"] }, baseRevision: 4 }),
+    }),
+  );
+  assert.deepEqual(await response.json(), { revision: 5 });
+  assert.deepEqual(mine.state, { groups: ["mine"] });
+  assert.deepEqual(theirs.state, { groups: ["a student's page"] });
+  assert.equal(theirs.revision, 4);
 });
