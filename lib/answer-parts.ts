@@ -24,24 +24,26 @@ export function partsRead(final: string): number {
 
 
 /**
- * True when a question's several answers have an order: its key lists them in
- * the order the question asks. Not the solutions of one equation ("Solve x² =
- * 16", "Find the zeros"), which are right either way round -- unless the
- * question has lettered parts, a system, or several things to solve.
+ * True when the question's wording shows its several answers have an order, the
+ * order its key lists them in: lettered or numbered parts, a system, or two
+ * things asked for ("the slope and the y-intercept"). Otherwise false: "Solve x²
+ * = 16" and "Name two multiples of 6" are right either way round, and a right
+ * answer should not be held back on a guess.
  */
 export function partsInOrder(q: { answerParts?: number; text?: string }): boolean {
   if (expectedParts(q) < 2) return false;
   const text = q.text ?? "";
-  const oneSet =
-    /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|factors|any order|both (answers|values)|(what|which) values|between which|two (integers|numbers|values))\b|\bzero\(s\)/i.test(text);
-  if (!oneSet) return true;
-  const several =
-    /\ba[.)][^]*\bb[.)]|\b(systems?|each|equations)\b|\b[a-z],? and (for )?[a-z]\b/i.test(text) ||
+  if (
+    /\ba[.)][^]*\bb[.)]|\b(systems?|equations|respectively)\b|\b[a-z],? and (for )?[a-z]\b/i.test(text) ||
     // "1) … 2) …", not the brackets of "(x − 1)(x − 2)".
     /(^|[^-−–+*·/=^\s])\s*\b1[.)]\s[^]*[^-−–+*·/=^\s]\s*\b2[.)]\s/.test(text) ||
     // Two equations side by side: "x + y = 0 and x − y = 8", not "x = ___".
-    /=\s*[^\s_?=][^=]*(\band\b|[,;\n])[^=]*=\s*[^\s_?=]/i.test(text);
-  return several;
+    /=\s*[^\s_?=][^=]*(\band\b|[,;\n])[^=]*=\s*[^\s_?=]/i.test(text)
+  )
+    return true;
+  const oneSet =
+    /\b(solve|solutions?|zeroe?s|roots?|x-intercepts?|factors|dimensions|any order|both (answers|values)|(what|which) values|between which|two (\w+ )?(integers|numbers|values))\b|\bzero\(s\)/i;
+  return !oneSet.test(text) && /\band\b|\?[^]*\?/i.test(text);
 }
 
 /**

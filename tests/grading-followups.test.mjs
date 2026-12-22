@@ -29,7 +29,7 @@ const testOf = (questions, responses = []) => ({
 });
 /** What the app keeps when the AI says "match". */
 const matched = (key, answer, finalAnswer, parts) =>
-  W.normalizeRecognizedResponses(testOf([question("q1", key, parts ? { answerParts: parts } : {})]), "s", [{ questionId: "q1", answer, finalAnswer, verdict: "match" }])[0];
+  W.normalizeRecognizedResponses(testOf([question("q1", key, parts ? { answerParts: parts, text: "Find the first and the second." } : {})]), "s", [{ questionId: "q1", answer, finalAnswer, verdict: "match" }])[0];
 
 test("GRADE-15: parts given in the wrong order go to the teacher, whatever the AI said", () => {
   for (const [key, answer, final] of [
@@ -53,7 +53,7 @@ test("GRADE-15: right parts, and answers whose order does not matter, still matc
 });
 
 test("GRADE-15: a second solve of the key with its parts swapped is a disagreement", () => {
-  const a = { ...testOf([question("q1", "2; -3", { answerParts: 2 }), question("q2", "x = 2; x = -3", { answerParts: 2 })]), answerKeyVerified: false };
+  const a = { ...testOf([question("q1", "2; -3", { answerParts: 2, text: "Find the slope and the y-intercept." }), question("q2", "x = 2; x = -3", { answerParts: 2 })]), answerKeyVerified: false };
   const checked = K.applyKeyCheck(a, [{ questionId: "q1", answer: "-3; 2" }, { questionId: "q2", answer: "x = -3; x = 2" }]);
   assert.deepEqual(checked.questions.map((q) => q.keyCheck.status), ["differs", "agrees"]);
 });
@@ -86,9 +86,10 @@ test("GRADE-15: two solutions of one equation match either way round; lettered p
   assert.equal(credited("Find the zeros of the function.", "3; 5", "5; 2"), false);
   assert.equal(credited("Solve. (a) x + 1 = 5 (b) x + 9 = 5", "4; -4", "-4; 4"), false);
   assert.equal(credited("Solve the system.", "2; -3", "-3; 2"), false);
-  for (const text of ["Find both solutions of x² = 16.", "Give both answers.", "Find the zero(s).", "Solve for a. a² = 16", "Solve x² = 16. x = ___ or x = ___", "Solve (x − 4)(x + 4) = 0.", "Solve (x − 1)(x − 2) = 0", "Solve (x - 1) (x - 2) = 0.", "Find the zeros of y = x² − 16 by setting y = 0.", "What values of x make x² = 16 true?"])
+  for (const text of ["Find both solutions of x² = 16.", "Give both answers.", "Find the zero(s).", "Solve for a. a² = 16", "Solve x² = 16. x = ___ or x = ___", "Solve (x − 4)(x + 4) = 0.", "Solve (x − 1)(x − 2) = 0", "Solve (x - 1) (x - 2) = 0.", "Find the zeros of y = x² − 16 by setting y = 0.", "What values of x make x² = 16 true?",
+    "Solve each equation by factoring. x² − 16 = 0", "x² − 16 = 0", "Use the quadratic formula: x² − 16 = 0", "Find two whole numbers whose product is −16 and whose sum is 0.", "Name two multiples of 4."])
     assert.equal(credited(text, "4; -4", "-4; 4"), true, text);
-  for (const text of ["Solve for x and y.", "Solve x + y = 0 and x − y = 8.", "Solve for x and for y.", "Solve the equations.", "Solve 1) x + 1 = 5 2) x + 9 = 5"])
+  for (const text of ["Solve for x and y.", "Solve x + y = 0 and x − y = 8.", "Solve for x and for y.", "Solve the equations.", "What is the mean? What is the median?", "State the domain, range and asymptote.", "Write (a) the opposite of −4 (b) the opposite of 4.", "Solve 1) x + 1 = 5 2) x + 9 = 5"])
     assert.equal(credited(text, "4; -4", "-4; 4"), false, text);
   assert.equal(credited("Find the slope and the y-intercept.", "2; -3", "-3; 2"), false);
 });
@@ -97,6 +98,7 @@ test("GRADE-22: the same amount in other words is not a wrong unit", () => {
   for (const [key, answer, final, parts] of [
     ["6 dollars per hour", "$6/hr", "6"], ["$6/hr", "6 dollars per hour", "6"], ["3 ft", "3 ft = 36 in", "3"], ["$0.50", "50 cents", "0.50"],
     ["12 cm²", "A = 12 cm², P = 14 cm", "12"], ["2 ft = 24 in", "2 ft", "2"], ["P = 12 cm; A = 5 cm²", "A = 5 cm²; P = 12 cm", "P = 12; A = 5", 2],
+    ["16 cm; 16 cm²", "P = 16 cm; A = 16 cm²", "16; 16", 2], ["P = 16 cm; A = 16 cm²", "(a) 16 cm (b) 16 cm²", "16; 16", 2],
     ["1.5 hours", "1 hour and 30 minutes", "1.5"], ["$5.25", "5 dollars and 25 cents", "5.25"], ["5.5 ft", "5 feet and 6 inches", "5.5"],
     ["20 m²", "l = 5 m, w = 4 m\n20 m²", "20"], ["20 m²", "A = 20, l = 5 m, w = 4 m", "20"],
     ["45 min", "45 m", "45"], ["12 cm; 20 cm²", "(b) 20 cm² (a) 12 cm", "12; 20", 2],

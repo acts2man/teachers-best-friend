@@ -773,14 +773,29 @@ function wrongUnitIn(written: string, key: string): string {
   return same.find(({ u, ku }) => unitsConflict(u, ku) && !minutes(u, ku))?.unit ?? "";
 }
 
-/** The parts of an answer, by the name each gives itself: "(b) 20 cm² (a) 12
- * cm", "A = 5 cm²; P = 12 cm". Without names they stay as written. */
-function namedParts(s: string): string[] {
-  const letters = [...s.matchAll(/\(([a-h])\)/gi)].map((m) => m[1]);
+/** The parts of an answer, and the name each gives itself: "(b) 20 cm² (a) 12
+ * cm", "A = 5 cm²; P = 12 cm". */
+function namedParts(s: string): { text: string; name: string }[] {
+  const letters = [...s.matchAll(/\(([a-h])\)/gi)].map((m) => m[1].toLowerCase());
   const texts = s.split(/;|\([a-h]\)/i).map((p) => p.trim()).filter(Boolean);
-  const names = letters.length ? letters : texts.map((t) => t.match(/^([a-z]+)\s*=/i)?.[1] ?? "");
-  if (names.length !== texts.length || names.some((n) => !n) || new Set(names).size !== names.length) return texts;
-  return texts.map((t, i) => ({ t, name: names[i] })).sort((x, y) => (x.name < y.name ? -1 : 1)).map((x) => x.t);
+  return texts.map((text, i) => ({
+    text,
+    name: letters.length === texts.length ? letters[i] : (text.match(/^([a-z]+)\s*=/i)?.[1] ?? ""),
+  }));
+}
+
+/** What was written for each part of the key: by name when both sides use the
+ * same names, "(b) … (a) …" by its letters, and as written otherwise. */
+function byKeyPart(written: string, key: string): [string, string][] | null {
+  const pw = namedParts(written);
+  const pk = namedParts(key);
+  if (pk.length < 2 || pw.length !== pk.length) return null;
+  const lettered = pw.map((p) => p.name).sort().join("") === "abcdefgh".slice(0, pw.length);
+  const namesOfKey = pk.every((k) => pw.filter((p) => p.name && p.name === k.name).length === 1);
+  return pk.map((k, i) => {
+    const name = namesOfKey ? k.name : lettered ? "abcdefgh"[i] : "";
+    return [(pw.find((p) => name && p.name === name) ?? pw[i]).text, k.text];
+  });
 }
 
 /**
@@ -791,10 +806,9 @@ function namedParts(s: string): string[] {
  */
 export function wrongUnit(written: string | undefined, key: string | undefined): string {
   if (!written || !key) return "";
-  const pw = namedParts(written);
-  const pk = namedParts(key);
-  if (pk.length < 2 || pw.length !== pk.length) return wrongUnitIn(written, key);
-  const wrong = pw.map((p, i) => wrongUnitIn(p, pk[i]));
+  const pairs = byKeyPart(written, key);
+  if (!pairs) return wrongUnitIn(written, key);
+  const wrong = pairs.map(([p, k]) => wrongUnitIn(p, k));
   return wrong.some(Boolean) ? wrong.join("; ") : "";
 }
 
