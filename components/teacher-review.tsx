@@ -1,5 +1,5 @@
 "use client";
-import { levelClass, masteryLevel4 } from "@/lib/mastery-levels";
+import { levelClass, masteryLevel4, masteryPercent } from "@/lib/mastery-levels";
 import { isSbg, matchOfScore4, SBG_SCORES, score4OfMatch, score4Text } from "@/lib/grading-mode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { uprightPage } from "@/lib/image-prep";
@@ -2352,7 +2352,7 @@ export function StudentResponseReview({
             // its level on the 0–4 cuts.
             const avg4 = isSbg(a) ? standardAverage4(a, rs, code) : null;
             const averageMatch = rs.length
-              ? Math.round(
+              ? masteryPercent(
                   rs.reduce(
                     (sum, response) => sum + responseMatch(response),
                     0,

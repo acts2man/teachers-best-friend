@@ -22,7 +22,9 @@ the pasted answer key and the gradebook's "Graded" column written the same day o
 `claude/project-thread-1b2606` (merged as `c1d7fab`). The lesson answer check (Lesson Planning)
 and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
 first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers the same day
-(merged as `75a3a99`). Its same-value note written the same day on the same branch, not yet merged.
+(merged as `75a3a99`). Its same-value note written the same day on the same branch, live since 22 Dec
+(merged as `d610987`). The full-marks rule for 100% (evidence, below) written 2026-12-22 on the same
+branch, not yet merged.
 
 The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
 class with every `/api` call faked (see its README). A screen change makes its video out of date.
@@ -396,7 +398,10 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    date their own class's records carry when they all agree, else the day the test was created. A test
    shared by several classes can have a day for each (`classDates`, by class id; `dateGivenOf(a, classId)`);
    a class without its own uses the test's.
-   Evidence is always stored as a whole percentage. **A writing or Standards-Based test's record is
+   Evidence is always stored as a whole percentage, to the nearest, except that **100 is only for full
+   marks** (Troy, 22 Dec 2026, GRADE-13): 299 of 300 is 99 (`masteryPercent`, used by the review screen,
+   gradebook CSV, report, class view and evidence; `applyGroupScore` never stores part credit as 100).
+   Records stored as 100 before that stay until their test is next worked on. **A writing or Standards-Based test's record is
    READ BACK at its 0–4 score** (writing: Troy, 22 Dec 2026, "Match the rubric everywhere";
    Standards-Based: Troy, 22 Dec 2026, #284; `lib/rubric-evidence.ts`), so
    2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the

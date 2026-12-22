@@ -438,7 +438,7 @@ export function studentReview(a: Assessment, studentId: string) {
     // Weighted by what each question is worth: points earned over points
     // possible, across the answers that count so far (confirmed or clean match).
     // With every question worth the same this is the plain average it always was.
-    score: counted.length ? Math.round((100 * earnedOf(counted)) / possibleOf(counted)) : null,
+    score: counted.length ? masteryPercent((100 * earnedOf(counted)) / possibleOf(counted)) : null,
     pointsEarned: roundPoints(earnedOf(counted)),
     pointsPossible: totalPoints(a),
     // Standards-Based: the average of the 0–4 scores over the same answers,
@@ -1619,7 +1619,8 @@ export function applyGroupScore(
   errorType?: string,
 ): Assessment {
   const ids = new Set(responseIds);
-  const score = Math.max(0, Math.min(100, Math.round(match)));
+  // Rounded the way creditOfWorth reads it back; full credit only for all of it.
+  const score = match >= 100 ? 100 : Math.max(0, Math.min(99, Math.round(match)));
   return {
     ...a,
     responses: a.responses.map((r) =>
@@ -1992,7 +1993,7 @@ export function progressOverTime(student: Student, tests: EvidenceTests): Progre
       date,
       // Averaged as Overall is, then one percentage line so that days compare:
       // a day of 0–4 scores alone is their average at that rubric level.
-      score: Math.round(averageScores(day.scores)!.percent),
+      score: masteryPercent(averageScores(day.scores)!.percent),
       records: day.scores.length,
       standards: [...day.standards].sort(),
       rubric: day.scores.some((s) => s.score4 !== null),
