@@ -193,6 +193,9 @@ export type Assessment = {
    * the day its class set is graded, editable on the test. Absent on a test
    * from before 27 Oct 2026 (read as the day it was created). */
   dateGiven?: string;
+  /** Where classes sharing this test took it on different days: class id to
+   * "YYYY-MM-DD". A class not listed here uses dateGiven. */
+  classDates?: Record<string, string>;
   /** Student ids in the order their work was scanned, so the matching screen,
    * the review list and Grade by question follow the pile on the teacher's
    * desk. Absent until a class scan is saved. */

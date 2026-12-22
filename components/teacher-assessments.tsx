@@ -151,7 +151,7 @@ import {
   type WritingDimensionSummary,
 } from "@/lib/teacher-class-analysis";
 import { classGradingMode, gradingModeLabel, gradingModeOf, SBG_QUESTION_POINTS, score4Text } from "@/lib/grading-mode";
-import { dateGivenOf, dayOf, isDateString, localDateString, withFirstWorkDated } from "@/lib/school-year";
+import { dateGivenOf, dayOf, hasDateGiven, isDateString, localDateString, withClassDate, withFirstWorkDated } from "@/lib/school-year";
 import type { Classroom, RubricDimension } from "@/lib/teacher-types";
 import {
   alignment,
@@ -1157,27 +1157,31 @@ export function AssessmentView() {
           {/* The day this test was given (lib/school-year.ts): set to the day
               its class set was graded, editable here. The class super grid
               splits the year by it. */}
-          <label className="date-given-row">
-            <span>Date given</span>
-            <input
-              type="date"
-              aria-label="Date given"
-              value={dateGivenOf(a)}
-              max={localDateString()}
-              disabled={busy}
-              onChange={(e) => {
-                const day = e.target.value;
-                if (!isDateString(day) || day === dateGivenOf(a)) return;
-                // Its evidence is dated by this day, so it moves with it.
-                void saveAssessment(
-                  { ...a, dateGiven: day },
-                  "Date given set to " + dayOf(day).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }),
-                );
-              }}
-            />
-            {classesFor(w, a).length > 1 && <small>One date for every class using this test.</small>}
-            {!isDateString(a.dateGiven) && <small>Not recorded yet: this is the day the test was created.</small>}
-          </label>
+          {classesFor(w, a).map((c, _, using) => (
+            <label className="date-given-row" key={c.id}>
+              <span>Date given{using.length > 1 ? " to " + c.name : ""}</span>
+              <input
+                type="date"
+                aria-label={"Date given" + (using.length > 1 ? " to " + c.name : "")}
+                value={dateGivenOf(a, c.id)}
+                max={localDateString()}
+                disabled={busy}
+                onChange={(e) => {
+                  const day = e.target.value;
+                  if (!isDateString(day) || day === dateGivenOf(a, c.id)) return;
+                  // Its evidence is dated by this day, so it moves with it.
+                  void saveAssessment(
+                    withClassDate(a, c.id, day, using.length > 1),
+                    "Date given" + (using.length > 1 ? " to " + c.name : "") + " set to " + dayOf(day).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }),
+                  );
+                }}
+              />
+              {!hasDateGiven(a, c.id) && <small>Not recorded yet: this is the day the test was created.</small>}
+              {using.length > 1 && hasDateGiven(a, c.id) && !isDateString(a.classDates?.[c.id]) && (
+                <small>The test&rsquo;s date. Change it if this class took it another day.</small>
+              )}
+            </label>
+          ))}
           {w.classes.length > 1 && (
             <div className="linked-classes">
               <Users size={14} />

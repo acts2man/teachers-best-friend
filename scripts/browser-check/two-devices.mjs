@@ -73,6 +73,9 @@ function account({ state = null, names = {}, gradeMs = 0 } = {}) {
 }
 async function device(a) {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  ctx.on("requestfinished", (q) => {
+    if (q.url().includes("/api/scans/session")) slowest = Math.max(slowest, q.timing().responseEnd);
+  });
   await ctx.route("**/api/**", async (r) => {
     const q = r.request();
     const path = new URL(q.url()).pathname;
@@ -167,7 +170,26 @@ async function until(what, ms = 25000) {
   return false;
 }
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+// A few at a time. All at once, a busy machine can leave a device waiting past
+// the 10 seconds after which the app goes ahead without the account's answer
+// (PATIENCE_MS in use-scan-session.ts), and two devices then both grade: the
+// app doing what it should, reported as a failure. The slowest wait is printed.
+const AT_ONCE = 4;
+let running = 0;
+const queue = [];
+let slowest = 0;
 async function scenario(name, run) {
+  if (running >= AT_ONCE) await new Promise((go) => queue.push(go));
+  else running++;
+  try {
+    await runScenario(name, run);
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else running--;
+  }
+}
+async function runScenario(name, run) {
   const open = [];
   const make = async (a) => {
     const ctx = await device(a);
@@ -452,5 +474,5 @@ await Promise.all([
 await browser.close();
 for (const p of pass) console.log("  ok   " + p);
 for (const f of fail) console.log("  FAIL " + f);
-console.log(`\n${pass.length} passed, ${fail.length} failed`);
+console.log(`\n${pass.length} passed, ${fail.length} failed (slowest answer about a scan: ${Math.round(slowest)} ms)`);
 process.exit(fail.length ? 1 : 0);

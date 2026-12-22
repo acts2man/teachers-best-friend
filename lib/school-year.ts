@@ -85,21 +85,49 @@ export function dayOf(value: string): Date {
   return new Date(y, m - 1, d);
 }
 
+type Dated = Pick<Assessment, "dateGiven" | "classDates" | "createdAt">;
+
+/** The day recorded for a class: its own where it has one, or the test's. */
+function recordedDate(a: Omit<Dated, "createdAt">, classId?: string): string | undefined {
+  const own = classId ? a.classDates?.[classId] : undefined;
+  return isDateString(own) ? own : isDateString(a.dateGiven) ? a.dateGiven : undefined;
+}
+
+/** Whether a day was recorded at all, for a class or for the test. */
+export function hasDateGiven(a: Omit<Dated, "createdAt">, classId?: string): boolean {
+  return recordedDate(a, classId) !== undefined;
+}
+
 /** The day a test was given: its date given, or (a test from before dates
- * were recorded) the day it was created. */
-export function dateGivenOf(a: Pick<Assessment, "dateGiven" | "createdAt">): string {
-  if (isDateString(a.dateGiven)) return a.dateGiven;
+ * were recorded) the day it was created. With a class, the day THAT class took
+ * it, when classes sharing the test have different days. */
+export function dateGivenOf(a: Dated, classId?: string): string {
+  const recorded = recordedDate(a, classId);
+  if (recorded) return recorded;
   const created = new Date(a.createdAt);
   return Number.isNaN(created.getTime()) ? localDateString() : localDateString(created);
 }
 
-/** Whether a test was given in a school year. */
-export function givenInSchoolYear(a: Pick<Assessment, "dateGiven" | "createdAt">, year: number): boolean {
-  return schoolYearOf(dayOf(dateGivenOf(a))) === year;
+/** A test with the day changed for one class. Used by one class only, the day
+ * is the test's own; shared, it is kept for that class and the others stay. */
+export function withClassDate<T extends Pick<Assessment, "dateGiven" | "classDates">>(
+  a: T,
+  classId: string,
+  day: string,
+  shared: boolean,
+): T {
+  return shared
+    ? { ...a, classDates: { ...a.classDates, [classId]: day } }
+    : { ...a, dateGiven: day, classDates: undefined };
+}
+
+/** Whether a test was given in a school year (to a class, when named). */
+export function givenInSchoolYear(a: Dated, year: number, classId?: string): boolean {
+  return schoolYearOf(dayOf(dateGivenOf(a, classId))) === year;
 }
 
 /** Whole days from a test's date given to `now` (0 = today). */
-export function daysSinceGiven(a: Pick<Assessment, "dateGiven" | "createdAt">, now: Date = new Date()): number {
+export function daysSinceGiven(a: Dated, now: Date = new Date(), classId?: string): number {
   const today = dayOf(localDateString(now));
-  return Math.round((today.getTime() - dayOf(dateGivenOf(a)).getTime()) / 86400000);
+  return Math.round((today.getTime() - dayOf(dateGivenOf(a, classId)).getTime()) / 86400000);
 }

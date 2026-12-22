@@ -334,7 +334,9 @@ export function ScanView() {
   ): Assessment {
     return {
       id: editing?.id || crypto.randomUUID(),
-      classId: classroom.id,
+      // Re-saving a shared test from another of its classes must not take it
+      // away from the class it was made in.
+      classId: editing?.classId || classroom.id,
       // Trim to the database's 1-200 char limit so a long typed or AI title can
       // never fail the save with assessments_title_check.
       title: (title.trim() || suggestedTitle || "Untitled assessment").slice(
@@ -375,6 +377,7 @@ export function ScanView() {
       ...(gradingMode === "sbg" ? { gradingMode: "sbg" as const } : {}),
       // Re-saving the setup keeps the day the test was given (review of #192).
       ...(editing && isDateString(editing.dateGiven) ? { dateGiven: editing.dateGiven } : {}),
+      ...(editing?.classDates ? { classDates: editing.classDates } : {}),
       ...(editing
         ? { classIds: editing.classIds }
         : linked.length

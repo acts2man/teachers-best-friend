@@ -174,6 +174,22 @@ test("editing the key of an undated test does not lose the date its records carr
   assert.equal(withRecordedDate([has], { ...old, dateGiven: "2026-09-01" }).dateGiven, "2026-09-01");
 });
 
+test("nor the date of either class, when classes sharing it have different ones", () => {
+  const old = assessment([question(1)], [answer("s1", "q1", 85), answer("s2", "q1", 85)], { classIds: ["c2"] });
+  delete old.dateGiven;
+  const dated = (id, classId, date) => ({ ...learner(id), classId, evidence: [{ id: "e" + id, assessmentId: old.id, standard: CODE, score: 85, date, source: "T" }] });
+  const c1 = learner("s1").classId;
+  const again = (students, a) => {
+    const edited = withRecordedDate(students, { ...a, answerKeyVerified: false });
+    const back = reconcileEvidence(reconcileEvidence(students, edited), { ...edited, answerKeyVerified: true });
+    return back.map((s) => s.evidence[0].date);
+  };
+  const students = [dated("s1", c1, "2026-09-30"), dated("s2", "c2", "2026-11-04")];
+  assert.deepEqual(again(students, { ...old, classDates: { c2: "2026-11-04" } }), ["2026-09-30", "2026-11-04"], "one day set by the teacher");
+  assert.deepEqual(again(students, old), ["2026-09-30", "2026-11-04"], "neither recorded");
+  assert.deepEqual(again([dated("s1", c1, "2026-09-30"), dated("s2", "c2", "2026-09-30")], old), ["2026-09-30", "2026-09-30"]);
+});
+
 test("the first typed answer dates the test, through the one save every other path uses", () => {
   const src = readFileSync("components/teacher-assessments.tsx", "utf8");
   assert.match(src, /await saveAssessment\(next, "Response confirmed"\)/);
