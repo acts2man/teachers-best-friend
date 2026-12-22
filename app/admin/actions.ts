@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { requireAdmin, requireAppManager } from "@/lib/admin-gate";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { deleteTeacherAccount } from "@/lib/account-deletion-server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { auditAdmin } from "@/lib/admin-audit";
+import { deleteTeacherAccount, purgeTeacherDocuments } from "@/lib/account-deletion-server";
 
 /* Every write goes through an audited database function that itself
    re-verifies is_admin(). The app-layer check is belt; the DB check is braces. */
@@ -47,8 +49,18 @@ export async function setAdminRole(fd: FormData) {
 export async function resetTeacher(fd: FormData) {
   const admin = await requireAdmin();
   if (str(fd, "confirm") !== "RESET") throw new Error("Type RESET to confirm");
+  const teacher = str(fd, "teacher_id");
+  if (!teacher) throw new Error("No account chosen");
+  // Recorded before anything goes: the database writes its own line only when
+  // it clears the rows, which is after the files are already gone.
+  await auditAdmin(admin.id, "reset_started", "teacher", teacher);
+  // The files first, through the Storage API: SQL cannot delete them (Supabase
+  // refuses, and that refusal is why this button never worked). Safe to run
+  // again if the step after it fails.
+  await purgeTeacherDocuments(createServiceClient(), teacher, { revokeConsent: true });
   const { error } = await supabaseAdmin().rpc("admin_reset_teacher", {
-    p_actor: admin.id, p_teacher: str(fd, "teacher_id"), p_keep_scans: str(fd, "keep_scans") !== "false",
+    // An unticked checkbox sends nothing at all, so only "true" means keep.
+    p_actor: admin.id, p_teacher: teacher, p_keep_scans: str(fd, "keep_scans") === "true",
   });
   if (error) throw new Error(error.message);
   revalidatePath(`/admin/accounts/${str(fd, "teacher_id")}`); revalidatePath("/admin/accounts"); revalidatePath("/admin");
@@ -74,6 +86,7 @@ export async function deleteAccount(fd: FormData) {
   const email = data?.user?.email ?? "";
   if (!email || str(fd, "confirm").trim().toLowerCase() !== email.toLowerCase())
     throw new Error("Type the account's email address to confirm");
+  await auditAdmin(admin.id, "delete_account_started", "teacher", teacherId);
   await deleteTeacherAccount(teacherId, { actorId: admin.id });
   revalidatePath("/admin"); revalidatePath("/admin/accounts"); revalidatePath("/admin/audit");
   // The page this was submitted from describes an account that no longer exists.
@@ -131,9 +144,9 @@ export async function addInternalNote(fd: FormData) {
   const admin = await requireAdmin();
   const db = supabaseAdmin();
   const teacher = str(fd, "teacher_id");
+  await auditAdmin(admin.id, "internal_note", "teacher", teacher, null, await ip());
   const { error } = await db.from("profiles").update({ internal_notes: str(fd, "notes") }).eq("id", teacher);
   if (error) throw new Error(error.message);
-  await db.rpc("admin_log", { p_actor: admin.id, p_action: "internal_note", p_target_type: "teacher", p_target_id: teacher, p_detail: null, p_ip: await ip() });
   revalidatePath(`/admin/accounts/${teacher}`);
 }
 
@@ -147,7 +160,8 @@ export async function clearFailedScans(fd: FormData) {
 
 /** Dismisses a platform alert once an operator has dealt with it. */
 export async function acknowledgeAlert(fd: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  await auditAdmin(admin.id, "acknowledge_alert", "platform_alert", str(fd, "alert_id"));
   const { error } = await supabaseAdmin().rpc("acknowledge_platform_alert", {
     p_id: str(fd, "alert_id"),
   });

@@ -1,5 +1,6 @@
+import { auditAdmin } from "@/lib/admin-audit";
 import { requireAdminApi } from "@/lib/admin-gate";
-import { apiError, HttpError } from "@/lib/teacher-server";
+import { apiError, guardOrigin, HttpError } from "@/lib/teacher-server";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { sweepLessonOrphans, type LessonSweepClient } from "@/lib/lesson-orphan";
@@ -24,9 +25,11 @@ export const maxDuration = 26;
  */
 export async function POST(req: Request) {
   try {
-    await requireAdminApi();
+    guardOrigin(req);
+    const admin = await requireAdminApi();
     if (!hasSupabaseConfig()) throw new HttpError(404, "Not available here.");
     const apply = await wantsApply(req);
+    if (apply) await auditAdmin(admin.id, "lesson_orphan_sweep", "scans", null);
     // A narrow slice of the service client; cast so matching the full client's
     // deeply-generic builder doesn't trip TS2589 at the call.
     const svc = createServiceClient() as unknown as LessonSweepClient;
