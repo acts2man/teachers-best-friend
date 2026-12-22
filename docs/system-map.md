@@ -14,7 +14,7 @@ Migrations listed here are the repo's copies; production is applied **by hand**
 Every "applied on production" note below was re-checked read-only on 2026-12-14 against the
 live schema (columns, indexes and the bodies of `sync_workspace` / `get_workspace_json`); the
 same day `main` at `0d7195d` was confirmed serving by the Deployed version workflow
-(run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) the scan-session save notice (§1.11) and the camera's lost-photo notices (§1.1) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged.
+(run 49391309841, 15/15 smoke checks). The poll route's stored-row answer (§1.6 Resume) the scan-session save notice (§1.11) and the camera's lost-photo notices (§1.1) re-checked 2026-12-14 against `claude/project-thread-rsy4it`, not yet merged. Section 3 item 9 re-checked 2026-12-22 on Next 16.5.3 with its browser checks (PR #252).
 
 Contents:
 
@@ -513,6 +513,8 @@ deletes anything the payload leaves out.
     workspaces through a model of the deletes; every `save({...w, students: …})` in
     `components/` is checked for the one-class list;
   - `tests/class-scan-keeps-other-classes.test.mjs`;
+  - `scripts/browser-check/class-scan-other-classes.mjs`, in CI since 22 Dec 2026: the real
+    screen, two classes, reading what the save sends;
   - `tests/invariants/workspace-field-round-trip.test.mjs`, which pins the list of tables
     `sync_workspace` deletes from.
 
