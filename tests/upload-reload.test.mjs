@@ -90,7 +90,8 @@ test("(b) merging keeps the other device's count and this device's own", () => {
 
 test("(b) grading refuses while another device has a failed page", () => {
   assert.match(panel, /failed: \{ \.\.\.remoteFailed, \[failedKey\]: ownFailed \},/, "this tab's pages are saved, by key");
-  assert.match(panel, /const ownFailed = useMemo\(\(\) => failedPages\.map\(\(f\) => f\.key\), \[failedPages\]\);/);
+  // ...and the ones a reload lost the file of (22 Dec 2026): the other device waits on those too.
+  assert.match(panel, /const ownFailed = useMemo\(\s*\(\) => \[\.\.\.failedPages\.map\(\(f\) => f\.key\), \.\.\.lostPages\.map\(\(f\) => f\.key\)\],\s*\[failedPages, lostPages\],\s*\);/);
   assert.match(panel, /setRemoteFailed\(Object\.fromEntries\(Object\.entries\(next\?\.failed \?\? \{\}\)\.filter\(\(\[d\]\) => d !== failedKey\)\)\);/);
   const grade = panel.slice(panel.indexOf("if (failedPages.length) {"));
   assert.match(grade, /if \(otherFailed\) \{\s*toast\.error\(/);

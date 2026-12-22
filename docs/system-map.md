@@ -2,7 +2,7 @@
 
 **Read this before changing anything. Update it in the same PR when behaviour changes.**
 
-Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.8 steps 4-5 and §1.16 checked 2026-12-22 on `claude/project-thread-oru5ba`; §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242, live as `72b7941`), and again the same day for the no-scroll / one-button follow-up. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.15 (second pass), R10 and the purge of files with no row written 2026-12-22 against `claude/project-thread-1yj567`. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 (G19 marked as Troy's decision 2026-12-16, docs only) against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). Every
+Last verified against the code: **2026-10-14, `main` at `831aa25`** (#134 merged); §1.8 steps 4-5 and §1.16 checked 2026-12-22 on `claude/project-thread-oru5ba`; §1.10's prompt version re-checked 2026-10-15. Removing a class (§1.2, `removeClass`) re-checked 2026-12-14 against `claude/project-thread-bp2ghs` -- live since 14 Dec (merged as `7b4ecd0`). "Remove from this class" (§1.2, `removeFromClass`) re-checked 2026-12-14 against `claude/project-thread-szefvp` -- live since 14 Dec (merged as `f47a7b1`). The "Keep the matching" note (§2) re-checked 2026-12-14 against `fix/keep-matching` -- merged to `main`. The "Add student work" note (§2, the 3-second camera hold) re-checked 2026-12-15 against `claude/project-thread-eevmna` (PR #242, live as `72b7941`), and again the same day for the no-scroll / one-button follow-up. §1.12 uploads row re-checked 2026-12-14 for 14-day photo retention and no delete on confirm, against the code on `claude/project-thread-y4mu7d` -- live since 14 Dec (merged as `0d7195d`; its migration applied the same day). §1.12 re-checked 2026-11-10 for store:false background retention and the one-time backfill, against the code on its branch -- merged to `main`, and its migration `20261117023655` is applied on production. §1.15 (second pass), R10 and the purge of files with no row written 2026-12-22 against `claude/project-thread-1yj567`. §1.14 (production monitoring) written 2026-12-14 against `claude/project-thread-4nisaq` -- built, not yet live. §1.6 (collecting a finished job: the result write) and §1.7 (Rename) written 2026-12-15 against `claude/project-thread-xv2x4j` -- live since 15 Dec (merged as `328dc0c`; the Deployed version run for `6fb116f`, which contains it, passed the same day). §1.7's Rename box clearing on a change of student written 2026-12-15 against `claude/project-thread-vkl25k` -- built, not yet live. §1.15 (tenant isolation and the AI burst cap) written 2026-12-15 against `claude/project-thread-rouku8` -- built, migration not applied. §1.2's failed-page reason, §1.7's "Nothing usable came back" and G19 written 2026-12-15 (G19 marked as Troy's decision 2026-12-16, docs only) against `claude/project-thread-4gfkzs` (failure injection) -- live since 15 Dec (merged as `4ce79c2`; the Deployed version run 49639211561 read `/api/version` = `4ce79c2e54b6`). The writing class set's `?student=` note, R9's third exception and the `migrations` CI job written 2026-12-15 against `claude/project-thread-4gfkzs` -- built, not yet live. §1.12/G9's purge-function lines describe a production deploy made 2026-12-15 on Troy's go, checked read-only the same day (the deployed function reads version 2 with the 50-second budget and the `regression-fixtures` skip; `cron.job` 4 passes `timeout_milliseconds := 60000`). §1.2 (lost pages, PDFs opened in the browser), §1.5 (24 pages a student), §1.7 (`mixed`, `long`, `unread`) and G2 written 2026-12-22 against `claude/project-thread-h4pmf3` -- built, not yet live. Every
 claim cites `file:line` as of that commit. Line numbers drift; the function names do not, so
 search by name when a line has moved. Anything not checked against the running system says
 so. `lib/teacher-server.ts` line numbers, §1.8 step 6, R7 and G4 re-checked 2026-10-14 for the
@@ -86,6 +86,24 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     `scripts/browser-check/failure-injection.mjs`). Before, the reason was stored and never
     shown, so a teacher kept pressing Retry on a file that could never upload.
 
+  - The file itself does not outlive a reload (only camera pages keep a saved copy). Since
+    22 Dec 2026 the names of file-picker pages on their way or waiting after a failure are kept
+    in `sessionStorage` (`tbf.scan-lost.<test>.<tab>`, `lostPages`, `onTheWay`), so after a
+    reload the panel says which pages never uploaded, and grading (here and on their other
+    device) and Save wait for the teacher. Before,
+    the page vanished without a word and its student was graded short.
+- **PDFs** (22 Dec 2026): `openPdfs` turns every PDF into one picture per page
+  (`pdfPageImages`, `lib/pdf-pages.ts`; pdf.js with its own image decoders served from
+  `public/pdfjs/`, pinned to the installed version by `tests/pdf-decoders.test.mjs`), so each
+  page has a name area and is sorted like a photograph. A picture the decoder
+  gives up on, or a page that draws nearly all black, is an error; a damaged picture that
+  decodes to plain white cannot be told from a blank back and is kept. Each page picture
+  carries its PDF's hash and page number in a JPEG comment (`keepPdfMark`), because uploads are
+  one per identical content and two children's exports can share a page to the pixel; the same
+  PDF added again in the same browser is still the same bytes. A PDF that cannot be opened is refused in a
+  whole-stack upload and goes up whole in one student's pile. Before, a class set in one PDF
+  was graded as one invented student.
+
 ### 1.3 Charging
 
 - The stack is reserved up front with `reserveStack` (`components/teacher-class-scan.tsx:629`,
@@ -127,6 +145,10 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - a name that `repeatedOffRoster` (`:303-320`) flags as a motto or an unrostered student
     gets a group of its own.
 - Chosen at `components/teacher-class-scan.tsx:692-694`.
+
+- **More than 24 pages for one student** (`MAX_PAGES_PER_STUDENT`, what one grading request
+  takes) is refused before anything is reserved for a declared pile, and after the names for a
+  stack, with what to do instead (22 Dec 2026). It used to be a bare refusal from the server.
 
 ### 1.6 Grading (`class_scan`, AI)
 
@@ -231,6 +253,30 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   and `strongMatch` in `resolveScannedGroups`). Anything weaker becomes a suggestion or a list of candidates
   for the teacher to pick from.
 - Repeated off-roster names are marked `unassigned: "repeated"` (`:870-881`).
+- **Two people's names in one pile** (22 Dec 2026) are marked `unassigned: "mixed"`
+  (`pileNameConflict`): nobody is pre-filled or suggested, `mixedNames` are shown, and the row
+  can be split at `mixedAt`. Names count when read at ≥ 70%; at any confidence
+  when they could be a rostered student; or, for a whole name (two words), at ≥ 40%. Every name
+  is held against every other. Two clearly read names are one person only when the given name
+  is the same, a known short form or an initial (Alexander / Alejandra are two), so a misread
+  letter in a child's own given name also asks. A line printed beside different names in three
+  or more piles (`printed`, counted across the whole scan) is nobody's name, unless it is a
+  rostered student's own. Undoing a page re-reads the question only while it is open: once the
+  teacher has answered, the answer stands. Before, the most confident name won and the other child's pages were filed
+  under it with no notice (a forgotten "Next student"). A split of such a row matches each half
+  by its own name, and asks again if a half still holds two. Known limit: two children who
+  share a given name and a surname that reads alike, only one of them on the roster; and a
+  second child who is off the roster and whose name was read shakily as one word only. `tests/invariants/two-names-one-pile.test.mjs`,
+  `scripts/browser-check/unsure-papers.mjs`.
+- **A paper longer than the rest of a stack** (22 Dec 2026) whose extra pages start with one
+  that has no name is marked `unassigned: "long"` and splits after the usual length
+  (`usualPages`: shared by at least three papers and 60% of them). Only for groups the names
+  made, never for a pile the teacher declared. This is most of gap G2.
+- **A paper whose name was not read** (no name, or read under 70% and fitting nobody) is marked
+  `unassigned: "unread"` when the class has a roster. It used to default to "Add as a new
+  student" and save as an invented "Student 3". With no roster yet, everyone is still new.
+- Every `unassigned` value must be listed in `OPEN_QUESTIONS` (`lib/scan-session.ts`), or a
+  reload turns the question into "a new student".
 - Teacher edits: `updateGroup`, `toggleDiscard`, `chooseStudent`, and the split "These are 2
   different students" (`components/teacher-class-scan.tsx:1006`, `:1010`, `:1185`, `:1092`).
 - **Roster names are what pages are matched against.** A teacher fixes a typo with Rename on
@@ -1406,7 +1452,9 @@ reading the code, as marked. None has a test in the suite, because each test wou
     order, so a page added to a pile stayed with the right student even on main.
 - **G2. A front page with no name, in a stack without declared piles, joins the student before
   it** (R3; by design, `lib/teacher-class-scan.ts:270`). A child who forgot to write their name
-  is graded as the previous child. The camera's "Next student" piles avoid it, but the desktop
+  is graded as the previous child. Since 22 Dec 2026 a paper longer than the rest of the stack
+  is asked about (`unassigned: "long"`, §1.7), so what is left is a stack with no usual length:
+  fewer than three papers of one size, or sizes too mixed. The camera's "Next student" piles avoid it, but the desktop
   whole-stack upload and Import from Photos with no split do not.
 - **G3. FIXED in code (G3 PR, awaiting review). A failed whole-stack upload resumed as ONE
   student, wearing the wrong name** (R3; reproduced with the lib functions, 14 Oct; guarded by

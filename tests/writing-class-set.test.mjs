@@ -79,7 +79,7 @@ test("ClassScanPanel reuses the class-set machinery and branches ONLY grading fo
   // grading is deferred to the per-student rubric calls on save.
   assert.match(classScan, /if \(known && !writing\)/);
   assert.match(classScan, /writing \? \[\] : await \(grading \?\? gradeGroups\(pageGroups\)\)/);
-  assert.match(classScan, /showGraded\(pageGroups, names, graded, ids, nameIds, writing\)/);
+  assert.match(classScan, /showGraded\(pageGroups, names, graded, ids, nameIds, writing, stackIds\)/);
 });
 
 test("must-hold 1: two piles on one student is a HARD block for writing (not just a warning)", () => {
