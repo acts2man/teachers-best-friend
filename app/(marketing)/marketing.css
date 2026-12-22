@@ -368,3 +368,8 @@ h2 + .m-plans { margin-top: 48px !important; }
 @media (prefers-reduced-motion: reduce) {
   .mk *, .mk *::before, .mk *::after { transition: none !important; }
 }
+
+/* Tutorial videos, on Home and For teachers. */
+.mk .m-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 16px; background: #243f37; }
+.mk .m-videos { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 32px 24px; }
+.mk .m-videos h3 { margin: 12px 0 0; font-size: 1.05rem; }
