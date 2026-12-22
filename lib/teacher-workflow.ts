@@ -3,7 +3,7 @@ import { withFirstWorkDated } from "./school-year";
 import { plainCell } from "./csv-safe";
 import { isSecondChoice, withoutStandardNote } from "./standard-match";
 import { shownErrorType } from "./error-types";
-import { latestThree, recordScore, rubricScore4, standardScore, type EvidenceTests } from "./rubric-evidence";
+import { averageScores, latestThree, recordScore, rubricScore4, standardScore, type EvidenceTests, type StandardScore } from "./rubric-evidence";
 import { masteryLevel4, masteryPercent, type MasteryLevel as MasteryLevelName } from "./mastery-levels";
 import type {
   AnswerRegion,
@@ -1835,26 +1835,23 @@ export type ProgressPoint = {
  * grading they had already paid for.
  */
 export function progressOverTime(student: Student, tests: EvidenceTests): ProgressPoint[] {
-  const byDate = new Map<string, { total: number; records: number; standards: Set<string>; writing: boolean }>();
+  const byDate = new Map<string, { scores: StandardScore[]; standards: Set<string> }>();
   for (const e of student.evidence) {
     if (!e.date) continue;
-    const day = byDate.get(e.date) || { total: 0, records: 0, standards: new Set<string>(), writing: false };
-    // One percentage line, so that days compare: a writing score counts at its
-    // rubric level.
-    const score = recordScore(tests, student.id, e);
-    day.total += score.percent;
-    day.writing ||= score.score4 !== null;
-    day.records += 1;
+    const day = byDate.get(e.date) || { scores: [], standards: new Set<string>() };
+    day.scores.push(recordScore(tests, student.id, e));
     if (e.standard) day.standards.add(e.standard);
     byDate.set(e.date, day);
   }
   return [...byDate.entries()]
     .map(([date, day]) => ({
       date,
-      score: Math.round(day.total / day.records),
-      records: day.records,
+      // Averaged as Overall is, then one percentage line so that days compare:
+      // a day of writing alone is its 0–4 average at that rubric level.
+      score: Math.round(averageScores(day.scores)!.percent),
+      records: day.scores.length,
       standards: [...day.standards].sort(),
-      writing: day.writing,
+      writing: day.scores.some((s) => s.score4 !== null),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

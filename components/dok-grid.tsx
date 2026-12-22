@@ -136,7 +136,7 @@ function Cell({ code, cell, onOpen }: { code: string; cell: DokCell; onOpen: () 
       <strong>{cell.score4 !== null ? score4Text(cell.score4) : cell.percent + "%"}</strong>{" "}
       {/* A phone's cell is about 60px wide inside at 360px: "Recommended" is
           one word longer than that, so phones show the short form ("Reteach",
-          "Extension"); the full recommendation is the cell's label. */}
+          "Extension"); the full recommendation is its title. */}
       <span className="dok-cell-advice" title={cell.level.advice}>
         <span className="advice-full">{cell.level.advice}</span>
         <span className="advice-short">{shortAdvice(cell.level.advice)}</span>

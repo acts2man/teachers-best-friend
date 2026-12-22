@@ -114,7 +114,7 @@ import {
   levelClass,
   needsReteach,
 } from "@/lib/mastery-levels";
-import { scoreText, standardScore, type StandardScore } from "@/lib/rubric-evidence";
+import { recordScore, scoreText, standardScore, type StandardScore } from "@/lib/rubric-evidence";
 import type { Standard, Student, Group } from "@/lib/teacher-types";
 
 /** A student's status on a standard is a level (three records or more), or
@@ -1580,7 +1580,7 @@ export function StudentsView() {
                           })()}
                         </span>
                         <i
-                          style={{ height: Math.max(8, e.score * 1.2) + "px" }}
+                          style={{ height: Math.max(8, recordScore(w.assessments, student.id, e).percent * 1.2) + "px" }}
                         />
                         <small>
                           {new Date(e.date + "T12:00:00").toLocaleDateString(
@@ -2136,10 +2136,11 @@ export function StudentsView() {
               label="Evidence standard"
               value={focus}
               onChange={setFocus}
-              options={catalog.map((s) => ({
-                value: s.code,
-                label: s.code + " · " + s.title,
-              }))}
+              options={[
+                ...catalog.map((s) => ({ value: s.code, label: s.code + " · " + s.title })),
+                // The one that is open can be outside the class's list.
+                ...(focus && !listed.has(focus) ? [{ value: focus, label: focus }] : []),
+              ]}
             />
           </label>
           <label>

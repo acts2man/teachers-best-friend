@@ -79,6 +79,13 @@ test("rubric scores average as 0–4, for a student and for a class", () => {
   const [s] = graded(["s"], tests);
   assert.equal(R.scoreText(R.standardScore(s, CODE, tests)), "2.0 / 4");
   assert.equal(D.masteryStatus(s, CODE, tests), "Approaching");
+  // One essay, 1 of 4 and 3 of 4 on two standards: Overall and Overall progress agree.
+  const uneven = writing("t0", { s: 1 });
+  uneven.rubric.push({ id: "two", name: "Focus", max: 4, descriptor: "", standard: "W.4.4" });
+  uneven.responses.push({ ...uneven.responses[0], id: "x", questionId: "two", rubricScore: 3, match: 75 });
+  const [u] = graded(["s"], [uneven]);
+  assert.equal(R.scoreText(M.overallScore(u, [{ code: CODE }, { code: "W.4.4" }], [uneven])), "2.0 / 4");
+  assert.equal(W.progressOverTime(u, [uneven])[0].score, 60);
   const one = [writing("t0", { a: 1, b: 2, c: 3 })];
   assert.equal(R.scoreText(D.classScore(graded(["a", "b", "c"], one), CODE, one)), "2.0 / 4");
   assert.equal(L.masteryLevel(D.classMastery(graded(["a", "b", "c"], one), CODE, one)).level, A.writingClassAnalysis(one[0], graded(["a", "b", "c"], one))[0].level.level);

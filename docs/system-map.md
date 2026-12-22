@@ -367,15 +367,15 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
    teacher only changed a question's points or one answer (found 22 Dec 2026). The first work on a test sets its date given
    (`withFirstWorkDated`; later work never does), and changing it moves its evidence. A test with no
    date recorded keeps the date each record already has; a student's FIRST record on it takes the
-   date the class's records carry when they all agree, else the day the test was created. A test
+   date their own class's records carry when they all agree, else the day the test was created. A test
    shared by several classes has ONE date given for all of them.
    Evidence is always stored as a whole percentage. **A writing test's record is READ BACK at its
    rubric score** (Troy, 22 Dec 2026: "Match the rubric everywhere"; `lib/rubric-evidence.ts`), so
    2 of 4 is Approaching in the history, heatmap, groups, Overall, Overall progress and the printed report, as on the
    class card. Rubric scores average as 0–4. Averaged with percentages, each counts at the same
    place in its level (2 = 60%, 3 = 80%, 3.5 = 90%, 4 = 100%). Every reader must be passed the
-   assessments: without them a writing record is its bare percentage. Two places want exactly that:
-   the "skills at or above 70% standard score" count and the student-mastery CSV. A
+   assessments: without them a writing record is its bare percentage. Three places want exactly that:
+   the "skills at or above 70% standard score" count, the student-mastery CSV and the account export. A
    Standards-Based test's records are still read as percentages there (Question A1, open).
 4. `save()` (`components/teacher-app.tsx:313-362`) PUTs `{workspace, revision}`:
    - a save already in flight makes the next one **return `false` with no message**

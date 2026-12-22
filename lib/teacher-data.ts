@@ -714,10 +714,17 @@ export function reconcileEvidence(
   // A test from before dates were recorded has no date given: each record then
   // keeps the date it already has.
   const recorded = isDateString(a.dateGiven);
-  // A student's first paper on such a test takes the day the rest of the class's
-  // records carry, when they agree -- not the day the test was made.
-  const dates = new Set(students.flatMap((s) => s.evidence.filter((e) => e.assessmentId === a.id).map((e) => e.date)));
-  const classDate = dates.size === 1 ? [...dates][0] : undefined;
+  // A student's first paper on such a test takes the day the rest of their own
+  // class's records carry, when they agree -- not the day the test was made.
+  const datesOf = new Map<string, Set<string>>();
+  if (!recorded)
+    for (const s of students)
+      for (const e of s.evidence)
+        if (e.assessmentId === a.id) datesOf.set(s.classId, (datesOf.get(s.classId) ?? new Set()).add(e.date));
+  const classDate = (classId: string) => {
+    const dates = [...(datesOf.get(classId) ?? [])];
+    return dates.length === 1 ? dates[0] : undefined;
+  };
   return students.map((s) => {
     if (!classIds.includes(s.classId)) return s;
     if (a.answerKeyVerified === false)
@@ -726,7 +733,7 @@ export function reconcileEvidence(
         evidence: s.evidence.filter((e) => e.assessmentId !== a.id),
       };
     const given =
-      (!recorded && (s.evidence.find((e) => e.assessmentId === a.id)?.date ?? classDate)) || dateGivenOf(a);
+      (!recorded && (s.evidence.find((e) => e.assessmentId === a.id)?.date ?? classDate(s.classId))) || dateGivenOf(a);
     const rs = a.responses.filter((r) => r.studentId === s.id && r.verified);
     const codes = [
       ...new Set(

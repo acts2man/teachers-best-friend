@@ -73,6 +73,9 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     check(/60%/.test(overall) && !/50%/.test(overall) && /a 2 as 60%/.test(overall), `${tag}: Overall progress counts it at the same level`);
     await page.screenshot({ path: join(OUT, `writing-history-${W}.png`), fullPage: true });
 
+    await page.getByRole("button", { name: /Record evidence/ }).first().click();
+    check(/W\.4\.2\.B/.test(await page.getByRole("dialog").innerText()), `${tag}: recording evidence there names the standard it goes to`);
+
     await page.goto(`${BASE}/diagnostics`);
     await page.getByRole("tab", { name: "Standards heatmap" }).click();
     const cell = page.locator(".heat-cell", { hasText: "2.0 / 4" }).first();
