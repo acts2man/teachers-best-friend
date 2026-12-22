@@ -32,10 +32,16 @@ test("(b) one student's grading sets the date given like a class set, never over
   assert.deepEqual(Y.withDateGiven({ id: "t", dateGiven: "junk" }, "2026-10-28"), { id: "t", dateGiven: "2026-10-28" });
   const review = readFileSync("components/teacher-review.tsx", "utf8");
   const upload = review.slice(review.indexOf("async function uploadPages("));
-  assert.equal((upload.match(/withDateGiven\(\{\s*\.\.\.withFiles,/g) ?? []).length, 2, "the AI read and the typed-PDF read");
+  assert.equal((upload.match(/withFirstWorkDated\(a, \{\s*\.\.\.withFiles,/g) ?? []).length, 2, "the AI read and the typed-PDF read");
   assert.match(upload, /: withFiles,\s*captured\.length/, "pages alone (nothing graded) set no date");
+  // Only the first graded work sets it: one late paper on an old undated test
+  // must not date the whole class's work today.
+  const graded = { responses: [{ id: "r" }] };
+  assert.equal(Y.withFirstWorkDated({ responses: [] }, { ...graded }, "2026-10-28").dateGiven, "2026-10-28");
+  assert.equal(Y.withFirstWorkDated(graded, { ...graded }, "2026-10-28").dateGiven, undefined);
+  assert.equal(Y.withFirstWorkDated({ responses: [] }, { responses: [] }, "2026-10-28").dateGiven, undefined);
   // The class set uses the same rule.
-  assert.match(readFileSync("lib/teacher-class-scan.ts", "utf8"), /const dated = touchedIds\.size \? withDateGiven\(assessment, today\) : assessment;/);
+  assert.match(readFileSync("lib/teacher-class-scan.ts", "utf8"), /const dated = withFirstWorkDated\(a, assessment, today\);/);
 });
 
 test("(c) re-saving a test's setup keeps its date given", () => {

@@ -120,17 +120,11 @@ jobs:
           BASE_URL: http://127.0.0.1:3180
           PART: ${{ matrix.part }}
           PARTS: 5
-        # Not run here:
-        #   chromium, make-fixture    helpers, not checks.
-        #   add-student-work-camera   one of its 176 assertions ("412x915 2 math
-        #       slow: the camera button is in the viewport") is a scroll-timing
-        #       race that fails at random, here and on main. A gate that goes
-        #       red at random teaches everyone to ignore it. Make it wait for
-        #       the scroll to settle, then take it off this list.
+        # chromium and make-fixture are helpers, not checks.
         run: |
-          SKIP="chromium make-fixture add-student-work-camera"
+          SKIP="chromium make-fixture"
           # The slowest first, so each machine gets one of them.
-          SLOW="scan-safety failure-injection back-to-assessments writing-class-set upload-reload keep-matching background-upload reread-confirm phone-overlap-audit grading-speed background-upload-failed confirm-bar-overlap"
+          SLOW="scan-safety add-student-work-camera failure-injection back-to-assessments writing-class-set upload-reload keep-matching background-upload reread-confirm phone-overlap-audit grading-speed background-upload-failed confirm-bar-overlap"
           for c in $SLOW; do
             test -f "scripts/browser-check/$c.mjs" || { echo "SLOW names $c, which does not exist"; exit 1; }
           done

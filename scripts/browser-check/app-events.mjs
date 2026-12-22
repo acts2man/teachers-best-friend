@@ -40,6 +40,10 @@ await ctx.route("**/api/workspace", (r) =>
     : r.fulfill(json({ error: "This classroom changed in another tab." }, 409)));
 await ctx.route("**/api/quota", (r) => r.fulfill(json({ error: "down" }, 503)));
 
+// Left to the real server this answers 503 with a body the app never reads, which
+// Chromium counts as still loading, and "networkidle" is never reached.
+await ctx.route("**/api/scans/**", (r) =>
+  r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ state: null, revision: 0 }) }));
 const page = await ctx.newPage();
 await page.goto(`${BASE}/assessments?id=ela-demo&tab=responses`, { waitUntil: "networkidle", timeout: 30000 });
 // The forced error: thrown outside any React boundary, the way a broken event

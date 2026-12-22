@@ -139,7 +139,7 @@ const browser = await chromium.launch({ executablePath: CHROMIUM });
   await page.mouse.move(1, 1); // the colour at rest, not the hover shade
   await page.waitForTimeout(200);
   const bg = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
-  check(bg === "rgb(31, 138, 76)", `it is green (${bg})`);
+  check(bg === "rgb(28, 127, 70)", `it is green (${bg})`);
   await page.screenshot({ path: join(OUT, `confirm-matches-after-partial-${W}x${H}.png`) });
   const before = saves.length;
   check(await tapBar(page), "the bar can be tapped where it shows");

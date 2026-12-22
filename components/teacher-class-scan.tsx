@@ -21,7 +21,7 @@ import { uploadFile, type UploadOptions } from "@/lib/upload-client";
 import { dropBody, readJson } from "@/lib/utils";
 import { splitForClassScan, uprightPage } from "@/lib/image-prep";
 import { isPdf, keepPdfMark, pdfPageImages, TooManyPdfPages } from "@/lib/pdf-pages";
-import { describeFailure, useOnline } from "@/lib/connection";
+import { PAGES_KEPT, describeFailure, useOnline } from "@/lib/connection";
 import { announceScanComplete, isOutOfScans, SEE_PLANS } from "@/lib/quota-client";
 import { gradeButtonLabel, stackCost } from "@/lib/scan-cost";
 import { useTeacher } from "./teacher-context";
@@ -752,7 +752,7 @@ export function ClassScanPanel({
         pile,
         index,
         ...(stack ? { stack: true as const } : {}),
-        reason: describeFailure(error, "It couldn't be uploaded."),
+        reason: describeFailure(error, "It couldn't be uploaded.", PAGES_KEPT),
         ...(shotId ? { shotId } : {}),
       },
     ]);
@@ -2059,7 +2059,7 @@ export function ClassScanPanel({
           )
         : 0;
       const message =
-        describeFailure(e, "The pages couldn't be read.") +
+        describeFailure(e, "The pages couldn't be read.", PAGES_KEPT) +
         (shown
           ? " " +
             shown +
@@ -2069,7 +2069,7 @@ export function ClassScanPanel({
       // Out of scans is the one failure a teacher can actually do something
       // about, so it comes with somewhere to go rather than just bad news.
       if (isOutOfScans(message))
-        toast.error(describeFailure(e, "The pages couldn't be read."), {
+        toast.error(describeFailure(e, "The pages couldn't be read.", PAGES_KEPT), {
           action: {
             label: SEE_PLANS.label,
             onClick: () => window.location.assign(SEE_PLANS.href),
@@ -2140,7 +2140,7 @@ export function ClassScanPanel({
       if (!failures) await gradePages(pages, null);
     } catch (e) {
       toast.error(
-        describeFailure(e, "The pages couldn't be read.") +
+        describeFailure(e, "The pages couldn't be read.", PAGES_KEPT) +
           " The pages are uploaded — you can try scanning again.",
       );
     } finally {
@@ -2335,7 +2335,7 @@ export function ClassScanPanel({
         done++;
       }
     } catch (e) {
-      toast.error(describeFailure(e, "The class set couldn’t be scored. The pages are saved."));
+      toast.error(describeFailure(e, "The class set couldn’t be scored. The pages are saved.", PAGES_KEPT));
     } finally {
       setSaving(false);
       setStatus("");
