@@ -316,17 +316,24 @@ export function publicHealth(report: HealthReport): PublicHealth {
   };
 }
 
-/** How long a public answer is kept. A failing one is kept for less than the
- * monitor's second look (75 s), or one dropped query would confirm itself. */
-export const HEALTHY_KEPT_MS = 5 * 60_000;
-export const FAILING_KEPT_MS = 45_000;
+/** How long a public answer is kept. Less than the monitor's second look (75 s)
+ * either way: a kept failure would confirm itself, and a kept pass on another
+ * instance would cancel a real one. */
+export const ANSWER_KEPT_MS = 60_000;
 
-/** Remembers one answer for as long as `ttl` says, and shares a run in
+/** Failing checks for an uptime service that reads only the status code. The
+ * size warning is left out: it can wait unread for weeks, and a service already
+ * at 503 has nothing new to say when something worse breaks. */
+export function strictlyHealthy(health: PublicHealth): boolean {
+  return health.checks.every((c) => c.ok || c.key === "alert_classroom_size");
+}
+
+/** Remembers one answer for `keptMs`, and shares a run in
  * progress, so polling the public answer cannot become load on the database. A
  * run that hangs is given up on after `timeoutMs`, so it cannot hold everyone. */
 export function cached<T>(
   run: () => Promise<T>,
-  ttl: (result: T) => number,
+  keptMs: number,
   { clock = Date.now, timeoutMs = 15_000 }: { clock?: () => number; timeoutMs?: number } = {},
 ): () => Promise<T> {
   let value: { until: number; result: T } | null = null;
@@ -338,9 +345,9 @@ export function cached<T>(
     const giveUp = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error("Health checks took too long.")), timeoutMs);
     });
-    running = Promise.race([run(), giveUp])
+    running = Promise.race([Promise.resolve().then(run), giveUp])
       .then((result) => {
-        value = { until: clock() + ttl(result), result };
+        value = { until: clock() + keptMs, result };
         return result;
       })
       .finally(() => {

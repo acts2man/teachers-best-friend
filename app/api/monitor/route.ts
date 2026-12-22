@@ -9,9 +9,10 @@
  *   counts, ids or text. The monitor publishes the same names in an issue on a
  *   public repository. Until 22 Dec 2026 this needed a secret set in two
  *   places; it never was, so for the monitor's first week nothing watched the
- *   photo cleanup or failed grading. A passing answer is kept for five
- *   minutes and a failing one for 45 seconds, so polling is not database load. `?strict=1` answers 503 when a
- *   check fails, for uptime services that only read the status code.
+ *   photo cleanup or failed grading. An answer is kept for a
+ *   minute, so polling is not database load. `?strict=1` answers 503 when a
+ *   check fails (a classroom-size warning aside), for uptime services that only
+ *   read the status code.
  *
  *   `Authorization: Bearer <MONITOR_TOKEN>`: the same checks with their counts.
  *     503  MONITOR_TOKEN is not set on this site (or is under 32 characters)
@@ -23,13 +24,13 @@
 import { apiError, HttpError } from "@/lib/teacher-server";
 import { hasSupabaseConfig } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { cached, FAILING_KEPT_MS, HEALTHY_KEPT_MS, monitorTokenState, publicHealth, runHealthChecks, type HealthClient } from "@/lib/production-health";
+import { ANSWER_KEPT_MS, cached, monitorTokenState, publicHealth, runHealthChecks, strictlyHealthy, type HealthClient } from "@/lib/production-health";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
 
 const check = () => runHealthChecks(createServiceClient() as unknown as HealthClient);
-const recentCheck = cached(check, (r) => (r.ok ? HEALTHY_KEPT_MS : FAILING_KEPT_MS));
+const recentCheck = cached(check, ANSWER_KEPT_MS);
 
 export async function GET(req: Request) {
   try {
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
       if (!hasSupabaseConfig()) throw new HttpError(503, "No database on this deployment.");
       const report = publicHealth(await recentCheck());
       const strict = new URL(req.url).searchParams.get("strict") === "1";
-      return Response.json(report, { status: strict && !report.ok ? 503 : 200, headers });
+      return Response.json(report, { status: strict && !strictlyHealthy(report) ? 503 : 200, headers });
     }
     const state = monitorTokenState(process.env.MONITOR_TOKEN, authorization);
     if (state === "unconfigured") throw new HttpError(503, "Monitoring is not configured on this site.");

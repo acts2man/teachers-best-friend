@@ -31,7 +31,7 @@ checks in its dashboard, alerting your email or phone:
 
 - `https://teachersbestfriend.netlify.app/api/version`: is the site up.
 - `https://teachersbestfriend.netlify.app/api/monitor?strict=1`: answers 503 when any database
-  check fails. A passing answer is up to five minutes old, a failing one up to 45 seconds.
+  check fails. The answer is up to a minute old. A classroom-size warning alone does not turn it red.
 
 **Optional: `MONITOR_TOKEN`,** only to read the counts behind a failing check yourself. A random
 value of at least 32 characters (`openssl rand -hex 32`), set in Netlify under Site configuration

@@ -661,7 +661,7 @@ browser and again on the server.
 | Who can read | The service role only. A teacher reads none. |
 | Retained | 30 days, deleted by the `purge-app-events` cron job |
 | Rate limit | 25 events per page load in the browser; 40 per session and 200 per teacher per 10 minutes in the database |
-| Watched | Since 14 Dec 2026 (built, not yet live), the production monitor counts events per type in the last 24 hours and raises an alert at 10. Only the count and the event types reach `/api/monitor`, and only the check's name reaches GitHub. |
+| Watched | Built 22 Dec 2026, not yet live: the production monitor counts events per type in the last 24 hours and raises an alert at 10. Only the count and the event types reach `/api/monitor`, and only the check's name reaches GitHub. |
 
 ## 8. Regression fixtures (`regression-fixtures` bucket, PR 1, 12 Oct 2026; NOT YET LIVE)
 

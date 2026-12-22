@@ -44,7 +44,7 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { runHealthChecks, monitorTokenState, publicHealth, cached, HEALTHY_KEPT_MS, FAILING_KEPT_MS } = bundle("lib/production-health.ts");
+const { runHealthChecks, monitorTokenState, publicHealth, cached, strictlyHealthy, ANSWER_KEPT_MS } = bundle("lib/production-health.ts");
 
 const NOW = new Date("2026-12-14T21:00:00Z");
 const ago = (h) => new Date(NOW.getTime() - h * 3600_000).toISOString();
@@ -242,29 +242,49 @@ test("the public answer carries names and pass/fail, never a count or a detail",
   assert.doesNotMatch(JSON.stringify(pub), /class_scan|failed;|"count"|detail/);
 });
 
-test("a passing answer is kept, a failing one is gone before the monitor's second look", async () => {
-  assert.ok(FAILING_KEPT_MS < 75_000, "the monitor looks again after 75 s");
-  let runs = 0, now = 0, ok = true;
-  const ask = cached(async () => ({ n: ++runs, ok }), (r) => (r.ok ? HEALTHY_KEPT_MS : FAILING_KEPT_MS), { clock: () => now });
-  assert.deepEqual((await Promise.all([ask(), ask(), ask()])).map((r) => r.n), [1, 1, 1], "calls at once share one run");
-  now = HEALTHY_KEPT_MS - 1;
-  assert.equal((await ask()).n, 1);
-  now += 1;
-  ok = false;
-  assert.equal((await ask()).ok, false);
-  now += 75_000;
-  ok = true;
-  assert.equal((await ask()).ok, true);
+test("an answer is shared for a minute and gone before the monitor's second look", async () => {
+  assert.ok(ANSWER_KEPT_MS < 75_000, "the monitor looks again after 75 s");
+  let runs = 0, now = 0;
+  const ask = cached(async () => ++runs, ANSWER_KEPT_MS, { clock: () => now });
+  assert.deepEqual(await Promise.all([ask(), ask(), ask()]), [1, 1, 1], "calls at once share one run");
+  now = ANSWER_KEPT_MS - 1;
+  assert.equal(await ask(), 1);
+  now = 75_000;
+  assert.equal(await ask(), 2);
 });
 
-test("a run that throws or hangs is not remembered", async () => {
-  let mode = "throw";
-  const ask = cached(() => (mode === "throw" ? Promise.reject(new Error("x")) : mode === "hang" ? new Promise(() => {}) : Promise.resolve("ok")), () => 1000, { timeoutMs: 20 });
-  await assert.rejects(ask());
+test("a run that throws or hangs is not remembered, and leaves nothing behind to crash the server", async () => {
+  const stray = [];
+  const onStray = (e) => stray.push(e);
+  process.on("unhandledRejection", onStray);
+  let mode = "throw at once";
+  const ask = cached(
+    () => {
+      // createServiceClient() throws like this when its key is missing.
+      if (mode === "throw at once") throw new Error("no key");
+      if (mode === "reject") return Promise.reject(new Error("x"));
+      return mode === "hang" ? new Promise(() => {}) : Promise.resolve("ok");
+    },
+    1000,
+    { timeoutMs: 20 },
+  );
+  await assert.rejects(ask(), /no key/);
+  mode = "reject";
+  await assert.rejects(ask(), /x/);
   mode = "hang";
   await assert.rejects(ask(), /took too long/);
   mode = "fine";
   assert.equal(await ask(), "ok");
+  await new Promise((r) => setTimeout(r, 60));
+  process.off("unhandledRejection", onStray);
+  assert.deepEqual(stray, []);
+});
+
+test("the uptime answer ignores a waiting size warning, and nothing else", async () => {
+  const health = async (tables) => publicHealth(await runHealthChecks(modelDb(tables), NOW));
+  assert.equal(strictlyHealthy(await health({ platform_alerts: [{ id: 1, kind: "classroom_size", acknowledged_at: null }] })), true);
+  assert.equal(strictlyHealthy(await health({ platform_alerts: [{ id: 1, kind: "out_of_credit", acknowledged_at: null }] })), false);
+  assert.equal(strictlyHealthy(await health({ teacher_uploads: [{ id: "a", purged_at: null, expires_at: ago(200) }] })), false);
 });
 
 test("token gate", () => {
