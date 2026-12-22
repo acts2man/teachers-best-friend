@@ -209,7 +209,19 @@ export function renderAuthEmail(
         ].join("")),
         text: `Your GradeLume confirmation code: ${code}\n\nEnter it in GradeLume to confirm the change to your account. It works for one hour. If you didn't ask for it, you can ignore this email.${foot}`,
       };
-    default:
+    default: {
+      // A type added later, or a security notice (no link, no code): still a
+      // usable email, never a dead button.
+      if (!link && !code)
+        return {
+          subject: "A change to your GradeLume account",
+          html: layout("A change was made to your GradeLume account.", [
+            heading("Your account was changed"),
+            p("A change was just made to your GradeLume account's sign-in settings."),
+            note("If this wasn't you, reply to this email right away and we'll help secure your account."),
+          ].join("")),
+          text: `A change was just made to your GradeLume account's sign-in settings.\n\nIf this wasn't you, reply to this email right away and we'll help secure your account.${foot}`,
+        };
       return {
         subject: "Your GradeLume account",
         html: layout("A message about your GradeLume account.", [
@@ -219,5 +231,6 @@ export function renderAuthEmail(
         ].join("")),
         text: `${link || `Your code: ${code}`}\n\nIf you didn't ask for this, you can ignore this email.${foot}`,
       };
+    }
   }
 }

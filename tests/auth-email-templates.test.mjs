@@ -68,6 +68,12 @@ test("an unknown type still sends something usable rather than failing the hook"
   assert.ok(e.html.includes("https://x/verify") && e.text.includes("https://x/verify"));
   const c = T.renderAuthEmail("something_new", "", "999");
   assert.ok(c.html.includes("999") && c.text.includes("999"));
+  // A security notice carries neither: no dead button, no empty code box.
+  const n = T.renderAuthEmail("password_changed_notification", "", "");
+  assert.ok(!n.html.includes("href=\"\"") && !n.html.includes("letter-spacing:6px"), "no empty button or code");
+  assert.match(n.subject, /change to your GradeLume account/);
+  const src = readFileSync("supabase/functions/send-auth-email/index.ts", "utf8");
+  assert.match(src, /action\.endsWith\("_notification"\) \|\| !data\.token_hash/);
 });
 
 test("From and Reply-To follow the standing email rules", async () => {

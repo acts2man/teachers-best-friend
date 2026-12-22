@@ -83,7 +83,13 @@ Deno.serve(async (req) => {
       if (!sends.length) return hookError(400, "email change without a token");
       ids.push(...(await Promise.all(sends)));
     } else {
-      const link = action === "reauthentication" ? "" : confirmationUrl(supabaseUrl, data.token_hash, action, data.redirect_to);
+      // A code-only email (reauthentication) or a security notice
+      // (password_changed_notification, ...; off in Auth > Emails today) carries
+      // no token hash, so it gets no button rather than a dead one.
+      const link =
+        action === "reauthentication" || action.endsWith("_notification") || !data.token_hash
+          ? ""
+          : confirmationUrl(supabaseUrl, data.token_hash, action, data.redirect_to);
       ids.push(await sendEmail(apiKey, { to: user.email, ...renderAuthEmail(action, link, data.token) }));
     }
   } catch (err) {
