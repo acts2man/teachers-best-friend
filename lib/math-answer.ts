@@ -515,11 +515,11 @@ export function provablyDifferent(a: string, b: string, ordered = false): boolea
 }
 
 /** Every number written after this name, working included: "y = 14 - 11 = 3"
- * gives 14, -11 and 3. `letter` reads "a)" and "(a)" instead of "a =". */
+ * gives 14, -11 and 3. `letter` reads "a)", "(a)" and "a." instead of "a =". */
 function numbersNamed(name: string, written: string, letter: boolean): string[] {
-  const label = letter ? String.raw`\(?\b${name}\s*\)` : String.raw`(?:^|[^a-z])${name}\s*(?:[=:]|is\b)`;
+  const label = letter ? String.raw`\(?\b${name}\s*[.)]` : String.raw`(?:^|[^a-z])${name}\s*(?:[=:]|is\b)`;
   // Up to the next part: a comma, a new line, "x =", "b)".
-  const chain = new RegExp(label + String.raw`((?:(?!;|\n|,(?!\d{3}(?!\d))|\b[a-z]+\s*[=:]|\(?\b[a-h]\s*\))[^])*)`, "gi");
+  const chain = new RegExp(label + String.raw`((?:(?!;|\n|,(?!\d{3}(?!\d))|\b[a-z]+\s*[=:]|\(?\b[a-h]\s*[.)])[^])*)`, "gi");
   return [...written.matchAll(chain)].flatMap((m) => m[1].match(/[-−–]?\s?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\/\d+)?/g) ?? []);
 }
 
@@ -527,21 +527,26 @@ function numbersNamed(name: string, written: string, letter: boolean): string[] 
  * provablyDifferent for a question whose parts have an order, reading the names
  * the student gave them: the final answer lists parts as they were written, so
  * "y = 3, x = 2" comes back as "3; 2" and is right for "x = 2; y = 3". With
- * names in the work, parts are swapped only when a name never has its own value.
+ * names in the work, parts are swapped only when a name is given another part's
+ * value and never its own.
  */
 export function partsDiffer(final: string, key: string, written: string): boolean {
   if (!provablyDifferent(final, key, true)) return false;
   if (provablyDifferent(final, key)) return true;
-  const lettered = /\b[a-h]\s*\)/i.test(written);
+  // Working carried on to the next line: "x = 7 - 6" and then "= 1".
+  written = written.replace(/\s*\n\s*=/g, " =");
+  const lettered = /\b[a-h]\s*[.)]/i.test(written);
   const parts = splitParts(key).map((part, i) => {
     const name = part.match(/^\s*([a-z][a-z-]*)\s*(?:=|:|is\b)/i)?.[1];
     if (name) return { part, said: numbersNamed(name, written, false) };
     return { part, said: lettered ? numbersNamed("abcdefgh"[i] ?? "a", written, true) : [] };
   });
-  if (parts.some((p) => p.said.length)) return parts.some((p) => p.said.length > 0 && p.said.every((v) => provablyDifferent(v, p.part)));
+  const has = (said: string[], part: string) => said.some((v) => !provablyDifferent(v, part));
+  if (parts.some((p) => p.said.length))
+    return parts.some((p) => !has(p.said, p.part) && parts.some((other) => other !== p && has(p.said, other.part)));
   // Named, but not as the key names them ("area 12, perimeter 14"): no proof.
-  const names = [...written.matchAll(/\b(?:([a-z])\s*[=:]|([a-z]{3,})\s*(?:[=:]|is\b)?\s*[-−–$]?\s?\d)/gi)];
-  return new Set(names.map((m) => (m[1] ?? m[2]).toLowerCase())).size < 2;
+  const names = [...written.matchAll(/\b(?:([a-z])\s*[=:]|([a-z]{3,})\s*(?:[=:]|is\b)?\s*[-−–$]?\s?\d|([1-9])\)\s)/gi)];
+  return new Set(names.map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase())).size < 2;
 }
 
 function provablyDifferentByValue(a: string, b: string): boolean {
@@ -780,8 +785,8 @@ function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
 }
 
 /** A quantity's unit for telling a wrong one. "$6/hr" and "6 dollars per hour"
- * are both money, and "45 m" is minutes as often as metres. */
-const plainUnit = (q: Quantity | null) => (q?.unit.startsWith("$") ? "$" : (q?.unit ?? ""));
+ * are both money, and a millilitre is a cubic centimetre. */
+const plainUnit = (q: Quantity | null) => (q?.unit.startsWith("$") ? "$" : q?.unit === "ml" ? "cm^3" : (q?.unit ?? ""));
 
 /** The amounts written in an answer and its working: "3 ft = 36 in" has two,
  * "A = 12 cm², P = 14 cm" too. */

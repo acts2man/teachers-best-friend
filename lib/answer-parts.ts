@@ -26,7 +26,7 @@ export function partsRead(final: string): number {
 /** What a question can ask for side by side, each with its own place in the key. */
 const NAMED =
   "slope|[xy]-intercept|domain|range|asymptote|vertex|axis of symmetry|mean|median|mode|area|perimeter|volume|circumference|radius|diameter|length|width|height|quotient|remainder|numerator|denominator|minimum|maximum|amplitude|period|midline|center|opposite|reciprocal|greatest common factor|least common multiple|gcf|lcm";
-const TWO_NAMED = new RegExp(`\\b(${NAMED})\\b(?! (?:of|is) [$\\d])[^.;=]{0,30}(\\band\\b|,|\\?)[^.;=]{0,30}\\b(?!\\1\\b)(${NAMED})\\b`, "i");
+const TWO_NAMED = new RegExp(`\\b(${NAMED})\\b(?! (?:of |is )?[$\\d])[^.;=]{0,30}(\\band\\b|,|\\?)[^.;=]{0,30}\\b(?!\\1\\b)(${NAMED})\\b`, "i");
 
 /**
  * True when the question's wording shows its several answers have an order, the
