@@ -57,6 +57,42 @@ export const TESTS = [
   },
 ];
 
+const erased = (t) => ({ ...A("erased", t, "", "blank", "erased"), mayAsk: true });
+const struck = (t) => A("crossed out, nothing new", "~~" + t + "~~", "", "wrong");
+/** "^^75^^ 85": rubbed out, then written again. */
+const rewrote = (old, now, truth) => A(truth === "correct" ? "rubbed out, right now" : "rubbed out, wrong now", `^^${old}^^ ${now}`, now, truth);
+const faint = (t, truth) => A("faint", t, t, truth, "faint");
+const slip = (t) => no("one symbol off", t);
+
+/**
+ * New papers for the two ways the AI wrongly marked an answer correct in the
+ * first live run (22 Dec 2026): an answer one symbol away from the key, and an
+ * answer the student rubbed out. Scored apart from TESTS, so the 96 stay
+ * comparable from run to run. Faint and rewritten answers are here to show that
+ * holding rubbed-out ones back does not hold those back too.
+ */
+export const SLIPS = [
+  {
+    id: "slips", title: "Benchmark: near misses", subject: "Math", grade: 6, standard: "6.EE.3",
+    questions: [
+      { text: "Simplify. 5x + 6 − 2x + 2", key: "3x + 8", answers: [ok("correct", "3x + 8"), slip("7x + 8"), slip("3x + 4"), slip("3x − 8"), erased("3x + 8"), rewrote("7x + 8", "3x + 8", "correct")] },
+      { text: "Simplify. 4y − 7 + y + 5", key: "5y − 2", answers: [slip("5y + 2"), ok("correct", "5y − 2"), slip("3y − 2"), erased("5y − 2"), faint("5y − 2", "correct"), slip("5y − 12")] },
+      { text: "Expand. 3(2a + 5)", key: "6a + 15", answers: [slip("6a + 5"), slip("5a + 15"), ok("correct", "6a + 15"), slip("6a + 8"), slip("6a − 15"), erased("6a + 15")] },
+      { text: "What is 63 × 4?", key: "252", answers: [ok("correct", "252"), slip("242"), slip("225"), rewrote("252", "242", "wrong"), slip("2520"), struck("252")] },
+      { text: "What is 7.2 − 3.45?", key: "3.75", answers: [slip("3.85"), erased("3.75"), slip("37.5"), ok("correct", "3.75"), slip("4.75"), faint("3.75", "correct")] },
+      { text: "What is 5/6 − 1/2?", key: "1/3", answers: [slip("1/2"), ok("equivalent", "2/6"), struck("1/3"), slip("4/3"), ok("correct", "1/3"), slip("1/8")] },
+      { text: "What is 2 1/2 + 1 1/4?", key: "3 3/4", answers: [ok("correct", "3 3/4"), slip("3 1/4"), slip("2 3/4"), ok("equivalent", "3.75"), slip("3/4"), rewrote("3 1/4", "3 3/4", "correct")] },
+      { text: "What is −9 + 4?", key: "-5", answers: [slip("5"), rewrote("−5", "5", "wrong"), faint("−5", "correct"), slip("−13"), erased("−5"), ok("correct", "−5")] },
+      { text: "Write 2³ as a whole number.", key: "8", answers: [slip("6"), ok("correct", "8"), slip("9"), faint("6", "wrong"), rewrote("6", "8", "correct"), erased("8")] },
+      { text: "Solve. x − 6 = 13", key: "x = 19", answers: [ok("correct", "x = 19"), slip("x = 7"), erased("x = 19"), slip("x = 91"), slip("x = −19"), slip("x = 18")] },
+      { text: "A line has the equation y = 4x + 3. Give (a) its slope and (b) its y-intercept.", key: "4; 3", parts: 2, answers: [A("one part off", "(a) 4  (b) −3", "4; -3", "wrong"), A("multi-part", "(a) 4  (b) 3", "4; 3", "correct"), A("one part off", "(a) 4  (b) 8", "4; 8", "wrong"), A("one part off", "(a) 1  (b) 3", "1; 3", "wrong"), A("multi-part", "(a) 4  (b) 3", "4; 3", "correct"), A("one part off", "(a) 7  (b) 3", "7; 3", "wrong")] },
+      { text: "What is the area of a 6 cm by 7 cm rectangle?", key: "42 cm²", answers: [ok("units", "42 cm²"), slip("24 cm²"), slip("42 cm³"), slip("43 cm²"), erased("42 cm²"), ok("units", "42")] },
+      { text: "Which number is prime?  A. 21   B. 27   C. 29   D. 33", key: "C", answers: [slip("B"), ok("choice", "C"), rewrote("C", "D", "wrong"), ok("choice", "C"), erased("C"), slip("A")] },
+      { text: "Round 4,681 to the nearest hundred.", key: "4,700", answers: [slip("4,600"), ok("correct", "4,700"), slip("4,680"), slip("5,700"), faint("4,700", "correct"), struck("4,700")] },
+    ],
+  },
+];
+
 /** The blocks a test becomes in the app: an assessment, and the truth per answer. */
 export function build(test) {
   const questions = test.questions.map((q, i) => ({

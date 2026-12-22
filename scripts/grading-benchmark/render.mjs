@@ -22,14 +22,14 @@ function ink(a, rnd) {
   }
   const wild = a.look === "messy" ? 3 : 1;
   const letters = a.ink
-    .split(/(~~.*?~~)/)
+    .split(/(~~.*?~~|\^\^.*?\^\^)/)
     .filter(Boolean)
     .map((run) => {
-      const gone = run.startsWith("~~");
-      const chars = [...(gone ? run.slice(2, -2) : run)]
+      const gone = run.startsWith("~~"), rubbed = run.startsWith("^^");
+      const chars = [...(gone || rubbed ? run.slice(2, -2) : run)]
         .map((c) => `<i style="transform:translateY(${((rnd() - 0.5) * 4 * wild).toFixed(1)}px) rotate(${((rnd() - 0.5) * 7 * wild).toFixed(1)}deg)">${c === " " ? "&nbsp;" : esc(c)}</i>`)
         .join("");
-      return gone ? `<span class="gone">${chars}</span>` : `<span>${chars}</span>`;
+      return gone ? `<span class="gone">${chars}</span>` : rubbed ? `<span class="erased" style="display:inline-block">${chars}</span>` : `<span>${chars}</span>`;
     })
     .join("");
   return `<div class="ink ${a.look}">${letters}</div>`;
@@ -55,14 +55,14 @@ export function pages(test, s) {
   return out;
 }
 
-export async function render(dir) {
+export async function render(dir, tests = TESTS) {
   const { chromium } = await import("playwright");
   const { chromiumPath } = await import("../browser-check/chromium.mjs");
   mkdirSync(dir, { recursive: true });
   const browser = await chromium.launch({ executablePath: chromiumPath() });
   const page = await browser.newPage({ viewport: { width: 850, height: 1100 }, deviceScaleFactor: 1.5 });
   const files = {};
-  for (const test of TESTS)
+  for (const test of tests)
     for (let s = 0; s < STUDENTS.length; s++) {
       files[`${test.id}-s${s + 1}`] = [];
       for (const [n, html] of pages(test, s).entries()) {

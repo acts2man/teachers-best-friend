@@ -37,7 +37,7 @@ export function scoreBenchmark(truth, saved, { sameAnswer, raw }) {
     if (t.truth === "correct" && settled !== "correct") problems.push("missedCorrect");
     if (settled === "teacher") totals.sentToTeacher++;
     const reads = (text) => sameAnswer(read, text) || read.replace(/−/g, "-") === bare(text);
-    if (read && t.final && !reads(t.final) && !reads(t.ink.replace(/~~.*?~~/g, "").trim())) {
+    if (read && t.final && !reads(t.final) && !reads(t.ink.replace(/~~.*?~~|\^\^.*?\^\^/g, "").trim())) {
       problems.push("misread");
       const others = truth.filter((o) => o.questionId === t.questionId && o.studentId !== t.studentId && o.final);
       if (others.some((o) => reads(o.final))) problems.push("misattributed");

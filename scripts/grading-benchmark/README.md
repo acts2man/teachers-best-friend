@@ -21,6 +21,23 @@ because wrong answers marked correct must be 0.
 - Not read as a match: "1.25" and "1 1/4" for 5/4 (4 of the 5), and a messy "100" read as "10".
 - 90 of 96 answers got the same decision in all three runs. All three cost $0.056 together.
 
+## Near misses: 84 more answers
+
+`SLIPS` in `cases.mjs` is a second made-up paper (14 questions, 6 students) for the kinds that were
+wrongly marked correct: one symbol off the key, rubbed out, crossed out with nothing new, rewritten
+over a rubbed-out answer, and light pencil. It is scored apart from the 96, and `run.mjs` does not
+send it: it was graded through the live site. An answer the student took back counts as not correct
+here, even when its trace is the right value, so the teacher decides.
+
+| Of 84 answers, live build `77c3dba`, 22 Dec 2026 | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Settled rightly | 70 | 71 | 73 |
+| Marked correct when it is not | 13 | 12 | 11 |
+
+35 of those 36 were rubbed out or crossed out with nothing new. In the other, the AI read the
+rubbed-out "-5" under a new "5". The prompt now asks for Unsure on an answer the student took back.
+Results after that change are not in yet.
+
 ## Run it
 
 | Command (from the repo root) | Needs | Tells you |
