@@ -103,7 +103,6 @@ export default async function LandingPage() {
           height={1040}
           sizes="(max-width: 1200px) 100vw, 1160px"
           className="story-figure"
-          placeholder
         />
         <div className="story-caption">
           <p className="story-kicker">The Sunday that never ends</p>
@@ -150,7 +149,6 @@ export default async function LandingPage() {
               height={854}
               sizes="(max-width: 1200px) 100vw, 1160px"
               className="how-figure"
-              placeholder
             />
           </Reveal>
           <StepsRail count={4}>
@@ -286,12 +284,12 @@ export default async function LandingPage() {
                 <td><span className="pill pill-ok">Verified, official CDE wording</span></td>
               </tr>
               <tr>
-                <td>California, other grades</td>
-                <td><span className="pill pill-warn">[COVERAGE STATUS — e.g. “In progress, flagged for review”]</span></td>
+                <td>California, other K–8 grades</td>
+                <td><span className="pill pill-warn">Included, not yet double-checked by us</span></td>
               </tr>
               <tr>
                 <td>Other states</td>
-                <td><span className="pill pill-mute">[COVERAGE STATUS]</span></td>
+                <td><span className="pill pill-mute">Looked up by AI when you ask; check each code</span></td>
               </tr>
             </tbody>
           </table>
@@ -302,63 +300,6 @@ export default async function LandingPage() {
           </p>
         </div>
       </Reveal>
-
-      {/* ---------------- Testimonials (placeholder) ---------------- */}
-      <section className="mk-wrap testi-band" aria-label="What teachers say">
-        <Reveal className="testi-head">
-          <p className="story-kicker">What teachers tell us</p>
-          <h2>The reteaching part, finally, is the fast part.</h2>
-          <p className="testi-sub">
-            Quotes are placeholders until we publish real ones — the photos are
-            placeholders too.
-          </p>
-        </Reveal>
-        <RevealGroup as="ul" className="testi-grid">
-          <RevealItem as="li" className="testi-card">
-            <p className="testi-quote">
-              “[Placeholder quote — a teacher describing getting a Sunday back
-              because the misconceptions were already grouped for her.]”
-            </p>
-            <p className="testi-by">[Placeholder Name] · 4th grade</p>
-          </RevealItem>
-          <RevealItem as="li" className="testi-photo">
-            <Figure
-              src="/images/one-on-one.png"
-              alt="A teacher working through a math problem beside a young student"
-              width={1280}
-              height={854}
-              sizes="(max-width: 700px) 100vw, 33vw"
-              placeholder
-            />
-          </RevealItem>
-          <RevealItem as="li" className="testi-card">
-            <p className="testi-quote">
-              “[Placeholder quote — a middle-school teacher on trusting the
-              standard alignment because it comes from the official list.]”
-            </p>
-            <p className="testi-by">[Placeholder Name] · middle-school math</p>
-          </RevealItem>
-          <RevealItem as="li" className="testi-photo">
-            <Figure
-              src="/images/marking-work.png"
-              alt="A teacher’s handwritten feedback in the margin of a student’s narrative writing"
-              width={1280}
-              height={854}
-              sizes="(max-width: 700px) 100vw, 33vw"
-              placeholder
-            />
-          </RevealItem>
-          <RevealItem as="li" className="testi-card">
-            <p className="testi-quote">
-              “[Placeholder quote — an instructional coach on how the privacy
-              stance made district approval a short conversation.]”
-            </p>
-            <p className="testi-by">[Placeholder Name] · instructional coach</p>
-          </RevealItem>
-        </RevealGroup>
-      </section>
-
-      <hr className="hairline mk-wrap" />
 
       {/* ---------------- Pricing ---------------- */}
       <section id="pricing" className="mk-wrap section">
@@ -449,7 +390,6 @@ export default async function LandingPage() {
               ten minutes and check every line of. If something on it isn’t true of the
               running product, it doesn’t go on the page.”
             </p>
-            <p>— [FOUNDER NAME], co-founder</p>
           </Reveal>
         </div>
       </section>

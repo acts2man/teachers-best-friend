@@ -1411,17 +1411,19 @@ export function ReteachView() {
                         Hands-on / Auditory changes the flow in place. */}
                     <div className="lesson-flow-approach">
                       <label className="eyebrow">Teaching Approach</label>
+                      {/* These tabs change the flow below rather than a panel
+                          of their own, so they name no panel to a screen reader. */}
                       <Tabs value={modality} onValueChange={setModality}>
                         <TabsList className="modality-tabs">
-                          <TabsTrigger value="Visual">
+                          <TabsTrigger value="Visual" aria-controls={undefined}>
                             <Eye size={18} />
                             Visual
                           </TabsTrigger>
-                          <TabsTrigger value="Kinesthetic">
+                          <TabsTrigger value="Kinesthetic" aria-controls={undefined}>
                             <Hand size={18} />
                             Hands-on
                           </TabsTrigger>
-                          <TabsTrigger value="Auditory">
+                          <TabsTrigger value="Auditory" aria-controls={undefined}>
                             <Headphones size={18} />
                             Auditory
                           </TabsTrigger>
@@ -2718,7 +2720,7 @@ export function ResourcesView() {
       <Tabs value={category} onValueChange={setCategory}>
         <TabsList className="resource-tabs">
           {cats.map((c) => (
-            <TabsTrigger key={c} value={c}>
+            <TabsTrigger key={c} value={c} aria-controls={undefined}>
               {c}
             </TabsTrigger>
           ))}
