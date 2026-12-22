@@ -1,5 +1,5 @@
 import type { GradedGroup, ResolvedGroup, SentJob } from "./teacher-class-scan";
-import { questionsForGrading } from "./prompt-payload";
+import { passageForGrading, questionsForGrading } from "./prompt-payload";
 import type { Assessment } from "./teacher-types";
 
 /**
@@ -116,11 +116,15 @@ export type ScanProgress = {
   key?: string;
 };
 
-/** A short fingerprint of what an answer is marked against, so a resume can tell
- * the teacher has changed it since. Not the standards: those do not decide what
- * is right. */
+/** A short fingerprint of what an answer is marked against (questions, answers,
+ * reading passage), so a resume can tell the teacher has changed it since. Not
+ * the standards, which do not decide what is right, nor the order, which a save
+ * and reload can change between questions sharing a number. */
 export function keyStamp(a: Assessment): string {
-  const text = JSON.stringify(questionsForGrading(a).map(({ standard: _s, skill: _k, ...marked }) => marked));
+  const marked = questionsForGrading(a)
+    .map(({ standard: _s, skill: _k, ...q }) => q)
+    .sort((p, q) => (p.id < q.id ? -1 : 1));
+  const text = JSON.stringify([marked, passageForGrading(a)]);
   let x = 0x811c9dc5;
   let y = 0x1b873593;
   for (let i = 0; i < text.length; i++) {

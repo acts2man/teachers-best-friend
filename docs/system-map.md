@@ -210,9 +210,11 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     keeps each saved job's students together and waits on it, and plans afresh only the
     students no usable job covers (`planResumedBatches`, whole-scan numbering). A job naming a
     student who is already graded, unknown, or in another job is ignored. Progress also carries
-    a fingerprint of the questions and answers it was marked against (`keyStamp`); if the teacher
-    has changed the key since, the saved marks and jobs are dropped, the teacher is told, and those
-    papers are graded again at no charge (`withCurrentKey`); A waited-on job that fails is sent again at once. Since 14 Dec 2026
+    a fingerprint of the questions, answers and reading passage it was marked against (`keyStamp`).
+    A resume loads the saved test again before comparing, so a device holding an older copy does
+    not decide; if the teacher has changed the test since, the saved marks and jobs are dropped, the teacher is told, and those
+    papers are graded again, pages already graded at no charge (`withCurrentKey`). Marks already on
+    the matching screen when the key changes are not covered; A waited-on job that fails is sent again at once. Since 14 Dec 2026
     (`storedScanReply`, `lib/scan-poll.ts`) that includes a job whose result the 48-hour
     `purge_scan_payloads` cleared: the poll route answers a `complete` row with no result as
     `failed` at once, where it used to answer `analyzing` until the browser's 13-minute

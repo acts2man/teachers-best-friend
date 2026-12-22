@@ -405,7 +405,26 @@ await scenario("Answer key changed while the browser was closed", ...closed(asyn
   });
   const groups = await finished("key changed");
   check(groups.every((g) => g.responses.every((x) => !/^job-[123] /.test(x.answer))), "key changed: nothing marked against the old key is used");
-  check(!!(await ui.toast(/answer key has changed/i, 5000)), "key changed: the teacher is told why they are graded again");
+  check(!!(await ui.toast(/test has changed/i, 5000)), "key changed: the teacher is told why they are graded again");
+}));
+
+// The phone corrected the key and graded; this computer still holds the test as
+// it was. Nothing has changed since the grading, so nothing is graded again.
+await scenario("Resumed on a device with an older copy of the test", ...closed(async ({ ui, log, until, out, reopen, finished }) => {
+  await until(() => out() === ALL_OUT);
+  const question = ui.test.questions.find((q) => !q.excluded);
+  const now = question.answer;
+  let served = 0;
+  await ui.page.route("**/api/workspace", async (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    question.answer = served++ ? now : "an older answer";
+    await r.fallback();
+  });
+  await reopen(() => (log.ready = "all"));
+  await finished("older copy");
+  check(served >= 2, "older copy: the test is loaded again before it is compared");
+  check(log.grading === 3, `older copy: nothing was sent to the AI again (${log.grading} requests in all)`);
+  check(!ui.toasts.some((t) => /test has changed/i.test(t)), "older copy: no false notice");
 }));
 
 await scenario("Grade tapped twice", {}, async (ui) => {

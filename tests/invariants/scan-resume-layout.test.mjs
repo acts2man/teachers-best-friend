@@ -267,6 +267,11 @@ test("an answer key changed while the browser was closed: nothing marked against
   const changed = S.withCurrentKey(progress, S.keyStamp(test_(q("C"))));
   assert.deepEqual([changed.graded, S.savedJobs(changed), changed.layout], [[], [], [["a"], ["b"]]], "the students stay, the marks go");
   assert.notEqual(S.keyStamp(test_(q("B"), q("D", { id: "q2" }))), before, "a question added");
+  const two = [q("B"), q("D", { id: "q2" })];
+  assert.equal(S.keyStamp(test_(...two)), S.keyStamp(test_(...[...two].reverse())), "order alone is no change");
+  assert.equal(S.keyStamp(test_(q("B", { standard: "other", skill: "x" }))), before, "nor is a standard");
+  assert.notEqual(S.keyStamp({ ...test_(q("B")), passage: "A story." }), before, "the passage answers are judged against");
+  assert.equal(S.keyStamp({ ...test_(q("B")), passage: " " }), before);
   const older = { ...progress, key: undefined };
   assert.equal(S.withCurrentKey(older, "x"), older, "saved before keys were recorded");
 });
@@ -279,8 +284,8 @@ test("the panel plans only the ungraded students and never skips by nextBatch", 
   // Every batch looks for its own saved job, matched by the students it was
   // sent for; the first call for a batch waits on it, a retry never does.
   assert.match(run, /const id = batch === batches\[index\] \? waitOn\[index\] : null/);
-  assert.match(run, /const key = keyStamp\(a\)/);
-  assert.match(src, /withCurrentKey\(progress, keyStamp\(a\)\)/);
+  assert.match(run, /const key = resuming\?\.graded\.length && !resuming\.key \? undefined : keyStamp\(savedTest\(\)\)/);
+  assert.match(src, /await reload\(\);\s*resumed = withCurrentKey\(resumed, keyStamp\(savedTest\(\)\)\)/, "compared with the test as saved now");
   assert.match(run, /const stillOut = jobsStillOut\(batches, jobs, banked\);/);
   // With batches three at a time, the job recorded is the first batch not
   // yet back (the only one a resume, planning from the top, can wait on),

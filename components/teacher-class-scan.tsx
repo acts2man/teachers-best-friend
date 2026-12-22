@@ -1560,6 +1560,9 @@ export function ClassScanPanel({
     setGroups((prev) => (prev ? [...prev, ...newRows] : prev));
   }
 
+  /** This test as last loaded or saved, which can be newer than this render's. */
+  const savedTest = () => latestSaved().workspace.assessments.find((x) => x.id === a.id) ?? a;
+
   /**
    * Read the names, then grade. `explicit` carries the teacher's own pile
    * boundaries; without it the stack is split by whichever pages carried a
@@ -1653,11 +1656,13 @@ export function ClassScanPanel({
         // What every banked group number below refers to. Saved with the
         // progress so a resume can check it is looking at the same pages.
         const layout = groupLayout(pageGroups, ids);
-        // And the answer key every mark in it was made against.
-        const key = keyStamp(a);
         total = pageGroups.length;
         showStatus();
         const resuming = resume && resumeGroups ? resume : null;
+        // The answer key every mark below is made against.
+        // (Marks saved before keys were recorded stay unlabelled: calling
+        // them current would hide a change made since.)
+        const key = resuming?.graded.length && !resuming.key ? undefined : keyStamp(savedTest());
         // Jobs an interrupted run already sent keep the students they were
         // sent for and are waited on; only the rest is planned and sent.
         const { batches, waitOn } = planResumedBatches(
@@ -2038,11 +2043,19 @@ export function ClassScanPanel({
       askToRegrade();
       return;
     }
-    const resumed = plan?.kind === "resume" && progress ? withCurrentKey(progress, keyStamp(a)) : null;
-    if (resumed && resumed !== progress)
-      toast.info("The answer key has changed since these papers were graded, so they are being graded again. This uses no extra credits.");
     setScanning(true);
     try {
+      let resumed = plan?.kind === "resume" ? progress : null;
+      if (resumed?.key) {
+        // Compared with the test as saved now, never this tab's copy of it: the
+        // key may have been corrected on the other device.
+        await reload();
+        resumed = withCurrentKey(resumed, keyStamp(savedTest()));
+        if (resumed !== progress)
+          toast.info(
+            "The test has changed since this class was sent for grading, so it is being graded again. Pages already graded are not charged again.",
+          );
+      }
       await gradePages(
         captured,
         explicit,
