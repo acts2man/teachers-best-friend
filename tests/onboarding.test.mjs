@@ -72,18 +72,22 @@ test("a remembered step that no longer applies moves on", () => {
 test("finishing or skipping moves a new teacher to their own class, and an existing one nowhere", () => {
   const w = createDemoWorkspace();
   const fresh = O.withOnboarding({ ...w, classes: [...w.classes, own] }, "started", now);
-  const done = O.endOnboarding(fresh, "done", undefined, now);
+  const done = O.endOnboarding(fresh, "done", now);
   assert.equal(done.activeClassId, "mine");
   assert.equal(done.settings.onboarding.status, "done");
   assert.deepEqual(done.students, w.students);
-  const skipped = O.endOnboarding(fresh, "skipped", undefined, now);
+  const skipped = O.endOnboarding(fresh, "skipped", now);
   assert.deepEqual([skipped.activeClassId, skipped.settings.onboarding.status], ["mine", "skipped"]);
-  assert.equal(O.endOnboarding(O.withOnboarding(w, "started", now), "done", undefined, now).activeClassId, "demo", "no class of their own yet");
+  assert.equal(O.endOnboarding(O.withOnboarding(w, "started", now), "done", now).activeClassId, "demo", "no class of their own yet");
   const second = { ...own, id: "second" };
   const again = O.restartWalkthrough({ ...skipped, classes: [...skipped.classes, second], activeClassId: "second" }, now);
   assert.deepEqual([again.activeClassId, again.settings.onboarding.status], ["demo", "started"], "shown around again in the sample class");
-  assert.equal(O.endOnboarding(again, "done", "second", now).activeClassId, "second", "and back to the class it was started from");
-  const old = O.endOnboarding({ ...w, classes: [...w.classes, own] }, "done", undefined, now);
+  const { settingsSchema } = bundle("lib/settings-schema.ts");
+  const reopened = { ...again, settings: settingsSchema.parse(again.settings) };
+  const back = O.endOnboarding(reopened, "skipped", now);
+  assert.equal(back.activeClassId, "second", "and back to the class it was started from, even after a save and reload");
+  assert.ok(!("home" in back.settings.onboarding));
+  const old = O.endOnboarding({ ...w, classes: [...w.classes, own] }, "done", now);
   assert.equal(old.activeClassId, "demo");
   assert.equal(O.showsSetup(old), false, "and gets no set-up list");
 });

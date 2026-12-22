@@ -25,6 +25,8 @@ export const settingsSchema = z.object({
       status: z.enum(["new", "started", "skipped", "done"]),
       at: z.string().max(40),
       hideSteps: z.boolean().optional(),
+      /** The class to go back to after being shown around again. */
+      home: z.string().max(200).optional(),
     })
     .optional(),
 });

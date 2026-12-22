@@ -1569,7 +1569,7 @@ Where a small change has the widest effect, roughly in order.
 ## First-login onboarding and the walkthrough (written 2026-12-22 against `claude/project-thread-ybckku`, not yet live)
 
 - **Where a teacher is with it** is `settings.onboarding` (`new`, `started`, `skipped`, `done`, plus
-  `hideSteps`), stored whole with the other settings, so there is no migration. Only
+  `hideSteps` and `home`), stored whole with the other settings, so there is no migration. Only
   `firstWorkspace` (`app/api/workspace/route.ts`) writes `new`. No value means an account from
   before this: it is offered the walkthrough on Overview and How to use, never sent through it.
 - **Welcome** (`components/onboarding/onboarding.tsx`): name and school, a first class, then the

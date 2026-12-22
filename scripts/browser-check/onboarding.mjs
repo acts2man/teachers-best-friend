@@ -276,7 +276,7 @@ async function existingTeacher(phone) {
 }
 
 const NEW = { status: "new", at: "2026-12-22T00:00:00.000Z" };
-const run = async (name, phone, onboarding, extra, body) => {
+const run = (name, phone, onboarding, extra, body) => async () => {
   const t = await open(phone, onboarding, extra);
   const tag = `${t.tag}, ${name}`;
   try {
@@ -393,8 +393,14 @@ const endings = (phone) => [
     await settled(page);
     await page.getByRole("button", { name: "End walkthrough" }).click();
     await ended(page);
-    ok(state.w.activeClassId === "b", "and goes back to the class they were in");
+    ok(state.w.activeClassId === "b" && !state.w.settings.onboarding.home, "and goes back to the class they were in");
     ok(!phone || !(await page.locator('[data-tour="nav-classes"]').isVisible()), "with the menu closed again");
+  }),
+  run("tab closed when shown around again", phone, { status: "started", at: NEW.at, home: "b" }, { workspace: { classes: [...fixture.classes, { id: "a", name: "A", grade: 4, framework: "California", demo: false }, { id: "b", name: "B", grade: 4, framework: "California", demo: false }] } }, async ({ page, state }, ok) => {
+    await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+    await page.locator(".setup-list").waitFor();
+    await page.waitForTimeout(1000);
+    ok(state.w.activeClassId === "b", "opens in the class it was started from");
   }),
   run("started again from How to use", phone, { status: "skipped", at: NEW.at }, { delay: 700 }, async ({ page, state }, ok) => {
     await page.goto(`${BASE}/guide`, { waitUntil: "domcontentloaded" });
@@ -477,9 +483,11 @@ const sizes = [[667, 331], [844, 340], [375, 553], [320, 568], [568, 232]].map((
     ok(seen.at(-1) === "finish", `reaches the end, ${seen.length} steps`, seen);
   }));
 
-await Promise.all([false, true].flatMap((phone) => [newTeacher(phone), stopAndReturn(phone), existingTeacher(phone)]));
-await Promise.all([false, true].flatMap(endings));
-await Promise.all(sizes);
+// A few at a time: all at once starves a small machine and clicks time out.
+const jobs = [...[false, true].flatMap((phone) => [() => newTeacher(phone), () => stopAndReturn(phone), () => existingTeacher(phone), ...endings(phone)]), ...sizes];
+await Promise.all(Array.from({ length: 5 }, async () => {
+  while (jobs.length) await jobs.shift()();
+}));
 await browser.close();
 for (const x of pass) console.log("PASS", x);
 for (const x of fail) console.log("FAIL", x);

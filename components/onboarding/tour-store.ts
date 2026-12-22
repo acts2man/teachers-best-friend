@@ -14,8 +14,6 @@ export type Tour = {
   back?: boolean;
   /** One part on its own, from How to use. */
   part?: string;
-  /** The class it was started from, to go back to. */
-  home?: string;
 };
 
 const KEY = "gradelume:walkthrough";

@@ -40,12 +40,12 @@ export function Onboarding() {
     };
     const leave = () => {
       stop();
-      // Someone having a second look has nothing to record.
-      if (status === "new" || status === "started") void save(endOnboarding(w, "skipped", tour.home));
+      // One part on its own, or a teacher from before onboarding: nothing to record.
+      if (status === "new" || status === "started") void save(endOnboarding(w, "skipped"));
     };
     const finish = async () => {
       stop();
-      await save(endOnboarding(w, "done", tour.home));
+      await save(endOnboarding(w, "done"));
       go("/app");
     };
     return <Walkthrough tour={tour} onMove={setTour} onLeave={leave} onFinish={tour.part ? leave : finish} />;
@@ -64,7 +64,7 @@ export function useStartWalkthrough() {
     // A teacher from before onboarding stays in the class they are in.
     if (w.settings.onboarding) await save(restartWalkthrough(w));
     go("/app");
-    setTour({ step: TOUR_PARTS[0].first, home: w.activeClassId });
+    setTour({ step: TOUR_PARTS[0].first });
   };
 }
 
