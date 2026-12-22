@@ -1,7 +1,7 @@
 # Tutorial videos
 
-Six narrated videos, one per step on the How to use page, plus a public `overview`, not placed on any page yet
-(waiting for the new home page layout). Files are in `public/tutorials/`; the six are shown by
+Six narrated videos, one per step on the How to use page, plus a public `overview`. Files are in `public/tutorials/`, shown on the home page
+(overview), on For teachers (the six) and, inside the app, by
 `components/teacher-guide.tsx`). The method comes from MinistryOS (`acts2man/apostolic-scribe-works`,
 `scripts/tutorials`). Voice: Parker (Cartesia). No VidIQ. Only the fictional sample class is filmed.
 

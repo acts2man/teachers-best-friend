@@ -3,6 +3,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { DeskClose } from "@/components/marketing/desk-close";
 import { Questions } from "@/components/marketing/questions";
+import { TutorialVideo } from "@/components/marketing/tutorial-video";
+
+const STEP_VIDEOS = [
+  ["classes", "Set up your classes"],
+  ["assessment", "Create an assessment"],
+  ["answer-key", "Confirm the answer key"],
+  ["student-work", "Add student work"],
+  ["whole-class", "See the whole class"],
+  ["reteach", "Plan the reteach lesson"],
+];
 
 export const metadata: Metadata = {
   title: "For teachers — GradeLume",
@@ -54,6 +64,20 @@ export default function ForTeachersPage() {
               <p>You see who needs what, and get a lesson for the standard they missed.</p>
             </li>
           </ol>
+        </div>
+      </section>
+
+      <section className="m-sec m-why">
+        <div className="m-w">
+          <h2>Watch each step.</h2>
+          <ul className="m-videos">
+            {STEP_VIDEOS.map(([name, title]) => (
+              <li key={name}>
+                <TutorialVideo name={name} label={"Video: " + title} />
+                <h3>{title}</h3>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 

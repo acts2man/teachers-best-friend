@@ -5,6 +5,7 @@ import { DeskClose } from "@/components/marketing/desk-close";
 import { LivingStack } from "@/components/marketing/living-stack";
 import { OldLinks } from "@/components/marketing/old-links";
 import { PlanCards } from "@/components/marketing/plan-cards";
+import { TutorialVideo } from "@/components/marketing/tutorial-video";
 
 export const revalidate = 3600;
 
@@ -14,6 +15,16 @@ export default function HomePage() {
       <OldLinks />
       <DeletedNotice />
       <LivingStack />
+
+      <section className="m-sec m-sage">
+        <div className="m-w">
+          <div className="m-top">
+            <h2>See it in under a minute.</h2>
+            <p>From a stack of papers to the next lesson, shown on the sample class.</p>
+          </div>
+          <TutorialVideo name="overview" label="Video: see how GradeLume works" />
+        </div>
+      </section>
 
       <section className="m-sec">
         <div className="m-w">
