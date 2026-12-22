@@ -1230,7 +1230,7 @@ export function ScanView() {
                       </Action>
                     </div>
                     <span className="file-limits">
-                      PDF, JPG, PNG or WebP · 8 MB per file · 6 files / 12 MB
+                      PDF, JPG, PNG or WebP · 4 MB per file · 6 files / 12 MB
                       total
                     </span>
                     <input

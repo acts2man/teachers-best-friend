@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, tooLargeMessage } from "@/lib/upload-limit";
 import {
   writingTeacherId,
   owningTeacherId,
@@ -33,14 +34,14 @@ export async function POST(request: Request) {
   try {
     guardOrigin(request);
     const ownerId = await writingTeacherId();
-    if (Number(request.headers.get("content-length")) > 9 * 1024 * 1024)
-      throw new HttpError(413, "Please choose a file smaller than 8 MB.");
+    if (Number(request.headers.get("content-length")) > MAX_UPLOAD_BYTES + 1024 * 1024)
+      throw new HttpError(413, `Please choose a file of ${MAX_UPLOAD_MB} MB or less.`);
     const form = await request.formData();
     const file = form.get("file");
     if (!(file instanceof File) || !file.size)
       throw new HttpError(400, "Choose a PDF or image first.");
-    if (file.size > 8 * 1024 * 1024)
-      throw new HttpError(413, "Please choose a file smaller than 8 MB.");
+    const tooLarge = tooLargeMessage(file);
+    if (tooLarge) throw new HttpError(413, tooLarge);
     if (
       !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(
         file.type,

@@ -91,9 +91,9 @@ test("an unreadable reply with nothing to recover throws a clean error, not garb
 
 test("a real error reply (readable JSON) is surfaced as its message", async () => {
   await withFetch(
-    (req) => (req.method === "POST" ? json({ error: "Please choose a file smaller than 8 MB." }, 413) : json({}, 500)),
+    (req) => (req.method === "POST" ? json({ error: "Please choose a file smaller than 4 MB." }, 413) : json({}, 500)),
     async (calls) => {
-      await assert.rejects(uploadFile(file()), /smaller than 8 MB/);
+      await assert.rejects(uploadFile(file()), /smaller than 4 MB/);
       assert.equal(calls.filter((c) => c.method === "GET").length, 0, "a readable error does not trigger recovery");
     },
   );

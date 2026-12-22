@@ -49,8 +49,11 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
 - Each page is **two uploads**: the whole page (body) and the name strip. See `preparePage`
   (`components/teacher-class-scan.tsx:458-476`, uploads at `:470` and `:474`).
 - `uploadFile` (`lib/upload-client.ts:35-52`) POSTs to `/api/uploads`
-  (`app/api/uploads/route.ts:32-87`). The route checks the size (8 MB), the MIME type and the
-  magic bytes, then calls `saveDocument`.
+  (`app/api/uploads/route.ts:32-87`). The route checks the size, the MIME type and the
+  magic bytes, then calls `saveDocument`. One file can be 4 MB (`lib/upload-limit.ts`), checked on
+  the device before sending: the host refuses a request over about 4.5 MB with an empty 413, which
+  used to show as "Upload failed. Please try again." (the app promised 8 MB until 22 Dec 2026).
+  Photos are reduced on the device first, so only a scanned PDF meets this.
 - `saveDocument` (`lib/teacher-server.ts:548-614`):
   - uses the server's own key, because the database refuses an upload from a teacher's login (§1.17);
   - counts the pages (`lib/page-count.ts`). **On 22 Dec 2026 the live site was found refusing every
@@ -80,7 +83,7 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - On the class scan a page that still fails no longer ends the batch: it waits in
     `failedPages` with Retry / Leave it out (`placeRetriedPage`, `lib/scan-session.ts`), and
     grading waits until none is left. Each listed page shows why it failed (`reason`, the
-    server's own words for a refusal such as a file over 8 MB, or "didn't upload after 3
+    server's own words for a refusal such as a file over 4 MB, or "didn't upload after 3
     tries"); the notice no longer says every page was tried three times, since a 4xx is
     refused once and never retried (15 Dec 2026, failure injection:
     `scripts/browser-check/failure-injection.mjs`). Before, the reason was stored and never

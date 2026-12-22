@@ -2928,7 +2928,7 @@ export function ResourcesView() {
               <Upload size={20} />
             )}
             <span>
-              {upload ? upload.name : "Attach a PDF or image · Up to 8 MB"}
+              {upload ? upload.name : "Attach a PDF or image · Up to 4 MB"}
             </span>
           </button>
           <input
