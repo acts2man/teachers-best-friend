@@ -50,7 +50,7 @@ function assertNoWrongStudent(rows) {
   }
 }
 
-test("G3 reproduced: the old resume (groups from the piles on screen) files Ana's answers under Ben", () => {
+test("G3 reproduced: the old resume (groups from the piles on screen) puts three students in one row, which is now asked about", () => {
   // What the panel did before: gradeCaptured passed piles.map(len) -- one pile
   // of six -- and accepted the progress because nextBatch <= batches.length.
   const { graded } = failedStackRun();
@@ -58,7 +58,10 @@ test("G3 reproduced: the old resume (groups from the piles on screen) files Ana'
   const batches = C.planScanBatches(oldGroups, ids, 1);
   assert.ok(1 <= batches.length, "the old check accepted the saved progress");
   const [row] = C.resolveScannedGroups(oldGroups, names, graded, ids, roster);
-  assert.equal(row.studentId, "ben");
+  // It used to come out pre-filled as Ben. Since 22 Dec 2026 a pile that
+  // carries several students' names is never matched by the app at all.
+  assert.equal(row.studentId, null);
+  assert.equal(row.unassigned, "mixed");
   assert.deepEqual(row.responses.map((r) => r.answer), ["Ana's answer"]);
 });
 

@@ -469,8 +469,16 @@ export type ResolvedGroup = ScannedGroup & {
    * matched or suggested. "repeated": a name read after a different student
    * each time and not on the roster (repeatedOffRoster) -- printed text, or a
    * student the roster lacks. "split": the second half of a row the teacher
-   * split ("These are 2 different students"). */
-  unassigned?: "repeated" | "split" | false;
+   * split ("These are 2 different students"). "mixed": the pages of this one
+   * pile carry the names of different people (pileNameConflict). "unread": the
+   * class has a roster and no name could be read well enough to place the
+   * paper, so "a new student" is not assumed. */
+  unassigned?: "repeated" | "split" | "mixed" | "unread" | false;
+  /** "mixed" only: the position in `pageIndexes` of the first page that
+   * carries someone else's name, where the row can be split in two. */
+  mixedAt?: number;
+  /** "mixed" only: the different names read, in page order. */
+  mixedNames?: string[];
 };
 
 /**
@@ -920,6 +928,56 @@ export function matchRosterStudent(
 }
 
 /**
+ * Whether two names read off pages of one pile can be the same person.
+ *
+ * The roster answers first: two names that each fit a different student are
+ * two people however alike they look (Maria Garcia and Maria Guzman), and two
+ * that can be the same student are one ("Maria", then "Maria Garcia"). Only a
+ * name the roster does not settle is judged on spelling.
+ */
+function maySamePerson(a: string, b: string, students: Student[]): boolean {
+  const ma = matchRosterStudent(a, students);
+  const mb = matchRosterStudent(b, students);
+  const strong = (m: RosterMatch) => (m.score ?? 0) >= PREFILL_SCORE;
+  const ids = (m: RosterMatch) => (m.student ? [m.student.id] : (m.candidates ?? []).map((c) => c.id));
+  if (ids(ma).some((id) => ids(mb).includes(id))) return true;
+  if (ids(ma).length && ids(mb).length && strong(ma) && strong(mb)) return false;
+  return Math.max(rosterFit(a, b), rosterFit(b, a)) >= FUZZY_FLOOR;
+}
+
+/**
+ * Whether the pages of one pile carry the names of different people -- the
+ * shape of a forgotten "Next student", or of a page slipped into the wrong
+ * pile. The most confident name used to win and the other was ignored, so two
+ * children's papers were graded as one and pre-filled as that child, with
+ * nothing on the screen saying a second name had been read (22 Dec 2026).
+ *
+ * A name counts when it was read with confidence, or closely fits a student on
+ * the roster. `printed` names a line that sits beside a different name in
+ * several piles (a worksheet motto) and is nobody's name. Returns where the
+ * first page of someone else is, as a position in `pages`, and the names.
+ */
+export function pileNameConflict(
+  pages: number[],
+  nameOf: Map<number, PageName>,
+  students: Student[],
+  printed: (name: string) => boolean = () => false,
+): { at: number; names: string[] } | null {
+  const people: string[] = [];
+  let at = -1;
+  pages.forEach((p, i) => {
+    const read = nameOf.get(p);
+    const name = read?.name.trim() ?? "";
+    if (!read || read.failed || !name || printed(name)) return;
+    if (read.confidence < PREFILL_READ && (matchRosterStudent(name, students).score ?? 0) < PREFILL_SCORE) return;
+    if (people.some((other) => maySamePerson(name, other, students))) return;
+    people.push(name);
+    if (people.length === 2) at = i;
+  });
+  return at > 0 ? { at, names: people } : null;
+}
+
+/**
  * Turns the model's raw page groups into editable review rows: each group is
  * matched against the current roster here, on our side, so the teacher only
  * has to confirm or fix names, never re-enter them from scratch.
@@ -978,6 +1036,16 @@ export function resolveScannedGroups(
     }
   });
   const recurs = (nm: string) => (groupsWithName.get(norm(nm))?.size ?? 0) > 1;
+  // Printed on the sheet: off the roster, and beside a different name in two
+  // or more piles. A name that recurs but has a pile to itself is a person.
+  const besideOthers = (nm: string) =>
+    [...(groupsWithName.get(norm(nm)) ?? [])].filter((g) =>
+      validPagesByGroup[g].some((p) => {
+        const other = nameOf.get(p)?.name.trim();
+        return !!other && norm(other) !== norm(nm);
+      }),
+    ).length;
+  const printed = (nm: string) => rosterMatchCount(nm, students) === 0 && besideOthers(nm) > 1;
 
   // The group's name is the best of its pages' reads, not simply the first with
   // text: a name unique to this group beats one that recurs across groups (the
@@ -1082,6 +1150,34 @@ export function resolveScannedGroups(
   for (const { row } of rows)
     if (row.detectedName && repeated.has(nameKey(row.detectedName)))
       Object.assign(row, { unassigned: "repeated", studentId: null, candidateIds: [], suggestedId: null, matchConfidence: 0 });
+  for (const { row } of rows as { row: ResolvedGroup }[]) {
+    if (row.unassigned) continue;
+    // Two people's names in one pile: whose it is, or whether it is two
+    // papers, is the teacher's to say. Nothing is chosen or suggested.
+    const conflict = pileNameConflict(row.pageIndexes, nameOf, students, printed);
+    if (conflict)
+      Object.assign(row, {
+        unassigned: "mixed",
+        mixedAt: conflict.at,
+        mixedNames: conflict.names,
+        studentId: null,
+        name: row.detectedName,
+        candidateIds: [],
+        suggestedId: null,
+        matchConfidence: 0,
+      });
+    // No readable name in a class that has a roster: most likely one of those
+    // students, so it is asked rather than saved as an invented "Student 3".
+    // A clearly read name nobody has is still offered as a new student, and so
+    // is everything in a class with no roster yet.
+    else if (
+      students.length &&
+      !row.studentId &&
+      !row.candidateIds.length &&
+      (!row.detectedName || row.confidence < PREFILL_READ)
+    )
+      row.unassigned = "unread";
+  }
   return rows.map((r) => r.row);
 }
 
@@ -1352,6 +1448,11 @@ export const BATCH_OUTPUT_BUDGET = 16000;
  * than it was. Twelve whole phone photos sit comfortably under the limit.
  */
 export const MAX_PAGES_PER_BATCH = 12;
+
+/** The most pages one student can have in a class scan: a student is never
+ * split over two grading requests, and the analyze route takes 24 pages in one
+ * (`uploadIds` in lib/analyze-shared.ts). */
+export const MAX_PAGES_PER_STUDENT = 24;
 
 /**
  * Pages per class-set GRADING request: 2 or 3 (Michael, 2 Nov 2026). The

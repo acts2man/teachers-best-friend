@@ -133,6 +133,15 @@ export async function GET(
             return Response.json({ status: "complete", result: fresh.result });
           return Response.json({ status: "failed", error: fresh?.error || message });
         }
+        // Still `analyzing`, but the grading is on the row: an earlier poll
+        // stored it and deleted the provider's copy, and only the write that
+        // flips the row to complete failed (recordScanUsage logs and carries
+        // on). Finished work is delivered, not thrown away as expired.
+        if (fresh.result) {
+          await recordScanUsage(svc, scanId, { ok: true, model, isLesson, usage: undefined, errorMessage: "" });
+          await settle(svc, user, p, scanId, true);
+          return Response.json({ status: "complete", result: fresh.result });
+        }
         // Still analyzing: the provider copy is already gone (that is what the
         // 404/410 means), so skip the DELETE call recordProviderDeleted would
         // make and just record the usage failure, hand the pages back, and stamp

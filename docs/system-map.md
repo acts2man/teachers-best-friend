@@ -76,6 +76,19 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
     `scripts/browser-check/failure-injection.mjs`). Before, the reason was stored and never
     shown, so a teacher kept pressing Retry on a file that could never upload.
 
+  - The file itself does not outlive a reload (only camera pages keep a saved copy). Since
+    22 Dec 2026 the names of file-picker pages still waiting are kept in `sessionStorage`
+    (`tbf.scan-lost.<test>.<tab>`, `lostPages`), so after a reload the panel says which pages
+    never uploaded and grading waits for the teacher, here and on their other device. Before,
+    the page vanished without a word and its student was graded short.
+- **PDFs** (22 Dec 2026): `openPdfs` turns every PDF into one picture per page
+  (`pdfPageImages`, `lib/pdf-pages.ts`; pdf.js with its own image decoders served from
+  `public/pdfjs/`, pinned to the installed version by `tests/pdf-decoders.test.mjs`), so each
+  page has a name area and is sorted like a photograph. A picture on the page that does not
+  decode is an error, never a blank sheet. A PDF that cannot be opened is refused in a
+  whole-stack upload and goes up whole in one student's pile. Before, a class set in one PDF
+  was graded as one invented student.
+
 ### 1.3 Charging
 
 - The stack is reserved up front with `reserveStack` (`components/teacher-class-scan.tsx:629`,
@@ -117,6 +130,10 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   - a name that `repeatedOffRoster` (`:303-320`) flags as a motto or an unrostered student
     gets a group of its own.
 - Chosen at `components/teacher-class-scan.tsx:692-694`.
+
+- **More than 24 pages for one student** (`MAX_PAGES_PER_STUDENT`, what one grading request
+  takes) is refused before anything is reserved for a declared pile, and after the names for a
+  stack, with what to do instead (22 Dec 2026). It used to be a bare refusal from the server.
 
 ### 1.6 Grading (`class_scan`, AI)
 
@@ -221,6 +238,21 @@ The automated guards for section 2 live in `tests/invariants/` and run in `npm t
   and `strongMatch` in `resolveScannedGroups`). Anything weaker becomes a suggestion or a list of candidates
   for the teacher to pick from.
 - Repeated off-roster names are marked `unassigned: "repeated"` (`:870-881`).
+- **Two people's names in one pile** (22 Dec 2026) are marked `unassigned: "mixed"`
+  (`pileNameConflict`): nobody is pre-filled or suggested, `mixedNames` are shown, and the row
+  can be split at `mixedAt`. Names count when read at ≥ 70% or when they closely fit a rostered
+  student; two spellings of one person do not, nor does a line printed beside different names
+  in several piles. Before, the most confident name won and the other child's pages were filed
+  under it with no notice (a forgotten "Next student"). A split of such a row matches each half
+  by its own name, and asks again if a half still holds two. Known limit: two children whose
+  names are near-identical ("Daniel Kim", "Danielle Kim") are told apart only when **both** are
+  on the roster. `tests/invariants/two-names-one-pile.test.mjs`,
+  `scripts/browser-check/unsure-papers.mjs`.
+- **A paper whose name was not read** (no name, or read under 70% and fitting nobody) is marked
+  `unassigned: "unread"` when the class has a roster. It used to default to "Add as a new
+  student" and save as an invented "Student 3". With no roster yet, everyone is still new.
+- Every `unassigned` value must be listed in `OPEN_QUESTIONS` (`lib/scan-session.ts`), or a
+  reload turns the question into "a new student".
 - Teacher edits: `updateGroup`, `toggleDiscard`, `chooseStudent`, and the split "These are 2
   different students" (`components/teacher-class-scan.tsx:1006`, `:1010`, `:1185`, `:1092`).
 - **Roster names are what pages are matched against.** A teacher fixes a typo with Rename on

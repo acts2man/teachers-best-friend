@@ -278,9 +278,16 @@ the student wrote, and stay accurate.
 The writing path (`writing` mode, single student) stopped cutting page 1 on 8 Oct 2026;
 see its own section below.
 
-**Fallback.** A PDF, or a browser that cannot do the cut, sends the whole page to grading
-and reads no name from it; the teacher names that group by hand. That path trades the
-split for a page with a name on it, so it behaves exactly as the pre-split scan did.
+**PDFs (22 Dec 2026).** A PDF added to a class scan is opened in the browser and each page
+becomes a picture (`lib/pdf-pages.ts`), which then takes the same two requests as a
+photograph: the whole page to grading, the reduced top part to the name read. Nothing new is
+sent: the same page used to go to grading as a PDF. What is stored is the page pictures and
+their name areas, under the same retention as photographed pages, and not the PDF itself.
+
+**Fallback.** A browser that cannot do the cut, or a PDF it cannot open that was added to one
+student's pile, sends the whole file to grading and reads no name from it; the teacher names
+that group by hand. That path trades the split for a page with a name on it, so it behaves
+exactly as the pre-split scan did. A PDF it cannot open in a whole-stack upload is refused.
 
 ### Shared reading passage (`passage`, 19 Sep 2026)
 
