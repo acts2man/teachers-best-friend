@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import Link from "next/link";
 import { Users, DollarSign, Coins, Percent, Zap, ScanLine, HardDrive, Database, ChevronRight, Inbox } from "lucide-react";
 import { getPlatformStats, getDailyUsage, getAccounts, getTickets, getOpenAlerts } from "@/lib/supabase-admin";
@@ -8,6 +9,7 @@ import { AlertBanner } from "@/components/admin/alert-banner";
 import { fmtUsd, fmtBytes, fmtRel, fmtPerScan } from "@/components/admin/format";
 
 export default async function AdminOverview() {
+  await requireAdmin();
   const [stats, daily, accounts, tickets, alerts] = await Promise.all([
     getPlatformStats(), getDailyUsage(), getAccounts(), getTickets(), getOpenAlerts(),
   ]);

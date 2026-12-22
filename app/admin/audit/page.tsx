@@ -1,8 +1,10 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import Link from "next/link";
 import { getAudit } from "@/lib/supabase-admin";
 import { fmtDate, describeAudit } from "@/components/admin/format";
 
 export default async function AuditPage() {
+  await requireAdmin();
   const rows = await getAudit(300);
 
   return (

@@ -1,8 +1,10 @@
+import { requireAdmin } from "@/lib/admin-gate";
 import { getStandardsCoverage, getSharedLibrary, supabaseAdmin } from "@/lib/supabase-admin";
 import { UnlockStandards } from "@/components/admin/unlock-standards";
 import { fmtRel } from "@/components/admin/format";
 
 export default async function StandardsPage() {
+  await requireAdmin();
   const [cov, shared] = await Promise.all([getStandardsCoverage(), getSharedLibrary()]);
   const sharedTotal = shared.reduce((a, r) => a + r.standards, 0);
   const { count: custom } = await supabaseAdmin().from("standards").select("*", { count: "exact", head: true }).not("teacher_id", "is", null);
