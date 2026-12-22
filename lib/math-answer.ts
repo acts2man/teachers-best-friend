@@ -749,21 +749,48 @@ function quantitiesDiffer(qa: Quantity, qb: Quantity): boolean {
   return !pct(qa, qb) && !pct(qb, qa);
 }
 
-/** The unit an answer ends in: "12 m³", and "3 × 2 × 2 = 12 m³" after its working. */
-const writtenUnit = (s: string) => (quantity(s) ?? quantity(s.slice(s.lastIndexOf("=") + 1)))?.unit ?? "";
+/** A quantity's unit for telling a wrong one. "$6/hr" and "6 dollars per hour"
+ * are both money, and "45 m" is minutes as often as metres. */
+const plainUnit = (q: Quantity | null) => (q?.unit.startsWith("$") ? "$" : (q?.unit ?? ""));
+
+/** The wrong unit in one part of an answer, or "" when it names none. */
+function wrongUnitIn(written: string, key: string): string {
+  const k = quantity(key) ?? quantity(key.slice(key.lastIndexOf("=") + 1));
+  const ku = plainUnit(k);
+  if (!k || !ku) return "";
+  // "3 ft = 36 in" for 3 ft, "3 × 2 × 2 = 12 m³": the working is read too, and
+  // the key's own answer anywhere in it settles it.
+  const steps = [written, ...written.split("=")].map(quantity).filter((q) => q !== null);
+  if (steps.some((q) => plainUnit(q) === ku && near(q.value, k.value))) return "";
+  const last = quantity(written) ?? quantity(written.slice(written.lastIndexOf("=") + 1));
+  const u = plainUnit(last);
+  if (!last || !unitsConflict(u, ku)) return "";
+  if ((u === "m" && ku === "min") || (u === "min" && ku === "m")) return "";
+  // "50 cents" for $0.50 is the same money; "5 cents" for $5 is not.
+  if (u === "¢" && ku === "$" && near(last.value / 100, k.value)) return "";
+  if (u === "$" && ku === "¢" && near(last.value * 100, k.value)) return "";
+  return last.unit;
+}
 
 /**
- * The student wrote a unit and it is not the key's: "12 m³" for "12 cm³". Read
- * from everything written, because the final answer comes back with its units
- * removed. A unit missing on either side is not a difference.
+ * The unit the student wrote when it is not the key's: "m^3" in "12 m³" for
+ * "12 cm³", and "" when nothing is wrong. Read from everything written, because
+ * the final answer comes back with its units removed. A unit missing on either
+ * side is not a difference.
  */
-export function wrongUnit(written: string | undefined, key: string | undefined): boolean {
-  if (!written || !key) return false;
-  if (unitsConflict(writtenUnit(written), writtenUnit(key))) return true;
-  const parts = (s: string) => s.split(/;|\([a-h]\)/i).map((p) => p.trim()).filter(Boolean);
+export function wrongUnit(written: string | undefined, key: string | undefined): string {
+  if (!written || !key) return "";
+  const parts = (s: string) => {
+    const letters = [...s.matchAll(/\(([a-h])\)/gi)].map((m) => m[1].toLowerCase());
+    const texts = s.split(/;|\([a-h]\)/i).map((p) => p.trim()).filter(Boolean);
+    // "(b) 20 cm² (a) 12 cm": each part says which it is.
+    if (letters.length !== texts.length || new Set(letters).size !== letters.length) return texts;
+    return texts.map((t, i) => [letters[i], t]).sort((x, y) => (x[0] < y[0] ? -1 : 1)).map((x) => x[1]);
+  };
   const pw = parts(written);
   const pk = parts(key);
-  return pk.length > 1 && pw.length === pk.length && pw.some((p, i) => unitsConflict(writtenUnit(p), writtenUnit(pk[i])));
+  if (pk.length < 2 || pw.length !== pk.length) return wrongUnitIn(written, key);
+  return pw.map((p, i) => wrongUnitIn(p, pk[i])).filter(Boolean).join("; ");
 }
 
 type Listed = { label: string; value: number };

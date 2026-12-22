@@ -24,6 +24,19 @@ export function partsRead(final: string): number {
 
 
 /**
+ * True when a question's several answers have an order: its key lists them in
+ * the order the question asks. Not the solutions of one equation ("Solve x² =
+ * 16", "Find the zeros"), which are right either way round -- unless the
+ * question has lettered parts, a system, or several things to solve.
+ */
+export function partsInOrder(q: { answerParts?: number; text?: string }): boolean {
+  if (expectedParts(q) < 2) return false;
+  const text = q.text ?? "";
+  const oneSet = /\b(solve|solutions?|zeros|zeroes|roots|x-intercepts|factors|any order)\b/i.test(text);
+  return !oneSet || /\(?\b[a-d][.)]\s|\b(systems?|each|both)\b/i.test(text);
+}
+
+/**
  * The question's answerParts after the teacher edits its key (#125 review). A
  * multi-part question follows its key: a key edited to "x=2; y=3; z=1" asks for
  * 3. A single-answer question is NOT made multi-part by a ";" in its key -- a

@@ -78,6 +78,35 @@ test("GRADE-22: a missing, equal or differently spelled unit is not a wrong one"
     assert.equal(matched(key, answer, final, parts).correct, true, `${answer} for ${key}`);
 });
 
+test("GRADE-15: two solutions of one equation match either way round; lettered parts do not", () => {
+  const credited = (text, key, final) =>
+    W.normalizeRecognizedResponses(testOf([question("q1", key, { text, answerParts: 2 })]), "s", [{ questionId: "q1", answer: final, finalAnswer: final, verdict: "match" }])[0].correct;
+  assert.equal(credited("Solve x² = 16.", "4; -4", "-4; 4"), true);
+  assert.equal(credited("Find the zeros of the function.", "3; 5", "5; 3"), true);
+  assert.equal(credited("Find the zeros of the function.", "3; 5", "5; 2"), false);
+  assert.equal(credited("Solve. (a) x + 1 = 5 (b) x + 9 = 5", "4; -4", "-4; 4"), false);
+  assert.equal(credited("Solve the system.", "2; -3", "-3; 2"), false);
+  assert.equal(credited("Find the slope and the y-intercept.", "2; -3", "-3; 2"), false);
+});
+
+test("GRADE-22: the same amount in other words is not a wrong unit", () => {
+  for (const [key, answer, final, parts] of [
+    ["6 dollars per hour", "$6/hr", "6"], ["$6/hr", "6 dollars per hour", "6"], ["3 ft", "3 ft = 36 in", "3"], ["$0.50", "50 cents", "0.50"],
+    ["45 min", "45 m", "45"], ["12 cm; 20 cm²", "(b) 20 cm² (a) 12 cm", "12; 20", 2],
+  ])
+    assert.equal(matched(key, answer, final, parts).correct, true, `${answer} for ${key}`);
+  for (const [key, answer, final, parts] of [
+    ["$0.50", "5 cents", "0.50"], ["12 cm; 20 cm²", "(b) 20 cm (a) 12 cm", "12; 20", 2], ["45 min", "45 h", "45"],
+  ])
+    assert.equal(matched(key, answer, final, parts).correct, false, `${answer} for ${key}`);
+});
+
+test("GRADE-22: the same wrong unit is one decision, however the working is written", () => {
+  const response = (id, answer) => ({ ...W.normalizeRecognizedResponses(testOf([question("q1", "12 cm³")]), id, [{ questionId: "q1", answer, finalAnswer: "12", verdict: "other" }])[0], id });
+  const a = testOf([question("q1", "12 cm³")], ["12 m³", "3 × 2 × 2 = 12 m³", "V = 12 m^3", "12 cm"].map((t, i) => response("s" + i, t)));
+  assert.deepEqual(W.groupAnswers(a, "q1").map((g) => [g.answer, g.studentIds.length]).sort(), [["12 cm", 1], ["12 m³", 3]]);
+});
+
 test("GRADE-22: credit given to 12 cm³ does not reach a student who wrote 12 m³", () => {
   const response = (id, answer, verdict) => ({ ...W.normalizeRecognizedResponses(testOf([question("q1", "12 cm³")]), id, [{ questionId: "q1", answer, finalAnswer: "12", verdict }])[0], id });
   const a = testOf([question("q1", "12 cm³")], [response("s1", "12 cm³", "match"), response("s2", "12", "match"), response("s3", "12 m³", "other"), response("s4", "12 m³", "other")]);
@@ -101,6 +130,14 @@ test("GRADE-14: a key written without spaces still reads, in whole or in part", 
   assert.deepEqual(keyOf("Q1: 238\nquestion 2) 5\n3 . 9"), { q1: "238", q2: "5\n3 . 9" });
 });
 
+test("GRADE-14: a compact key with one clear line keeps every answer", () => {
+  const four = ["q1", "q2", "q3", "q4"].map((id) => question(id, ""));
+  assert.deepEqual(keyOf("1.238\n2.B\n3.15\n4.C", four), { q1: "238", q2: "B", q3: "15", q4: "C" });
+  for (const text of ["1.12\n2.15\n3.B", "1-12\n2-15\n3-B", "1:12\n2:15\n3:B", "1.12\r\n2.15\r\n3.B"])
+    assert.deepEqual(keyOf(text), { q1: "12", q2: "15", q3: "B" }, text);
+  assert.deepEqual(keyOf("1. 5\n3.7\n4.B", four), { q1: "5", q3: "7", q4: "B" });
+});
+
 test("GRADE-14: lettered parts are the answers to one question, in order", () => {
   assert.deepEqual(keyOf("1. 5\n2a. 2\n2b. -3\n3. 7"), { q1: "5", q2: "2; -3", q3: "7" });
   assert.deepEqual(keyOf("1a) 4\n1b) 6\n1c) 8\n2) x"), { q1: "4; 6; 8", q2: "x" });
@@ -113,6 +150,7 @@ test("GRADE-19: two question 1s are filled in order, or left when the key has on
   assert.deepEqual(W.repeatedNumbers(sections.slice(0, 2)), []);
   assert.deepEqual(keyOf("1. 4\n2. 5\n1. 6\n2. 7", sections), { q1: "4", q2: "5", q3: "6", q4: "7" });
   assert.deepEqual(keyOf("1. 4\n2. 5", sections), {});
+  assert.deepEqual(keyOf("1a. 4\n1b. 6", sections), { q1: "4", q3: "6" });
   assert.match(readFileSync("components/teacher-answer-key.tsx", "utf8"), /before confirming\." \+ repeatedNote/);
 });
 

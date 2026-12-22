@@ -841,7 +841,8 @@ unassigned is always allowed.
     A mixed number is the whole plus the fraction ("1 1/2" and "1½" are 3/2, never 11/2),
     and a power is its value ("10" is not "10^2") -- since the 22 Dec 2026 audit.
     On a question with several answer parts the order counts ("-3; 2" is not "2; -3"), except
-    for solutions that share a letter ("x = 2; x = -3"); the second solve of a key compares
+    for solutions that share a letter ("x = 2; x = -3") or answer one "solve" / "zeros" question
+    (`partsInOrder`); the second solve of a key compares
     the same way. The unit is also read from everything the student wrote (`wrongUnit`),
     because the model is asked to leave units out of `finalAnswer`; an answer with a wrong
     unit gets its own group, so credit for "12 cm³" never reaches "12 m³".

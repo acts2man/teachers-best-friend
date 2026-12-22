@@ -17,7 +17,7 @@ import type {
 } from "./teacher-types";
 import { provablyDifferent, wrongUnit } from "./math-answer";
 import { READ_NOTES } from "./read-notes";
-import { expectedParts, partsAfterKeyEdit, partsRead, withParts } from "./answer-parts";
+import { expectedParts, partsAfterKeyEdit, partsInOrder, partsRead, withParts } from "./answer-parts";
 import {
   cognitiveReportLines,
   costaBreakdown,
@@ -548,40 +548,50 @@ export function repeatedNumbers(questions: Question[]): number[] {
  * (one question, two parts). Text on the next line belongs to the answer above.
  */
 export function parseAnswerKey(text: string, questions: Question[]) {
-  const lines = text.split("\n");
-  const label = (line: string) => {
+  const lines = text.split(/\r\n?|\n/);
+  const labels = lines.map((line) => {
     const m = line.match(/^\s*(?:Q(?:uestion)?\s*)?(\d+)(?:([.):-])|\s*([a-h])[.):])\s*(.*)$/i);
     if (!m) return null;
-    const rest = m[4];
     // "3.14" and "3-4" can be question 3 without a space, or an answer.
     const tight = !!m[2] && m[2] !== ")" && /^\s*\d+[.:-]\d/.test(line);
-    return { number: Number(m[1]), part: (m[3] ?? "").toLowerCase(), rest, tight };
-  };
-  const clear = new Set(lines.map(label).flatMap((l) => (l && !l.tight ? [l.number] : [])));
-  const entries: { number: number; part: string; answer: string }[] = [];
-  for (const line of lines) {
+    return { number: Number(m[1]), part: (m[3] ?? "").toLowerCase(), rest: m[4], tight };
+  });
+  const entries: { number: number; part: string; parts: string[] }[] = [];
+  const answerOf = (e: { parts: string[] }) => e.parts.map((p) => p.trim()).join("; ");
+  const anyClear = labels.some((l) => l && !l.tight);
+  lines.forEach((line, i) => {
     const last = entries[entries.length - 1];
-    const l = label(line);
-    // Without a space it is a question only when the whole key is written that
-    // way, or when it is the next number and is not written out elsewhere.
+    const l = labels[i];
+    // With other lines written clearly, a tight one is a question when it comes
+    // before the next clear number, is not taken, and the one above has an answer.
+    const next = labels.slice(i + 1).find((x) => x && !x.tight);
     const isLabel =
-      !!l && (!l.tight || !clear.size || (!clear.has(l.number) && !!last?.answer.trim() && l.number === last.number + 1));
+      !!l &&
+      (!l.tight ||
+        !anyClear ||
+        ((!last || !!answerOf(last)) && !entries.some((e) => e.number === l.number) && (!next || l.number < next.number)));
     if (!isLabel) {
-      if (last) last.answer += "\n" + line;
+      if (last) last.parts[last.parts.length - 1] += "\n" + line;
     } else if (l.part && last?.number === l.number && last.part && last.part < l.part) {
       // "2b" after "2a" is the next answer to question 2, not a new question.
       last.part = l.part;
-      last.answer = last.answer.trim() + "; " + l.rest;
-    } else entries.push({ number: l.number, part: l.part, answer: l.rest });
-  }
+      last.parts.push(l.rest);
+    } else entries.push({ number: l.number, part: l.part, parts: [l.rest] });
+  });
   const answers: Record<string, string> = {};
   for (const number of new Set(entries.map((e) => e.number))) {
-    const given = entries.filter((e) => e.number === number && e.answer.trim());
+    const given = entries.filter((e) => e.number === number && e.parts.some((p) => p.trim()));
     const asked = questions.filter((q) => q.number === number);
+    if (!given.length || !asked.length) continue;
+    if (asked.length === 1) {
+      answers[asked[0].id] = answerOf(given[given.length - 1]);
+      continue;
+    }
     // Several questions share this number: matched in order when there is an
-    // answer for each, and left for the teacher otherwise.
-    if (!given.length || (asked.length > 1 && asked.length !== given.length)) continue;
-    asked.forEach((q, i) => (answers[q.id] = given[asked.length > 1 ? i : given.length - 1].answer.trim()));
+    // answer for each ("2a" and "2b" for two question 2s), and left for the
+    // teacher otherwise.
+    const each = given.length === 1 ? given[0].parts.map((p) => p.trim()) : given.map(answerOf);
+    if (each.length === asked.length) asked.forEach((q, i) => each[i] && (answers[q.id] = each[i]));
   }
   return answers;
 }
@@ -652,7 +662,7 @@ export function normalizeRecognizedResponses(
     // with its parts swapped, or with the wrong unit in what was written.
     const contradictsKey =
       response?.verdict === "match" &&
-      ((!!final && provablyDifferent(final, q.answer, expectedParts(q) > 1)) || wrongUnit(response.answer, q.answer));
+      ((!!final && provablyDifferent(final, q.answer, partsInOrder(q))) || !!wrongUnit(response.answer, q.answer));
     // And never marked blank when the page shows work. A question the model
     // left out, reported twice, or was not sure about is UNSURE -- for the
     // teacher, not scored zero. (A model skipping questions in a long batch is
@@ -1331,6 +1341,10 @@ export function answerKey(answer: string) {
     .trim();
 }
 
+/** How a wrong-unit group reads: "12 m³". Several parts show what was written. */
+const unitLabel = (final: string, unit: string, written: string) =>
+  unit.includes(";") || final.includes(";") ? written : final + " " + unit.replace("^2", "²").replace("^3", "³");
+
 /**
  * Every distinct answer given to one question, with the students who gave it.
  *
@@ -1395,9 +1409,9 @@ export function groupAnswers(
     const written = (r.answer.trim() || final.trim()).toLowerCase();
     // "12 m³" and "12 cm³" both read as "12": the wrong unit is its own answer,
     // or full credit for the group would cover it.
-    const offUnit = !!normalized && !!question && wrongUnit(r.answer, question.answer);
+    const offUnit = normalized && question ? wrongUnit(r.answer, question.answer) : "";
     const answerPart = offUnit
-      ? WRITTEN_PREFIX + answerKey(r.answer)
+      ? WRITTEN_PREFIX + normalized + " " + offUnit
       : normalized || (written ? WRITTEN_PREFIX + written : "");
     // Not yet decided and the model was unsure (or skipped it): one Unsure
     // group per question, whatever was written, for the teacher to look at.
@@ -1438,7 +1452,7 @@ export function groupAnswers(
     }
     groups.set(key, {
       key,
-      answer: offUnit ? r.answer.trim() : normalized ? final : final.trim() || r.answer.trim(),
+      answer: offUnit ? unitLabel(final.trim(), offUnit, r.answer.trim()) : normalized ? final : final.trim() || r.answer.trim(),
       responseIds: [r.id],
       studentIds: [r.studentId],
       correct: r.correct,
