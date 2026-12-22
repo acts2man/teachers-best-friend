@@ -1104,7 +1104,7 @@ function studentErrorSection(a: Assessment, reviewed: StudentResponse[]): string
 export function reviewScoreLabel(
   summary: Pick<ReturnType<typeof studentReview>, "complete" | "allConfirmed" | "reviewed" | "questions">,
 ): string {
-  if (summary.allConfirmed) return "Confirmed assessment score";
+  if (summary.allConfirmed) return "Confirmed assignment score";
   if (summary.complete)
     return (
       "Every answer graded · " +

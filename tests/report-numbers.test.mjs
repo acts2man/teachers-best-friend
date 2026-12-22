@@ -84,7 +84,7 @@ test("a score is called Confirmed only when the teacher confirmed every answer",
   assert.match(text, /Review: 0 of 2 answers confirmed\nEvery answer graded · 2 matched your key and not confirmed by you: 100% · 2\/2 points/);
   assert.doesNotMatch(text, /Confirmed ass/);
   const confirmed = assessment(qs, [answer("s1", "q1", 100), answer("s1", "q2", 0)]);
-  assert.match(W.studentReport(confirmed, learner("s1")), /\nConfirmed assessment score: 50% · 1\/2 points/);
+  assert.match(W.studentReport(confirmed, learner("s1")), /\nConfirmed assignment score: 50% · 1\/2 points/);
   const partial = assessment(qs, [answer("s1", "q1", 100)]);
   assert.match(W.studentReport(partial, learner("s1")), /\nProvisional · graded answers only: 100%/);
 });
@@ -92,7 +92,7 @@ test("a score is called Confirmed only when the teacher confirmed every answer",
 test("the text report of a Standards-Based test reads 0-4, like the screen, never a percentage or points", () => {
   const a = assessment([question(1), question(2)], [answer("s1", "q1", 75), answer("s1", "q2", 50)], { gradingMode: "sbg" });
   const text = W.studentReport(a, learner("s1"));
-  assert.match(text, /Confirmed assessment score: 2\.5 out of 4 · Approaching/);
+  assert.match(text, /Confirmed assignment score: 2\.5 out of 4 · Approaching/);
   assert.match(text, /4\.NF\.A\.1: 2\.5 out of 4 average/);
   assert.doesNotMatch(text.split("COGNITIVE DEMAND")[0], /%|points/);
 });
