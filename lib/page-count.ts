@@ -90,12 +90,16 @@ export async function countPages(mime: string, bytes: ArrayBuffer): Promise<numb
  */
 export async function pagesInTree(bytes: ArrayBuffer): Promise<number | null> {
   const { PDFDocument, PDFName, PDFDict, PDFArray, ParseSpeeds } = await import("pdf-lib");
+  await limitUnpacking();
+  unpacked = 0;
   try {
     const doc = await PDFDocument.load(new Uint8Array(bytes.slice(0)), {
       ignoreEncryption: true,
       updateMetadata: false,
       parseSpeed: ParseSpeeds.Fastest,
     });
+    // pdf-lib passes over an object it could not unpack, so ask.
+    if (unpacked > MAX_UNPACKED) throw new Error("PDF unpacks to too much");
     const { context } = doc;
     let pages = 0;
     let steps = 0;
@@ -120,10 +124,50 @@ export async function pagesInTree(bytes: ArrayBuffer): Promise<number | null> {
         continue;
       }
       const node = context.lookup(level.kids.get(level.next++));
-      if (!(node instanceof PDFDict) || !visit(node)) return null;
+      // An entry that is not a page is passed over, not a reason to stop: one
+      // added to an edited list would otherwise hide the rest.
+      if (node instanceof PDFDict) visit(node);
     }
     return pages;
   } catch {
+    if (unpacked > MAX_UNPACKED)
+      throw new HttpError(
+        400,
+        "This PDF couldn’t be read. Try exporting it again, or photograph the pages instead.",
+      );
     return null;
   }
+}
+
+/**
+ * pdf-lib unpacks every compressed object list in a file at once, with no
+ * limit: a 1 MB file made to unpack to 1 GB took the memory of the whole
+ * request. Its decoders all grow their output through one method, so the limit
+ * goes there. pdf-lib's version is pinned, and
+ * tests/pdf-count-deployed.test.mjs fails if this stops holding.
+ */
+const MAX_UNPACKED = 64 * 1024 * 1024;
+let unpacked = 0;
+let limited = false;
+async function limitUnpacking() {
+  if (limited) return;
+  const { decodePDFRawStream, PDFRawStream, PDFContext } = await import("pdf-lib");
+  const dict = PDFContext.create().obj({ Filter: "FlateDecode" });
+  // Two bytes: the header zlib always starts with, which is all a decoder reads
+  // when it is made.
+  const decoder = decodePDFRawStream(PDFRawStream.of(dict, new Uint8Array([0x78, 0x9c])));
+  type Growing = { buffer: Uint8Array; ensureBuffer(size: number): Uint8Array };
+  const proto = Object.getPrototypeOf(Object.getPrototypeOf(decoder)) as Growing;
+  const grow = proto.ensureBuffer;
+  if (typeof grow !== "function") throw new Error("pdf-lib's decoders changed");
+  proto.ensureBuffer = function (this: Growing, size: number) {
+    const held = this.buffer.byteLength;
+    if (size > held) {
+      // Asked for one byte more, it doubles.
+      unpacked += Math.max(size, 2 * held) - held;
+      if (unpacked > MAX_UNPACKED) throw new Error("PDF unpacks to too much");
+    }
+    return grow.call(this, size);
+  };
+  limited = true;
 }

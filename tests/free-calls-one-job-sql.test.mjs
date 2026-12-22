@@ -34,6 +34,9 @@ do $$ begin create role service_role; exception when duplicate_object then null;
 create schema auth;
 create table auth.users (id uuid primary key);
 create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+create schema cron;
+create table cron.job (jobname text primary key, schedule text, command text);
+create function cron.schedule(a text, b text, c text) returns bigint language sql as $$ insert into cron.job values (a, b, c); select 1::bigint $$;
 create type public.scan_status as enum ('queued', 'analyzing', 'complete', 'failed', 'canceled');
 create table public.profiles (id uuid primary key, status text);
 create table public.plans (id text primary key, scan_quota int);
@@ -78,7 +81,7 @@ const jobs = () => Number(sql("select count(*) from public.scans"));
 test.before(() => {
   pg = startScratchPg();
   sql(SCHEMA);
-  for (const f of ["period_window", "effective_period", "current_period_scan_count", "charge_pages", "create_scan"]) sql(definition(f));
+  for (const f of ["period_window", "effective_period", "current_period_scan_count", "charge_pages", "create_scan", "delete_teacher_account"]) sql(definition(f));
   sql(readFileSync(DIR + MIGRATION, "utf8"));
 });
 test.after(() => pg?.stop?.());
@@ -98,7 +101,7 @@ test("with nothing paid, a free request is refused and leaves no row", () => {
 
 test("paid pages earn free help, up to a limit, and a job that cost nothing gives its place back", () => {
   paid(2);
-  const ids = Array.from({ length: 6 }, () => open({ stage: "key_check", kind: "key_check" }).id);
+  const ids = Array.from({ length: 26 }, () => open({ stage: "key_check", kind: "key_check" }).id);
   refused({ stage: "key_check", kind: "key_check" });
   settle(ids[0], "status = 'failed'");
   open({ stage: "key_check", kind: "key_check" });
@@ -162,13 +165,16 @@ test("five copies arriving at the same moment start one job", async () => {
   assert.equal(sql(`select public.current_period_scan_count('${T}')`), "1");
 });
 
-test("fingerprints are cleared after a day, and go with the account", () => {
+test("fingerprints are cleared after an hour, and go with the account", () => {
   const { id } = open({ stage: "class_scan", key: "k" });
-  sql("update public.scan_requests set created_at = now() - interval '25 hours'");
-  open({ stage: "class_scan", key: "z" });
+  sql("update public.scan_requests set created_at = now() - interval '61 minutes'");
+  const fresh = open({ who: B, stage: "class_scan", key: "z" });
+  sql(sql("select command from cron.job where jobname = 'forget-request-fingerprints'"));
   assert.equal(sql(`select request_key is null from public.scan_requests where scan_id = '${id}'`), "t");
+  assert.equal(sql(`select request_key from public.scan_requests where scan_id = '${fresh.id}'`), "z");
+  assert.equal(sql("select prosrc like '%delete from public.scan_requests where teacher_id = p_teacher;%' from pg_proc where proname = 'delete_teacher_account'"), "t");
   sql(`delete from auth.users where id = '${T}'`);
-  assert.equal(sql("select count(*) from public.scan_requests"), "0");
+  assert.equal(sql(`select count(*) from public.scan_requests where teacher_id = '${T}'`), "0");
   sql(`insert into auth.users values ('${T}')`);
 });
 

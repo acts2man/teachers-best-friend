@@ -733,14 +733,17 @@ Migration `20261222040000_server_records_uploads_and_settings_match_production.s
   `open_scan()`, which checks this and then calls the unchanged `create_scan()`. The other two
   versions of a lesson (`lesson_flow`) need the live `gen:<full scan>` charge of the same
   `lessonRun`, and there are two. The rest are counted against every page the teacher ever paid
-  for: name reads 40 + 10 a page, key checks 3 a page, added questions 20 + 3 a page. The 40 is for
-  essays added to a finished matching, read before they are paid for; the 20 is for lessons from
-  the library, which cost nothing. A job that failed before it cost anything does not count. A
-  refusal is a 402 (`freeCallMessage`, `lib/page-ledger.ts`). `catalog` is not limited here: each
-  list is made once, for everyone.
+  for: name reads 40 + 10 a page, key checks 20 + 3 a page (none until something is paid), added questions 20 + 3 a page. The 40 is for
+  essays added to a finished matching, read before they are paid for; the 20 on
+  questions is for lessons from the library, which cost nothing; the 20 on key checks is for the key
+  screen, which asks again each time it opens while an answer is unchecked. A job that failed before it cost anything does not count. A
+  refusal is a 402 (`freeCallMessage`, `lib/page-ledger.ts`). Not limited here, only by the
+  dollar caps: `catalog` (each list is made once, for everyone), and an assignment read that finds no
+  questions, which gives its pages back.
 - **The same request sent several times at once is one AI job.** `requestKey()`
   (`lib/analyze-server.ts`) is a SHA-256 of the prompt, pages, settings and parameters, kept in
-  `public.scan_requests` (server only, cleared after a day, deleted with the account). `open_scan()`
+  `public.scan_requests` (server only, cleared within two hours by the cron job `forget-request-fingerprints`,
+  deleted with the account). `open_scan()`
   answers with the running scan (`joined`) if it has the same key and is under 5 minutes old, or
   under 30 seconds if it has not reached the AI; every sender then polls that scan. If the first
   one never reaches the AI, a joined request opens its own. Only on the background path
@@ -748,8 +751,10 @@ Migration `20261222040000_server_records_uploads_and_settings_match_production.s
   **Order matters:** the migration goes on before the code that calls `open_scan`.
 - **A PDF that holds more pages than it states is refused** (`pagesInTree`, `lib/page-count.ts`,
   with `pdf-lib`). It follows the PDF's own page list and ignores the totals; old pages an ordinary
-  PDF keeps but no longer lists are not counted. **Still open:** some encrypted PDFs' lists cannot
-  be followed, and there the stated number stands.
+  PDF keeps but no longer lists are not counted. A file whose lists unpack to more
+  than 64 MB is refused too. **Still open:** this stops the simple edit, not a determined forger. Some
+  encrypted PDFs' lists cannot be followed, and a file can carry two copies of its page list; there
+  the stated number stands.
 
 ---
 

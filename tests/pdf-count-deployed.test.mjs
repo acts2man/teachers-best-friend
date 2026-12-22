@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { deflateSync } from "node:zlib";
 import { buildSync } from "esbuild";
 
 function pdf(pages, says = pages) {
@@ -33,6 +34,10 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
   });
   writeFileSync(path.join(dir, "four.pdf"), pdf(4), "latin1");
   writeFileSync(path.join(dir, "edited.pdf"), pdf(10, 1), "latin1");
+  writeFileSync(path.join(dir, "hidden.pdf"), pdf(10, 1).replace("/Kids [", "/Kids [null 999 0 R "), "latin1");
+  const packed = deflateSync(Buffer.alloc(200 * 1024 * 1024, 32)).toString("latin1");
+  writeFileSync(path.join(dir, "bomb.pdf"),
+    pdf(1) + `900 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`, "latin1");
   writeFileSync(path.join(dir, "run.mjs"), `
     import { readFileSync } from "node:fs";
     import { countPages } from "./count.mjs";
@@ -40,9 +45,12 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
     const bytes = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
     console.log("PAGES=" + await countPages("application/pdf", bytes));
     console.log("LEFT=" + (bytes.byteLength === b.length));
-    const e = readFileSync("edited.pdf");
-    await countPages("application/pdf", e.buffer.slice(e.byteOffset, e.byteOffset + e.byteLength))
-      .then((n) => console.log("EDITED=" + n), (err) => console.log("EDITED=" + err.status + " " + err.message));
+    for (const name of ["edited", "hidden", "bomb", "four"]) {
+      const e = readFileSync(name + ".pdf");
+      await countPages("application/pdf", e.buffer.slice(e.byteOffset, e.byteOffset + e.byteLength))
+        .then((n) => console.log(name + "=" + n), (err) => console.log(name + "=" + err.status + " " + err.message));
+    }
+    console.log("MB=" + Math.round(process.resourceUsage().maxRSS / 1024));
   `);
   // The clock-shifted run sets NODE_OPTIONS to a path in this repo, which the
   // empty folder does not have. A page count does not depend on the date.
@@ -52,5 +60,11 @@ test("a PDF is counted with nothing but the deployed bundle to read from", (t) =
   assert.match(out, /PAGES=4/);
   assert.match(out, /LEFT=true/, "counting must not empty the file that is about to be stored");
   // Ten pages that say they are one: charged one credit until 22 Dec 2026.
-  assert.match(out, /EDITED=400 .*says it has 1 page but holds 10/);
+  assert.match(out, /edited=400 .*says it has 1 page but holds 10/);
+  assert.match(out, /hidden=400 .*says it has 1 page but holds 10/, "an entry that is not a page must not hide the rest");
+  // 200 KB that unpacks to 200 MB is refused before it is unpacked, and the
+  // next file is unaffected.
+  assert.match(out, /bomb=400 This PDF couldn’t be read/);
+  assert.match(out, /four=4/);
+  t.diagnostic(/MB=.*/.exec(out)[0]);
 });
