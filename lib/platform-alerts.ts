@@ -135,6 +135,8 @@ export async function alertTeacherBurst(teacherId: string, detail: string): Prom
   );
 }
 
+const SIZE_ALERT_WAIT_MS = 2_000;
+
 /** Dedupe keys this instance has already filed. A large classroom saves many
  * times an hour, and each save would otherwise ask the database again. */
 const sizeAlertsFiled = new Set<string>();
@@ -154,13 +156,22 @@ export async function alertClassroomSize(
     ? `classroom_size:${teacherId}:refused:${day}`
     : `classroom_size:${teacherId}:near:${day.slice(0, 7)}`;
   if (sizeAlertsFiled.has(key)) return;
-  const filed = await recordAlert(
+  const filing = recordAlert(
     "classroom_size",
     refused
       ? "A teacher's classroom is too large to save. Their changes are being refused."
       : "A teacher's classroom is getting close to the most that can be saved.",
     { teacher_id: teacherId },
     key,
-  );
-  if (filed) sizeAlertsFiled.add(key);
+  ).then((filed) => {
+    if (filed) sizeAlertsFiled.add(key);
+  });
+  // The classroom is already saved by now. A slow alert must not hold the reply
+  // until the host gives up and the teacher is told the save failed.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    filing,
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, SIZE_ALERT_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
 }

@@ -22,7 +22,7 @@ const stub = {
           writingTeacherId: async () => t.teacher,
           updateWorkspace: async (_id, w, r) => { if (t.stale) return null; t.saved.push(w); return r + 1; },
           apiError: (e) => Response.json({ error: e.message }, { status: e.status ?? 503 }),
-          createServiceClient: () => ({ rpc: async (_n, a) => { t.alerts.push(a); return { error: t.failing ? { message: "down" } : null }; } }),
+          createServiceClient: () => ({ rpc: async (_n, a) => { t.alerts.push(a); if (t.hang) return new Promise(() => {}); return { error: t.failing ? { message: "down" } : null }; } }),
         };`,
     }));
   },
@@ -87,4 +87,13 @@ test("size is measured in bytes, not characters", async () => {
   const w = classroom(0);
   w.assessments[0].responses[0].answer = "é".repeat(6.1e6);
   assert.equal((await put("f", w)).alerts.length, 1);
+});
+
+test("an alert that hangs does not hold up the save", async () => {
+  calls.hang = true;
+  const started = Date.now();
+  const r = await put("g", classroom(12.1));
+  calls.hang = false;
+  assert.deepEqual([r.status, r.saved], [200, 1]);
+  assert.ok(Date.now() - started < 4_000);
 });
