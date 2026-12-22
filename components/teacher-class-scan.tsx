@@ -69,7 +69,7 @@ import { alignRows, alignRun } from "@/lib/scan-merge";
 import { deleteShot, loadShots, markShotFailed, markShotPlace, pagesToPickUp, type HandoffOutcome } from "@/lib/scan-store";
 import { compareByLastName } from "@/lib/teacher-classes";
 import { Action, Pick, Pill, SectionTitle, Score } from "./teacher-shared";
-import { activeQuestions, confirmedGradesAtRisk, alreadyAdded, alsoFiledTo, foldWritingStudent, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
+import { activeQuestions, confirmedGradesAtRisk, alsoFiledTo, foldWritingStudent, preparationGaps, withCreatedWritingStudents, writingRowSaved } from "@/lib/teacher-workflow";
 import { ConfirmRescan } from "./confirm-reread";
 import { classroomColors, reconcileEvidence } from "@/lib/teacher-data";
 import { isWritingAssessment } from "@/lib/ela";
@@ -2337,7 +2337,7 @@ export function ClassScanPanel({
     // created here for a row the teacher marked "new".
     const created: Student[] = [];
     const rows = kept.map((g) => {
-      let studentId = g.studentId ?? alreadyAdded(a, students, g.name, g.pageUploadIds)?.id;
+      let studentId = g.studentId;
       if (!studentId) {
         const s: Student = {
           id: crypto.randomUUID(),
@@ -2768,7 +2768,8 @@ export function ClassScanPanel({
 
   /** A match corrected after its first save (a reload part-way, or the other
    * device) leaves the work with both students, and only the teacher knows
-   * whose scores are to go. */
+   * whose scores are to go. So does a "new" row saved a second time: it may be
+   * the child added before, or another of the same name, so it is not guessed. */
   function sayFiledTwice(saved: Assessment, rows: { studentId: string | null; pageUploadIds: string[] }[]) {
     const names = new Map(latestSaved().workspace.students.map((s) => [s.id, s.name]));
     const pairs = rows.flatMap((r) => {

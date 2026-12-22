@@ -908,27 +908,6 @@ export function alsoFiledTo(a: Assessment, studentId: string, pageUploadIds: str
   return has(studentId) ? Object.keys(all).filter((id) => id !== studentId && has(id)) : [];
 }
 
-/** The student already added for a row still marked "new": the class was saved,
- * and the scan came back (a reload before it was cleared). Adding them again
- * would give one child two places on the roster. */
-export function alreadyAdded(
-  a: Pick<Assessment, "studentUploadIds">,
-  students: Student[],
-  name: string,
-  pageUploadIds: string[],
-): Student | undefined {
-  const wanted = (name.trim() || "Unnamed student").toLowerCase();
-  return students.find((s) => {
-    const saved = a.studentUploadIds?.[s.id] ?? [];
-    return (
-      pageUploadIds.length > 0 &&
-      pageUploadIds.every((id) => saved.includes(id)) &&
-      // A second child of one name is numbered when added ("Pat Quinn 2").
-      (s.name.toLowerCase() === wanted || (s.name.toLowerCase().startsWith(wanted + " ") && /^\d+$/.test(s.name.slice(wanted.length + 1))))
-    );
-  });
-}
-
 /** True once the teacher has confirmed every rubric dimension for this student. */
 export function writingConfirmed(a: Assessment, studentId: string): boolean {
   const rows = writingRows(a, studentId);
