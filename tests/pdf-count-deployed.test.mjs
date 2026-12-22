@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildSync } from "esbuild";
@@ -23,8 +23,9 @@ function pdf(pages) {
   return out + `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 }
 
-test("a PDF is counted with nothing but the deployed bundle to read from", () => {
+test("a PDF is counted with nothing but the deployed bundle to read from", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "pdf-count-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   buildSync({
     stdin: { contents: 'export { countPages } from "./lib/page-count.ts";', resolveDir: process.cwd() },
     bundle: true, platform: "node", format: "esm", outfile: path.join(dir, "count.mjs"),
@@ -39,7 +40,11 @@ test("a PDF is counted with nothing but the deployed bundle to read from", () =>
     console.log("PAGES=" + await countPages("application/pdf", bytes));
     console.log("LEFT=" + (bytes.byteLength === b.length));
   `);
-  const out = execFileSync(process.execPath, ["run.mjs"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  // The clock-shifted run sets NODE_OPTIONS to a path in this repo, which the
+  // empty folder does not have. A page count does not depend on the date.
+  const out = execFileSync(process.execPath, ["run.mjs"], {
+    cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NODE_OPTIONS: "" },
+  });
   assert.match(out, /PAGES=4/);
   assert.match(out, /LEFT=true/, "counting must not empty the file that is about to be stored");
 });
