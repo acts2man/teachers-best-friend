@@ -4,6 +4,8 @@
 -- Netlify sends www there, and a POST does not survive a redirect.
 -- Apply only once gradelume.com/api/version answers 200.
 -- cron.schedule with an existing name replaces that job.
+set lock_timeout = '5s';
+
 select cron.schedule(
   'collect-finished-grading',
   '* * * * *',
