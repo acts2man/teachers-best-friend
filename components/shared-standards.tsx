@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { readJson } from "@/lib/utils";
+import { isBuiltInCatalog } from "@/lib/teacher-catalog";
 import { scopeKey, withFetchedStandards } from "@/lib/shared-standards";
 import type { Standard, Workspace } from "@/lib/teacher-types";
 
@@ -78,7 +79,8 @@ export function useSharedStandards(framework: string, grade: number): "ready" | 
  */
 export function SharedStandardsNotice({ framework, grade }: { framework: string; grade: number }) {
   const status = useSharedStandards(framework, grade);
-  if (status === "ready") return null;
+  // The app carries the built-in grades whole, so nothing there can be missing.
+  if (status === "ready" || isBuiltInCatalog(framework, grade)) return null;
   return (
     <p className="quiet-empty" role="status">
       {status === "loading" ? (

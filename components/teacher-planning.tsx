@@ -84,7 +84,7 @@ import { score4Text } from "@/lib/grading-mode";
 import { localDateString, schoolYearLabel, schoolYearOptions, teacherSchoolYear } from "@/lib/school-year";
 import { studentObservation } from "@/lib/read-notes";
 import { catalogFor } from "@/lib/teacher-catalog";
-import { useSharedStandards } from "./shared-standards";
+import { SharedStandardsNotice, useSharedStandards } from "./shared-standards";
 import {
   exitCheckStudents,
   hasCuratedLesson,
@@ -1015,6 +1015,7 @@ export function ReteachView() {
           Saved lesson plans<Pill>{plans.length}</Pill>
         </Action>
       </PageTitle>
+      {!choosing && <SharedStandardsNotice framework={contextFramework} grade={contextGrade} />}
       {traitBanner && (
         <div className="reteach-context preteach-context">
           <BookOpen size={21} />

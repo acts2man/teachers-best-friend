@@ -96,6 +96,13 @@ test("what is sent plus what can be fetched is the whole library", async () => {
   assert.deepEqual(codes(all).sort(), codes(SHARED).sort());
 });
 
+test("a teacher's own Math standard does not hide a shared ELA one with the same number", async () => {
+  const { catalogFor } = await bundle("lib/teacher-catalog.ts");
+  const w = { customStandards: [std("6.1", "Virginia", 6)], sharedStandards: [{ ...std("6.1", "Virginia", 6), subject: "ELA" }, std("6.1", "Virginia", 6)] };
+  assert.deepEqual(catalogFor(w, 6, "Virginia", "ELA").map((s) => s.subject), ["ELA"]);
+  assert.equal(catalogFor(w, 6, "Virginia", "Math").length, 1);
+});
+
 test("kindergarten, grade 0, counts as a grade", async () => {
   const k = std("TX.K.1", "Texas", 0);
   globalThis.__w = { ...classroom(), classes: [{ id: "k", name: "K", grade: 0, framework: "Texas" }], sharedStandards: [k, ...TX8] };

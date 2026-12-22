@@ -131,6 +131,24 @@ for (const [width, height] of [[390, 844], [1366, 768]]) {
     await page.getByRole("heading", { name: "Shared TX.8.1" }).first().waitFor({ timeout: 5000 });
     check(true, `${tag}: the planner has a standard from another grade`);
 
+    down = true;
+    await page.goto(`${BASE}/lessons?standard=TX.7.1&grade=7&framework=Texas`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5000 });
+    down = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("heading", { name: "Shared TX.7.1" }).first().waitFor({ timeout: 5000 });
+    check(true, `${tag}: and can be asked again when they do not arrive`);
+
+    // A grade built into the app has nothing to wait for.
+    down = true;
+    await page.goto(`${BASE}/standards`, { waitUntil: "networkidle" });
+    await page.getByRole("combobox", { name: "Standards framework" }).click();
+    await page.getByRole("option", { name: /California/ }).first().click();
+    await page.locator(".standard-card").nth(20).waitFor({ timeout: 5000 });
+    await page.waitForTimeout(500);
+    check(await page.getByText("couldn’t be loaded").count() === 0, `${tag}: a built-in grade never says something is missing`);
+    down = false;
+
     // The open class itself, as after making one in a new grade.
     covered = [];
     await page.goto(`${BASE}/diagnostics`, { waitUntil: "networkidle" });
