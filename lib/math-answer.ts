@@ -770,7 +770,13 @@ function wrongUnitIn(written: string, key: string): string {
   if (same.some(({ u, ku }) => u === ku)) return "";
   // Minutes are written "m" too.
   const minutes = (u: string, ku: string) => (u === "m" && ku === "min") || (u === "min" && ku === "m");
-  return same.find(({ u, ku }) => unitsConflict(u, ku) && !minutes(u, ku))?.unit ?? "";
+  // "8 cm" for "8 units" names the unit the key left open; "8 cm" for "8 square
+  // units" does not.
+  const open = (u: string, ku: string) => u.startsWith("unit") || ku.startsWith("unit");
+  const power = (u: string) => u.match(/\^[23]$/)?.[0] ?? "";
+  return (
+    same.find(({ u, ku }) => unitsConflict(u, ku) && !minutes(u, ku) && !(open(u, ku) && power(u) === power(ku)))?.unit ?? ""
+  );
 }
 
 /** The parts of an answer, and the name each gives itself: "(b) 20 cm² (a) 12
