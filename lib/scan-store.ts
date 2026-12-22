@@ -237,6 +237,29 @@ export async function loadShots(assessmentId: string): Promise<StoredShot[]> {
   return orderStored(result);
 }
 
+/** How many pages are stored here, for every assessment. 0 when the browser has
+ * no IndexedDB at all; null when it has one that could not be read. */
+export async function countStoredShots(): Promise<number | null> {
+  if (!factory()) return 0;
+  const db = await open();
+  if (!db) return null;
+  const count = await new Promise<number | null>((resolve) => {
+    try {
+      const req = db.transaction(STORE, "readonly").objectStore(STORE).count();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  try {
+    db.close();
+  } catch {
+    /* ignore */
+  }
+  return count;
+}
+
 /** Drop every stored page for an assessment (after Done, or an explicit discard). */
 export async function clearShots(assessmentId: string): Promise<void> {
   const db = await open();

@@ -143,11 +143,12 @@ Webhooks → Add destination**).
 - **Endpoint URL:**
 
   ```
-  https://teachersbestfriend.netlify.app/api/billing/webhook
+  https://gradelume.com/api/billing/webhook
   ```
 
-  If the site is on a custom domain by the time you do this, use the custom
-  domain instead. It must be the address a browser actually reaches.
+  It must be the address a browser ends up at: open gradelume.com, and if the
+  address bar changes to www.gradelume.com, use that. Stripe does not follow a
+  redirect.
 
 - **Listen to:** Events on your account.
 

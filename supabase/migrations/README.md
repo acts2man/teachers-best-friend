@@ -148,6 +148,7 @@ the three above. The full nightly sequence is now:
 One job is not nightly: `collect-finished-grading` runs every minute
 (`20261222060000_collect_finished_grading_without_a_browser.sql`). It asks the app, at the
 address written in the job, to collect class-set grading nobody has a browser open for.
+That address is `https://gradelume.com` (`20261222070000_collect_grading_at_gradelume_com.sql`).
 **Reschedule it with the new address when the app's domain changes.**
 
 ## Working on the schema from here
