@@ -80,6 +80,9 @@ begin
   if char_length(v_body) > 10000 then
     raise exception 'BODY_TOO_LONG' using errcode = '22023';
   end if;
+  if char_length(coalesce(p_category, '')) > 100 then
+    raise exception 'INVALID_CATEGORY' using errcode = '22023';
+  end if;
 
   insert into public.support_tickets (teacher_id, subject, category, priority, body)
   values (auth.uid(), v_subject, nullif(trim(coalesce(p_category, '')), ''), v_priority, v_body)

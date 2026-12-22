@@ -298,13 +298,15 @@ if (NONCANONICAL) {
 // Netlify's edge forwards a client-supplied x-forwarded-host through to the
 // function. If it overwrites it with the real host (which it is expected to),
 // proxy.ts sees the canonical host and this cannot prove refusal from here --
-// so we report that plainly rather than claim the guard works. Never fails the
-// build: an edge that rewrites the header is not a guard bug.
+// so we report that plainly rather than claim the guard works. An edge that
+// rewrites the header is not a guard bug, so a 200 never fails the build.
 await check("Refusal proof via a spoofed x-forwarded-host (best-effort)", async () => {
   const spoof = `smoke-noncanonical--${canonHost}`;
   const r = await get("/api/version", { headers: { "x-forwarded-host": spoof } });
   if (r.status === 421)
     return { ok: true, detail: "421 — the guard refused a non-canonical forwarded host end-to-end" };
+  // Anything but a normal answer is a fault, not the edge rewriting the header.
+  if (r.status !== 200) return { ok: false, detail: `/api/version → ${r.status}${r.error ? ` ${r.error}` : ""}` };
   return {
     ok: true, // environmental limitation, not a guard failure
     unproven: true,

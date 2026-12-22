@@ -85,6 +85,12 @@ test("a support message of 10,000 characters is kept, one more is refused, on a 
   assert.equal(run("select count(*) from public.support_messages"), "2");
 });
 
+test("the category, which only a direct call can stretch, has a longest length too", () => {
+  refused(`select public.open_support_ticket('Help', 'hi', repeat('x', 101))`, "INVALID_CATEGORY");
+  run(`select public.open_support_ticket('Help', 'hi', 'grading')`);
+  run(`select public.open_support_ticket('Help', 'hi', null)`);
+});
+
 test("the form stops at the same length, and has words for the refusal", () => {
   const client = readFileSync("lib/support-client.ts", "utf8");
   assert.match(client, /MAX_MESSAGE = 10_000/);
