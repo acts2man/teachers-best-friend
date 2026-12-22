@@ -27,6 +27,9 @@ export type MessageRow = {
   created_at: string;
 };
 
+/** The longest message the database takes (BODY_TOO_LONG past it). */
+export const MAX_MESSAGE = 10_000;
+
 function friendlyError(error: { message?: string } | null | undefined) {
   const code = error?.message ?? "";
   if (code.includes("NOT_ELIGIBLE"))
@@ -36,6 +39,8 @@ function friendlyError(error: { message?: string } | null | undefined) {
   if (code.includes("INVALID_SUBJECT"))
     return "Give the ticket a short subject (under 200 characters).";
   if (code.includes("INVALID_BODY")) return "Say a bit about what's going on.";
+  if (code.includes("BODY_TOO_LONG"))
+    return "That message is too long. Please keep it under 10,000 characters.";
   if (code.includes("NOT_FOUND")) return "That ticket couldn't be found.";
   return "That didn't go through. Please try again.";
 }

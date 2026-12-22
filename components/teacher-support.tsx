@@ -26,6 +26,7 @@ import {
   fetchMyTickets,
   fetchTicket,
   fetchTicketMessages,
+  MAX_MESSAGE,
   openSupportTicket,
   replySupportTicket,
   subscribeToTicketMessages,
@@ -259,6 +260,7 @@ function NewTicketForm({
         <textarea
           required
           rows={5}
+          maxLength={MAX_MESSAGE}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder="The more detail you give us, the faster we can help — which assignment, which student, what you expected to see."
@@ -394,6 +396,7 @@ function TicketDetail({
                 Reply
                 <textarea
                   rows={3}
+                  maxLength={MAX_MESSAGE}
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
                   placeholder="Add more detail or answer a question from the team"
