@@ -66,6 +66,19 @@ export function withDateGiven<T extends Pick<Assessment, "dateGiven">>(a: T, tod
   return isDateString(a.dateGiven) ? a : { ...a, dateGiven: today };
 }
 
+/**
+ * Sets the date given when a test gets its FIRST answers or scores, whichever
+ * way they came in. A test already graded without a date keeps having none: one
+ * late paper must not move the whole class's evidence to today.
+ */
+export function withFirstWorkDated<T extends Pick<Assessment, "dateGiven" | "responses">>(
+  before: Pick<Assessment, "responses"> | undefined,
+  after: T,
+  today: string = localDateString(),
+): T {
+  return after.responses.length && !before?.responses.length ? withDateGiven(after, today) : after;
+}
+
 /** A "YYYY-MM-DD" day as a local Date (midnight). */
 export function dayOf(value: string): Date {
   const [y, m, d] = value.split("-").map(Number);

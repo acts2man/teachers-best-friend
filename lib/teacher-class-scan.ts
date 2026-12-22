@@ -8,8 +8,8 @@ import { classroomColors } from "./teacher-data";
 import { ensureDistinctNames, isNameSuffix } from "./teacher-classes";
 import { expectedParts, partsRead } from "./answer-parts";
 import { sameReading } from "./math-answer";
+import { localDateString, withFirstWorkDated } from "./school-year";
 import { pagesDifferNote } from "./read-notes";
-import { localDateString, withDateGiven } from "./school-year";
 
 /** One question's graded response as read off a scanned page, before it is
  * attached to a resolved student. Mirrors the "responses" AI mode's shape: the
@@ -1588,8 +1588,8 @@ export function applyScannedGroups(
     responses,
     ...(studentOrder.length ? { studentOrder } : {}),
   };
-  // Given the day its class set is graded, unless the teacher set a day.
-  const dated = touchedIds.size ? withDateGiven(assessment, today) : assessment;
+  // Given the day its first class set is graded, unless the teacher set a day.
+  const dated = withFirstWorkDated(a, assessment, today);
   return {
     students: [...students, ...newStudents],
     assessment: dated,

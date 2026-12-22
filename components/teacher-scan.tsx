@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { analyzeRequest } from "@/lib/analyze-client";
 import { uploadFile } from "@/lib/upload-client";
 import { uprightPage } from "@/lib/image-prep";
-import { describeFailure, deleteUploads, keptInScanMessage } from "@/lib/connection";
+import { describeFailure, deleteUploads, keptInScanMessage, PAGES_KEPT } from "@/lib/connection";
 import {
   ArrowLeft,
   ArrowRight,
@@ -43,7 +43,7 @@ import {
   parsePointsTotal,
 } from "@/lib/teacher-workflow";
 import { ConfirmReread, ConfirmRescan } from "./confirm-reread";
-import { isDateString } from "@/lib/school-year";
+import { isDateString, withFirstWorkDated } from "@/lib/school-year";
 import { classGradingMode, gradingModeLabel, gradingModeName, gradingModeOf, type GradingMode } from "@/lib/grading-mode";
 import type { Assessment, ElaArea, Question, Subject } from "@/lib/teacher-types";
 import { elaAreaLabel, offeredElaAreas } from "@/lib/ela";
@@ -453,7 +453,7 @@ export function ScanView() {
         verified: false,
         misconception: READ_NOTES.typed,
       }));
-      const a = {
+      const a = withFirstWorkDated(chosen, {
         ...chosen,
         responses: [
           ...chosen.responses.filter(
@@ -474,7 +474,7 @@ export function ScanView() {
             ]),
           ],
         },
-      };
+      });
       if (
         !(await save(
           {
@@ -580,7 +580,7 @@ export function ScanView() {
         // test, not a replacement for the first. Layer it over what is already
         // there so questions this pass could not see keep the answers an
         // earlier page supplied, instead of coming back blank.
-        const a = {
+        const a = withFirstWorkDated(chosen!, {
           ...chosen!,
           responses: [
             ...chosen!.responses.filter((r) => r.studentId !== studentId),
@@ -600,7 +600,7 @@ export function ScanView() {
               ]),
             ],
           },
-        };
+        });
         if (
           await save(
             {
@@ -618,6 +618,7 @@ export function ScanView() {
         describeFailure(
           e,
           "The analysis couldn’t be completed. Your files are still saved.",
+          files.length ? PAGES_KEPT : "",
         ),
       );
     } finally {

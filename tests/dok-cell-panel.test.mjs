@@ -118,7 +118,7 @@ test("the grid opens the panel, the panel opens the lesson, the lesson sends the
   assert.match(panel, /"&intent=" \+\s+level\.nextStep\.intent \+\s+"&dok=" \+\s+doks\.join\(","\)/);
   assert.match(panel, /\{level\.nextStep\.label\} DOK \{target\}/);
   const planning = readFileSync("components/teacher-planning.tsx", "utf8");
-  assert.match(planning, /lessonFocus\(sourceAssessment, standard, dokLevels, errorsFrom\)/);
+  assert.match(planning, /lessonFocus\(forStudents\(sourceAssessment, students\), standard, dokLevels, errorsFrom\)/);
   // The DOK-grid focus is still sent; it now sits after the super-grid
   // next-step branch (gridFocus), both before the plain-lesson fallback.
   assert.match(planning, /focus\s*\?\s*\{ dok: focus\.dok, errorTypes: focus\.errorTypes \}\s*:\s*\{\}/);

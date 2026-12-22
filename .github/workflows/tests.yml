@@ -110,15 +110,7 @@ jobs:
           BASE_URL: http://127.0.0.1:3180
         run: |
           fail=0
-          # add-student-work-camera is deliberately NOT here yet. It is the
-          # richest check in the repo (176 assertions) but one of them --
-          # "412x915 2 math slow: the camera button is in the viewport" -- is a
-          # scroll-timing race that measured top=1095 on a failing run and 810
-          # on a passing one, on this branch AND on main. A gate that goes red
-          # at random is the furniture CLAUDE.md warns about, and it would
-          # teach everyone to ignore this job. Stabilise that assertion (wait
-          # for the scroll to settle rather than a fixed sleep), then add it.
-          for c in scan-safety class-scan-other-classes keep-matching add-student-work upload-reload page-mixup writing-class-set confirm-matches remove-student-photos rename-student failure-injection unsure-papers routes; do
+          for c in scan-safety class-scan-other-classes keep-matching add-student-work upload-reload page-mixup writing-class-set confirm-matches remove-student-photos rename-student failure-injection unsure-papers routes screen-basics accessibility; do
             echo "::group::$c"
             if node "scripts/browser-check/$c.mjs"; then echo "$c OK"; else echo "$c FAILED"; fail=1; fi
             echo "::endgroup::"

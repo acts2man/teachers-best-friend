@@ -41,17 +41,26 @@ export function useOnline() {
  * difference matters: one means "wait and try again", the other means "this
  * file is the problem". Guessing wrong sends a teacher down the wrong path, so
  * only an actual loss of network is described as one.
+ *
+ * `kept` is said only where it is true: a class scan's pages stay on the device
+ * and on screen. Every other save used to say "Your pages are saved" too, so a
+ * teacher whose note or grade had NOT saved read that it had.
  */
-export function describeFailure(error: unknown, fallback: string) {
+export const PAGES_KEPT = "Your pages are saved — ";
+export function describeFailure(error: unknown, fallback: string, kept = "") {
   // `=== false` rather than `!`: a runtime where navigator exists but does not
   // report onLine would otherwise be treated as permanently offline, and every
   // failure would be blamed on a connection that was fine.
   if (typeof navigator !== "undefined" && navigator.onLine === false)
-    return "You're offline. Your pages are saved — try again once you're back on wifi.";
+    return kept
+      ? "You're offline. " + kept + "try again once you're back on wifi."
+      : "You're offline, so that didn't go through. Try again once you're back on wifi.";
   const message = error instanceof Error ? error.message : "";
   // What fetch() throws when the request never reached a server.
   if (/failed to fetch|networkerror|load failed|network request failed/i.test(message))
-    return "The connection dropped. Your pages are saved — try again in a moment.";
+    return kept
+      ? "The connection dropped. " + kept + "try again in a moment."
+      : "The connection dropped, so that may not have gone through. Try again in a moment.";
   return message || fallback;
 }
 
