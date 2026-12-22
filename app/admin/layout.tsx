@@ -10,7 +10,7 @@ import { BrandLogo } from "@/components/brand-logo";
 const fraunces = Fraunces({ subsets: ["latin"], axes: ["opsz", "SOFT"], variable: "--font-fraunces", display: "swap" });
 const atkinson = Atkinson_Hyperlegible({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-atkinson", display: "swap" });
 
-export const metadata = { title: "Admin — A Teacher's Best Friend", robots: { index: false, follow: false } };
+export const metadata = { title: "Admin — GradeLume", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 const NAV = [

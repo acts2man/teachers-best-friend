@@ -54,7 +54,7 @@ export async function GET(request: Request) {
     return new Response(body, {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="teachers-best-friend-${stamp}.json"`,
+        "Content-Disposition": `attachment; filename="gradelume-${stamp}.json"`,
         "Cache-Control": "private, no-store",
       },
     });

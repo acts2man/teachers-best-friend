@@ -1,6 +1,6 @@
 # Data Processing Addendum
 
-**A Teacher's Best Friend**
+**GradeLume**
 
 Effective date: [EFFECTIVE DATE]
 Last updated: [EFFECTIVE DATE]
@@ -15,7 +15,7 @@ Last updated: [EFFECTIVE DATE]
 ## What this document is for
 
 This is the agreement a school or district signs when it wants a contract in place
-before its teachers use A Teacher's Best Friend with student work.
+before its teachers use GradeLume with student work.
 
 It is written to be readable by the person who actually has to approve it. Where a
 term matters legally, it says so plainly rather than hiding it.

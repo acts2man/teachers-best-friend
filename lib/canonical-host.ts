@@ -126,10 +126,10 @@ export function hostRefusal(
   const raw = opts.canonical ?? process.env.CANONICAL_HOST;
   const hosts = canonicalHosts(raw);
   if (hosts.length === 0)
-    return "A Teacher’s Best Friend is temporarily unavailable (the site address isn’t configured). Please try again shortly or contact support.";
+    return "GradeLume is temporarily unavailable (the site address isn’t configured). Please try again shortly or contact support.";
   if (hosts.includes(normalizeHost(host))) return null;
   const primary = hosts[0];
-  return `A Teacher’s Best Friend runs at https://${primary}. This copy at ${
+  return `GradeLume runs at https://${primary}. This copy at ${
     normalizeHost(host) || "this address"
   } is an old preview and can no longer be used — please go to https://${primary} and update your bookmark.`;
 }

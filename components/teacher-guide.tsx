@@ -138,7 +138,7 @@ export default function GuideView() {
     <>
       <PageTitle
         eyebrow="START HERE"
-        title="How to use A Teacher’s Best Friend"
+        title="How to use GradeLume"
         description="Follow one assessment from your standards to the next lesson. Six steps, in the order you’ll do them."
       >
         <Action onClick={() => go("/scan")}>

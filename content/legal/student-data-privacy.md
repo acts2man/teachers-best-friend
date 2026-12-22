@@ -1,6 +1,6 @@
 # Student Data Privacy Commitments
 
-**A Teacher's Best Friend**
+**GradeLume**
 California SOPIPA Compliance Statement
 
 Effective date: [EFFECTIVE DATE]
@@ -14,7 +14,7 @@ Effective date: [EFFECTIVE DATE]
 ## Purpose of this document
 
 This document is written for school administrators, technology directors, and privacy
-officers evaluating whether A Teacher's Best Friend may be used with student work. It
+officers evaluating whether GradeLume may be used with student work. It
 states plainly what we do with student information and what we are legally bound not to
 do.
 
@@ -27,8 +27,7 @@ Personal Information Protection Act.
 ## 1. SOPIPA applies to us, with or without a contract
 
 California Education Code § 22584 (SOPIPA) applies to operators of online services
-designed, marketed, and used primarily for K–12 school purposes. A Teacher's Best
-Friend is such a service.
+designed, marketed, and used primarily for K–12 school purposes. GradeLume is such a service.
 
 **SOPIPA's obligations attach to us directly.** They do not depend on a district
 contract, a purchase order, or a signed data agreement. If a single teacher in your

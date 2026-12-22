@@ -1,6 +1,6 @@
 {
-  "name": "A Teacher’s Best Friend",
-  "short_name": "Best Friend",
+  "name": "GradeLume",
+  "short_name": "GradeLume",
   "description": "Review assignments, confirm student answers, and choose focused reteaching.",
   "start_url": "/",
   "display": "standalone",
