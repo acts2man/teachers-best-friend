@@ -14,7 +14,7 @@
 //      deployed is caught 30 minutes after the merge).
 //   2. scripts/smoke-live.mjs passes -- the same assertions the deploy check
 //      runs, now run around the clock rather than once per push.
-//   3. GET /api/monitor (needs MONITOR_TOKEN) reports the database outcomes:
+//   3. GET /api/monitor (no secret needed) reports the database outcomes:
 //      cleanup jobs actually removing what they promise to, failed or stuck AI
 //      runs, and errors the app logged to app_events. lib/production-health.ts.
 //
@@ -109,20 +109,11 @@ function defaultSmokeRun(base) {
   return { status: r.status ?? 1, stdout: r.stdout ?? "" };
 }
 
-/** 3. The database outcomes, through /api/monitor. */
+/** 3. The database outcomes, through /api/monitor. Without a token the route
+ * still says which checks pass, which is all this publishes anyway. */
 export async function checkDatabase({ base, token, fetcher = fetchText }) {
-  if (!token) {
-    return [
-      {
-        key: "db_not_set_up",
-        label: "Database checks are not set up",
-        detail:
-          "The MONITOR_TOKEN repository secret is missing, so photo cleanup, failed grading and app errors are NOT being watched. See docs/production-monitor.md.",
-      },
-    ];
-  }
-  const r = await fetcher(`${base}/api/monitor`, { headers: { authorization: `Bearer ${token}` } });
-  if (r.status === 503 && /not configured/i.test(r.body)) {
+  const r = await fetcher(`${base}/api/monitor`, token ? { headers: { authorization: `Bearer ${token}` } } : {});
+  if (token && r.status === 503 && /not configured/i.test(r.body)) {
     return [
       {
         key: "db_not_set_up",
@@ -146,7 +137,10 @@ export async function checkDatabase({ base, token, fetcher = fetchText }) {
   // The repository is public, so its issues and run logs are too. A database
   // check's counts ("N photos past their deletion date") are not student data,
   // but they are ours to read, not the world's: only the check's name leaves.
-  return (report.checks ?? [])
+  // A reply that names no check watched nothing: that is a failure, not a pass.
+  if (!Array.isArray(report?.checks) || !report.checks.length)
+    return [{ key: "db_unreachable", label: "Database health check failed", detail: "/api/monitor named no checks" }];
+  return report.checks
     .filter((c) => !c.ok)
     .map((c) => ({ key: `db_${c.key}`, label: c.label, detail: PRIVATE_DETAIL }));
 }

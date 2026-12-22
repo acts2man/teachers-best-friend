@@ -195,11 +195,19 @@ await check("POST /api/billing/checkout unauthenticated is 401", async () => {
   return { ok: r.status === 401, detail: `${r.status}` };
 });
 
-await check("GET /api/monitor without the token is refused (401 or 503)", async () => {
-  // The production monitor's database health route. 503 until MONITOR_TOKEN
-  // is set on the site, 401 after. A 200 would hand our failure counts to a
-  // stranger; a 500 would mean the route no longer loads.
+await check("GET /api/monitor without the token names the checks and nothing more", async () => {
+  // The production monitor's database health route. A stranger may see which
+  // checks pass, as in the alert issue, but never a count or a detail. Whether
+  // the checks pass is the monitor's business, not this one's.
   const r = await get("/api/monitor");
+  if (r.status !== 200) return { ok: false, detail: `${r.status}` };
+  const { checks } = JSON.parse(r.body);
+  const extra = checks.flatMap((c) => Object.keys(c)).filter((k) => !["key", "label", "ok"].includes(k));
+  return { ok: checks.length > 0 && extra.length === 0, detail: `${checks.length} checks${extra.length ? `, leaking ${[...new Set(extra)].join(", ")}` : ""}` };
+});
+
+await check("GET /api/monitor with a wrong token is refused (401 or 503)", async () => {
+  const r = await get("/api/monitor", { headers: { authorization: `Bearer ${"0".repeat(40)}` } });
   return { ok: r.status === 401 || r.status === 503, detail: `${r.status}` };
 });
 

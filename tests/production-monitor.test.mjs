@@ -44,7 +44,7 @@ function bundle(entry) {
   new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, require);
   return m.exports;
 }
-const { runHealthChecks, monitorTokenState } = bundle("lib/production-health.ts");
+const { runHealthChecks, monitorTokenState, publicHealth, cached, strictlyHealthy, ANSWER_KEPT_MS } = bundle("lib/production-health.ts");
 
 const NOW = new Date("2026-12-14T21:00:00Z");
 const ago = (h) => new Date(NOW.getTime() - h * 3600_000).toISOString();
@@ -116,7 +116,7 @@ test("a clean database passes every check", async () => {
   });
   const r = await runHealthChecks(db, NOW);
   assert.equal(r.ok, true, JSON.stringify(r.checks, null, 1));
-  assert.equal(r.checks.length, 6);
+  assert.equal(r.checks.length, 9);
 });
 
 test("photo cleanup: 25h past the date is fine, 27h is overdue, either table", async () => {
@@ -222,6 +222,71 @@ test("a query error is a failed check, not a crash", async () => {
   assert.equal(byKey(r).photo_cleanup.ok, true);
 });
 
+test("alerts filed for the operator reach the monitor until acknowledged, each kind on its own", async () => {
+  const failing = async (platform_alerts) => (await runHealthChecks(modelDb({ platform_alerts }), NOW)).checks.filter((c) => !c.ok).map((c) => c.key);
+  assert.deepEqual(await failing([{ id: 1, kind: "out_of_credit", acknowledged_at: null }]), ["alert_out_of_credit"]);
+  assert.deepEqual(await failing([{ id: 1, kind: "out_of_credit", acknowledged_at: ago(1) }]), []);
+  assert.deepEqual(await failing([{ id: 1, kind: "teacher_cost_cap", acknowledged_at: null }]), []);
+  // A size warning left unread must not hide the AI account running dry.
+  const size = { id: 1, kind: "classroom_size", acknowledged_at: null };
+  assert.notDeepEqual(await failing([size]), await failing([size, { id: 2, kind: "out_of_credit", acknowledged_at: null }]));
+});
+
+test("the public answer carries names and pass/fail, never a count or a detail", async () => {
+  const scans = [1, 2, 3].map((i) => ({ id: `f${i}`, status: "failed", stage: "class_scan", created_at: ago(i) }));
+  const report = await runHealthChecks(modelDb({ scans }), NOW);
+  const pub = publicHealth(report);
+  assert.equal(pub.ok, false);
+  assert.equal(pub.checks.length, report.checks.length);
+  for (const c of pub.checks) assert.deepEqual(Object.keys(c).sort(), ["key", "label", "ok"]);
+  assert.doesNotMatch(JSON.stringify(pub), /class_scan|failed;|"count"|detail/);
+});
+
+test("an answer is shared for a minute and gone before the monitor's second look", async () => {
+  assert.ok(ANSWER_KEPT_MS < 75_000, "the monitor looks again after 75 s");
+  let runs = 0, now = 0;
+  const ask = cached(async () => ++runs, ANSWER_KEPT_MS, { clock: () => now });
+  assert.deepEqual(await Promise.all([ask(), ask(), ask()]), [1, 1, 1], "calls at once share one run");
+  now = ANSWER_KEPT_MS - 1;
+  assert.equal(await ask(), 1);
+  now = 75_000;
+  assert.equal(await ask(), 2);
+});
+
+test("a run that throws or hangs is not remembered, and leaves nothing behind to crash the server", async () => {
+  const stray = [];
+  const onStray = (e) => stray.push(e);
+  process.on("unhandledRejection", onStray);
+  let mode = "throw at once";
+  const ask = cached(
+    () => {
+      // createServiceClient() throws like this when its key is missing.
+      if (mode === "throw at once") throw new Error("no key");
+      if (mode === "reject") return Promise.reject(new Error("x"));
+      return mode === "hang" ? new Promise(() => {}) : Promise.resolve("ok");
+    },
+    1000,
+    { timeoutMs: 20 },
+  );
+  await assert.rejects(ask(), /no key/);
+  mode = "reject";
+  await assert.rejects(ask(), /x/);
+  mode = "hang";
+  await assert.rejects(ask(), /took too long/);
+  mode = "fine";
+  assert.equal(await ask(), "ok");
+  await new Promise((r) => setTimeout(r, 60));
+  process.off("unhandledRejection", onStray);
+  assert.deepEqual(stray, []);
+});
+
+test("the uptime answer ignores a waiting size warning, and nothing else", async () => {
+  const health = async (tables) => publicHealth(await runHealthChecks(modelDb(tables), NOW));
+  assert.equal(strictlyHealthy(await health({ platform_alerts: [{ id: 1, kind: "classroom_size", acknowledged_at: null }] })), true);
+  assert.equal(strictlyHealthy(await health({ platform_alerts: [{ id: 1, kind: "out_of_credit", acknowledged_at: null }] })), false);
+  assert.equal(strictlyHealthy(await health({ teacher_uploads: [{ id: "a", purged_at: null, expires_at: ago(200) }] })), false);
+});
+
 test("token gate", () => {
   const t = "x".repeat(40);
   assert.equal(monitorTokenState(undefined, `Bearer ${t}`), "unconfigured");
@@ -257,7 +322,16 @@ test("smoke check reports the FAIL lines", () => {
 });
 
 test("database check: unset, unconfigured site, wrong token, failing checks", async () => {
-  assert.equal((await checkDatabase({ base: "b", token: "" }))[0].key, "db_not_set_up");
+  // No token: ask without one, and still learn which checks fail.
+  let sent;
+  const f0 = await checkDatabase({
+    base: "b",
+    token: "",
+    fetcher: async (url, init) => ((sent = init), { status: 200, body: JSON.stringify({ ok: false, checks: [{ key: "stuck_scans", ok: false, label: "S" }] }) }),
+  });
+  assert.equal(sent.headers, undefined);
+  assert.deepEqual(f0, [{ key: "db_stuck_scans", label: "S", detail: PRIVATE_DETAIL }]);
+  assert.equal((await checkDatabase({ base: "b", token: "", fetcher: fakeFetch(200, { ok: true, checks: [] }) }))[0].key, "db_unreachable");
   assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(503, { error: "Monitoring is not configured on this site." }) }))[0].key, "db_not_set_up");
   assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(401, {}) }))[0].key, "db_token_mismatch");
   assert.equal((await checkDatabase({ base: "b", token: "t", fetcher: fakeFetch(503, { error: "We couldn't" }) }))[0].key, "db_unreachable");
