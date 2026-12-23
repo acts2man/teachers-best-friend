@@ -103,6 +103,9 @@ export async function POST(request: Request) {
     // model what to "list", and that would be saved for everyone.
     if (p.mode === "catalog" && p.uploadIds.length)
       throw new HttpError(400, "A standards lookup doesn’t take documents.");
+    // Free, so held to what it is for: a lesson's questions and nothing else.
+    if (p.problems && (p.mode !== "key_check" || p.uploadIds.length || p.assessmentId))
+      throw new HttpError(400, "Checking a lesson’s questions doesn’t take documents or a test.");
     const saved = await readWorkspace(user);
     if (!saved) throw new HttpError(400, "Open your classroom first.");
     const w = saved.data as Workspace;

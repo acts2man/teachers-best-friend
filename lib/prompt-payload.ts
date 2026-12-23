@@ -1,6 +1,7 @@
 import { activeQuestions } from "./teacher-workflow";
 import { expectedParts } from "./answer-parts";
 export { expectedParts, partsRead } from "./answer-parts";
+import { writingSource } from "./writing-source";
 import type { Assessment, Standard } from "./teacher-types";
 
 /**
@@ -106,6 +107,23 @@ export function passageForGrading(a: Assessment) {
     " The questions below are about this shared reading passage. Judge each" +
     " answer against the passage as well as the teacher's key, and never" +
     " against your own recollection of the text. Passage: " +
+    JSON.stringify(text) +
+    "."
+  );
+}
+
+/** The question and story behind a piece of writing, as a prompt fragment, or ""
+ * when the teacher added neither. The student's own words are only ever the
+ * pages; this is what the teacher put on the test. */
+export function sourceForWriting(a: Assessment): string {
+  const { question, story } = writingSource(a.passage);
+  const asked = question ? " Question: " + JSON.stringify(question) + "." : "";
+  if (!story) return asked && " The student was asked this question. Judge whether the writing answers it." + asked;
+  const text = story.length > PASSAGE_LIMIT ? story.slice(0, PASSAGE_LIMIT) + "\n[story truncated]" : story;
+  return (
+    " The writing answers a question about a story the student read. Judge whether the answer is right, and whether the evidence is really in the story, against the story below and never against your own recollection." +
+    asked +
+    " Story: " +
     JSON.stringify(text) +
     "."
   );

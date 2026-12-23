@@ -94,6 +94,7 @@ import {
 import { catalogFor } from "@/lib/teacher-catalog";
 import { gradeLabel } from "@/lib/grade-labels";
 import { elaAreaLabel, usesPassage } from "@/lib/ela";
+import { writingPassage, writingSource } from "@/lib/writing-source";
 import {
   alignmentSuggestions,
   costaBreakdown,
@@ -1228,6 +1229,8 @@ export function AssessmentView() {
               </TabsList>
               <TabsContent value="questions">
                 <WritingRubricPanel assessment={a} onSave={saveAssessment} />
+                {/* A narrative is the student's own story, not writing about one. */}
+                {(a.genre !== "narrative" || a.passage) && <PassagePanel key={a.id} assessment={a} onSave={saveAssessment} />}
               </TabsContent>
               <TabsContent value="responses">
                 {writingUpload === "class" ? (
@@ -1271,7 +1274,7 @@ export function AssessmentView() {
             </TabsList>
             <TabsContent value="questions">
               {usesPassage(a) && (
-                <PassagePanel assessment={a} onSave={saveAssessment} />
+                <PassagePanel key={a.id} assessment={a} onSave={saveAssessment} />
               )}
               {!a.targetStandards.length && (
                 <div className="review-notice">
@@ -3078,12 +3081,22 @@ function PassagePanel({
   const [reading, setReading] = useState(false);
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(a.passage || "");
+  // A writing test keeps the question beside the story (lib/writing-source.ts).
+  const writing = isWritingAssessment(a);
+  const { question, story } = writing ? writingSource(a.passage) : { question: "", story: a.passage || "" };
+  const passageOf = (next: { question?: string; story?: string }) =>
+    writing ? writingPassage({ question, story, ...next }) : (next.story ?? "");
+  const scored = writing && a.responses.some((r) => r.rubricScore !== undefined);
+  const [draft, setDraft] = useState(story);
+  const [asked, setAsked] = useState(question);
   const input = useRef<HTMLInputElement>(null);
+  // Reading takes a while: a rubric saved meanwhile must not be put back.
+  const latest = useRef({ a, passageOf, onSave });
+  useEffect(() => {
+    latest.current = { a, passageOf, onSave };
+  });
   const [cameraOpen, setCameraOpen] = useState(false);
-  const words = (a.passage || "").trim()
-    ? (a.passage || "").trim().split(/\s+/).length
-    : 0;
+  const words = story.trim() ? story.trim().split(/\s+/).length : 0;
 
   async function read(list: FileList | File[] | null) {
     if (!list?.length || reading) return;
@@ -3112,9 +3125,9 @@ function PassagePanel({
       });
       const text = String(result.result.text || "").trim();
       if (!text) throw new Error("No text could be read from those pages.");
-      await onSave(
-        { ...a, passage: text },
-        "Passage read — it now goes with every student's grading",
+      await latest.current.onSave(
+        { ...latest.current.a, passage: latest.current.passageOf({ story: text }) },
+        writing ? "Story read — it now goes with every student's writing" : "Passage read — it now goes with every student's grading",
       );
       setDraft(text);
       // The text is out of them; the photographs have nothing left to give.
@@ -3135,8 +3148,12 @@ function PassagePanel({
   return (
     <div className="panel">
       <SectionTitle
-        title="Reading passage"
-        description="For comprehension questions. Photograph the story once — the text is kept and goes with every student's grading, so the AI marks answers against what they actually read."
+        title={writing ? "Question and story" : "Reading passage"}
+        description={
+          writing
+            ? "If students are writing about something they read, add the question and the story. Without them the AI can’t tell whether an answer is right or its evidence is really in the story."
+            : "For comprehension questions. Photograph the story once — the text is kept and goes with every student's grading, so the AI marks answers against what they actually read."
+        }
       >
         <div className="review-heading-actions">
           <input
@@ -3183,28 +3200,54 @@ function PassagePanel({
           </Action>
         </div>
       </SectionTitle>
+      {writing && (
+        <div className="writing-question">
+          <label>
+            The question students answered
+            <textarea
+              rows={2}
+              value={asked}
+              maxLength={1000}
+              placeholder="e.g. How does Nadia change in the story? Use details to support your answer."
+              onChange={(e) => setAsked(e.target.value)}
+            />
+          </label>
+          <Action
+            variant="secondary small"
+            disabled={busy || reading || writingSource(writingPassage({ question: asked, story: "" })).question === question}
+            onClick={() => onSave({ ...a, passage: passageOf({ question: asked }) }, asked.trim() ? "Question saved" : "Question removed")}
+          >
+            <Check size={15} />
+            Save question
+          </Action>
+        </div>
+      )}
+      {scored && (question || story) && (
+        <p className="cell-meta">Writing you have already scored keeps its scores. Score it again to use a question or story you added since.</p>
+      )}
       {status && (
         <div className="read-document-status" role="status">
           <LoaderCircle className="spin" size={18} />
           <p>{status}</p>
         </div>
       )}
-      {!a.passage && !status && (
+      {!story && !status && (
         <p className="cell-meta">
-          No passage yet. Without one, a comprehension answer is judged against your
-          answer key alone.
+          {writing
+            ? "No story yet. Leave it out if this writing is not about a text."
+            : "No passage yet. Without one, a comprehension answer is judged against your answer key alone."}
         </p>
       )}
-      {a.passage && (
+      {story && (
         <>
           <p className="cell-meta">
             {words.toLocaleString()}{" "}
-            {words === 1 ? "word" : "words"} — sent with every student&rsquo;s grading.
+            {words === 1 ? "word" : "words"} — sent with every student&rsquo;s {writing ? "writing" : "grading"}.
           </p>
           <details className="review-advanced" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-            <summary>Read or edit the passage</summary>
+            <summary>Read or edit the {writing ? "story" : "passage"}</summary>
             <textarea
-              aria-label="The reading passage"
+              aria-label={writing ? "The story" : "The reading passage"}
               value={draft}
               rows={12}
               onChange={(e) => setDraft(e.target.value)}
@@ -3212,22 +3255,22 @@ function PassagePanel({
             <div className="review-heading-actions">
               <Action
                 variant="secondary small"
-                disabled={busy || draft === (a.passage || "")}
-                onClick={() => onSave({ ...a, passage: draft.trim() }, "Passage updated")}
+                disabled={busy || reading || draft === story}
+                onClick={() => onSave({ ...a, passage: passageOf({ story: draft.trim() }) }, writing ? "Story updated" : "Passage updated")}
               >
                 <Check size={15} />
                 Save changes
               </Action>
               <Action
                 variant="secondary small"
-                disabled={busy}
+                disabled={busy || reading}
                 onClick={() => {
                   setDraft("");
-                  onSave({ ...a, passage: "" }, "Passage removed");
+                  onSave({ ...a, passage: passageOf({ story: "" }) }, writing ? "Story removed" : "Passage removed");
                 }}
               >
                 <X size={15} />
-                Remove passage
+                Remove {writing ? "story" : "passage"}
               </Action>
             </div>
           </details>

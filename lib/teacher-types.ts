@@ -231,8 +231,9 @@ export type Lesson = {
     objective: string;
     materials: string[];
     phases: { time: string; name: string; text: string }[];
-    practice: { q: string; a: string }[];
-    exit: { q: string; a: string }[];
+    /** `check`: what a second AI solve got for the question (lib/lesson-check.ts). */
+    practice: { q: string; a: string; check?: string }[];
+    exit: { q: string; a: string; check?: string }[];
     /** The lesson flow in each teaching approach (Ricky, 27 Oct 2026): one
      * generate writes all three, and the teacher switches between them. The
      * practice, exit ticket, game and task above stay one set. Absent on a

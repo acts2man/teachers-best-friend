@@ -54,6 +54,8 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
     const jobs = new Map();
     await ctx.route("**/api/analyze", async (r) => {
       const p = JSON.parse(r.request().postData() || "{}");
+      // The second check of the answers is not a lesson request (second-check-and-story.mjs covers it).
+      if (p.mode === "key_check") return r.fulfill(json({ result: { answers: [] } }));
       requests.push(p);
       const part = p.lessonPart ?? "full";
       if (run === "out of credits" && part === "full") return r.fulfill(json({ error: "This is 1 page. You have no credits left this period." }, 402));

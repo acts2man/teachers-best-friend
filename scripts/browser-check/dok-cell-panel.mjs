@@ -56,7 +56,10 @@ for (const [W, H] of [[390, 844], [1366, 768]]) {
   await ctx.route("**/api/events", (r) => r.fulfill({ status: 204, body: "" }));
   await ctx.route("**/api/scans/session**", (r) => r.fulfill(json({ state: null, revision: 0 })));
   await ctx.route("**/api/analyze", (r) => {
-    lessonRequest = JSON.parse(r.request().postData() || "{}");
+    const p = JSON.parse(r.request().postData() || "{}");
+    // The second check of the answers is not a lesson request (second-check-and-story.mjs covers it).
+    if (p.mode === "key_check") return r.fulfill(json({ result: { answers: [] } }));
+    lessonRequest = p;
     return r.fulfill(json({ model: "mock", result: {
       objective: "Demo objective", materials: ["Paper"], phases: [{ time: "5 min", name: "Model", text: "Demo" }],
       practice: [{ q: "Demo problem", a: "1" }], exit: [{ q: "Demo exit", a: "1" }],

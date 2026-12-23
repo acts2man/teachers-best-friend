@@ -23,8 +23,9 @@ the pasted answer key and the gradebook's "Graded" column written the same day o
 and the two contradictions in R4 written the same day (merged as `77c3dba`); R4's wider version of the
 first the same day (merged as `a0af33e`). R4's `mark` for rubbed-out answers the same day
 (merged as `75a3a99`). Its same-value note written the same day on the same branch, live since 22 Dec
-(merged as `d610987`). The full-marks rule for 100% (evidence, below) written 2026-12-22 on the same
-branch, not yet merged.
+(merged as `d610987`). The full-marks rule for 100% (evidence, below) written the same day
+(merged as `cc08952`). The second check of math lessons, one-student kinds of mistake and the
+story for writing ("Lesson Planning: data-driven follow-ups") written 2026-12-22 on the same branch, not yet merged.
 
 The How to use page's six videos are static files in `public/tutorials/`, filmed by `scripts/tutorials/` on the sample
 class with every `/api` call faked (see its README). A screen change makes its video out of date.
@@ -1599,6 +1600,30 @@ Where a small change has the widest effect, roughly in order.
   step or a wrong sum printed on purpose looks the same as a slip, and a false alarm is worse
   than a miss. No note is not a sign that an answer was checked. Tests:
   `tests/lesson-check.test.mjs`, `scripts/browser-check/lesson-slips.mjs`.
+- **A math lesson's questions are solved a second time** (GRADE-17, Troy, 22 Dec 2026). Once the
+  lesson is on screen, `checkAnswers` (`components/teacher-planning.tsx`) sends its practice and exit
+  questions, never the printed answers, as a `key_check` with `problems` (free, limits in §1.17). Nothing
+  waits for it: what came back is put beside each question by its wording, as `check`, wherever that
+  question is by then, and is stored when the plan is next saved. `checkDiffers` (`lib/lesson-check.ts`)
+  puts a note on a printed answer that does not hold the number found. It judges plain numbers in the same
+  units only, so no note is not proof. A check that fails or takes over 45 seconds is said. So is a wrong
+  answer found once the teacher has moved to another screen, by its question. "Add question"
+  does the same for its one question. A check with `problems` is refused if it carries a page or a test.
+  It shares the free allowance of a test's key check (20 and 3 for each page paid, §1.17): a lesson earns
+  3 and uses 1, plus 1 for each question added, so only someone who adds many questions and grades almost
+  nothing could run out, and would then be told to check a test's key themselves. A teacher who has never
+  paid for anything has no allowance: a question added to a library lesson is kept, and said to be unchecked.
+  Live run on 8 lessons: one of 56 printed answers was wrong, and it was the only one flagged.
+- **A lesson for one student or a group is aimed at their confirmed kinds of mistake** on that standard
+  (GRADE-16, `studentMistakes` in `lib/teacher-class-analysis.ts`): fixed-list names, no count and no one's
+  name, shown under the Focus line. Not for an extension, and never with the class counts of a DOK-grid,
+  cluster or next-unit lesson. Tests: `tests/lesson-second-check.test.mjs`,
+  `scripts/browser-check/second-check-and-story.mjs`.
+- **Writing is scored with the question and story on the test** (GRADE-20, `sourceForWriting` in
+  `lib/prompt-payload.ts`). Both are kept in the test's `passage`, the question on a first line starting
+  "Question: " (`lib/writing-source.ts`), so nothing new is stored. Added on the Rubric tab. Scores already
+  given do not change. Live run on ten made-up answers, three times: 18, 19 and 16 of 30 trait scores in the
+  range set beforehand without the story, 28, 28 and 29 with it.
 
 - **The page is the class's data, then two ways to act on it.** `/lessons` opens on the class
   super grid, then a green **Data-Driven Lesson Planning** block: **Reteach a Standard** (starts on
