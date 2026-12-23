@@ -33,10 +33,7 @@ export default function ForDistrictsPage() {
               <a className="m-btn m-ghost" href="#privacy">See how we protect student data</a>
             </div>
           </div>
-          <div className="m-photo">
-            <Image src="/images/district-team.webp" fill priority sizes="(max-width: 900px) 100vw, 620px"
-              alt="Three teachers around a library table, going over printed pages together" />
-          </div>
+          <TutorialVideo name="districts" label="Video: GradeLume for districts, what it does, who it helps and how it protects students" />
         </div>
       </section>
 
@@ -60,6 +57,10 @@ export default function ForDistrictsPage() {
       <section className="m-sec">
         <div className="m-w">
           <h2>Useful at every level of a district.</h2>
+          <div className="m-photo is-band">
+            <Image src="/images/district-team.webp" fill sizes="(max-width: 1280px) 100vw, 1240px"
+              alt="Three teachers around a library table, going over printed pages together" />
+          </div>
           <div className="m-three is-under">
             <div>
               <h3>In the classroom</h3>
@@ -182,19 +183,6 @@ export default function ForDistrictsPage() {
             <Image src="/images/screens/report.webp" width={1400} height={1299} sizes="(max-width: 900px) 100vw, 760px"
               alt="A printed progress report for a made-up fourth grader, with results by standard and depth of knowledge beside the class average" />
           </div>
-        </div>
-      </section>
-
-      {/* The district film goes here when it is made: public/tutorials/districts.mp4, .vtt and -poster.jpg. */}
-      <section className="m-sec m-navy">
-        <div className="m-w m-split is-video">
-          <div>
-            <h2>See what a teacher sees.</h2>
-            <p className="m-lead">
-              One class, after its tests are graded: who needs help, on which standard, and who is ready for more.
-            </p>
-          </div>
-          <TutorialVideo name="whole-class" label="Video: see the whole class" />
         </div>
       </section>
 
