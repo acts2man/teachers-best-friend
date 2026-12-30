@@ -54,7 +54,7 @@ export function quadArea(q: Quad): number {
 
 /** A side of the page as a line. A top/bottom side is y = a + b*x; a left/right
  * side is x = a + b*y, so both stay well defined near their own direction. */
-type Line = { a: number; b: number; hits: Int32Array };
+type Line = { a: number; b: number; hits: Int32Array; step: number };
 type SideKind = "top" | "bottom" | "left" | "right";
 
 /** Where a step in brightness is measured, in pixels each way: the lightest
@@ -75,6 +75,16 @@ const LINES_PER_SIDE = 12;
  * the corner or a curled edge may hide some of it. */
 const MIN_SIDE_SUPPORT = 0.5;
 const MIN_MEAN_SUPPORT = 0.68;
+/** A side's step may weaken to this share of its usual size (shade falling
+ * across the page) and still be the same edge. */
+const SAME_EDGE = 0.3;
+/** What opposite sides lose for not being parallel (a tilted phone makes them
+ * lean a little; a line cutting across a curled edge leans a lot). */
+const LEAN_COST = 0.5;
+/** What a quad loses, at most, when one side is far fainter than the others:
+ * more likely a board or a grain line beside the page than its own edge. Only a
+ * cost, because a page can lie half on a dark folder and half on a white desk. */
+const FAINT_COST = 0.3;
 
 /** 3x3 box mean, twice: takes off sensor noise and fine wood grain. */
 function smooth(gray: Gray): Float32Array {
@@ -174,16 +184,23 @@ function sideLines(
       b = (n * sxy - sx * sy) / den;
       a = (sy - b * sx) / n;
     }
-    // hits[s] = how many of the first s positions along it have the edge.
-    const hits = new Int32Array(len + 1);
+    // The step found at each position along it.
+    const found = new Float32Array(len);
     for (let s = 0; s < len; s++) {
       const c0 = Math.round(a + b * s);
-      let hit = 0;
-      for (let c = c0 - 2; c <= c0 + 2 && !hit; c++)
-        if (c >= 0 && c < wide && step[at(s, c)] * sign > 0) hit = 1;
-      hits[s + 1] = hits[s] + hit;
+      for (let c = Math.max(0, c0 - 3); c <= Math.min(wide - 1, c0 + 3); c++)
+        found[s] = Math.max(found[s], step[at(s, c)] * sign);
     }
-    lines.push({ a, b, hits });
+    // One edge has much the same step all along. Where it is far weaker than
+    // the line's own, the line has left the page and is running along the grain
+    // of the desk: not part of the side.
+    const seen = found.filter((v) => v > 0).sort();
+    const usual = seen[Math.floor(seen.length * 0.75)] ?? 0;
+    const weakest = SAME_EDGE * usual;
+    // hits[s] = how many of the first s positions along it have the edge.
+    const hits = new Int32Array(len + 1);
+    for (let s = 0; s < len; s++) hits[s + 1] = hits[s] + (found[s] > 0 && found[s] >= weakest ? 1 : 0);
+    lines.push({ a, b, hits, step: usual });
   }
   return lines;
 }
@@ -302,7 +319,11 @@ export function findDocumentQuad(
             if (Math.min(sb, sl, sr) < MIN_SIDE_SUPPORT) continue;
             const mean = (st + sb + sl + sr) / 4;
             if (mean < MIN_MEAN_SUPPORT) continue;
-            let score = mean + 0.3 * Math.sqrt(area / (w * h));
+            let score =
+              mean + 0.3 * Math.sqrt(area / (w * h)) - (LEAN_COST * (Math.abs(t.b - b.b) + Math.abs(l.b - rt.b))) / 2;
+            const strong = Math.max(t.step, b.step, l.step, rt.step);
+            const faint = Math.min(t.step, b.step, l.step, rt.step);
+            score -= FAINT_COST * Math.max(0, 1 - faint / (SAME_EDGE * strong));
             if (opts.near && quadDrift(quad, opts.near) < w * 0.05) score += 0.15;
             if (score > bestScore && accept(quad)) {
               bestScore = score;

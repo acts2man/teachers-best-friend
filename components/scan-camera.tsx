@@ -9,6 +9,7 @@ import {
   coverMapPoint,
   framingGuide,
   FILL_FOR_STEADY,
+  OFF_SCREEN_SLACK,
   type FramingGuide,
   describeCameraError,
   laplacianVariance,
@@ -106,6 +107,8 @@ const FAR_PAGE_MIN_AREA = 0.05;
 /** Once "Hold steady" shows, the page may shrink this much (of the screen)
  * before it turns back to "Move closer", so the two do not flicker. */
 const STEADY_SLACK = 0.04;
+/** And once "Move back" shows, the page must come this much further in. */
+const BACK_SLACK = 0.015;
 /** No page found for this long: say what Auto is waiting for. */
 const NO_PAGE_HINT_MS = 1500;
 const DETECT_EVERY_MS = 120; // ~8 detections/sec keeps a mid-range phone smooth
@@ -249,7 +252,6 @@ export function ScanCamera({
   const snapRef = useRef<SnapLib | null>(null);
   const trackLibRef = useRef<TrackLib | null>(null);
   const trackRef = useRef<import("@/lib/page-tracker").PageTrack | null>(null);
-  const thumbRef = useRef<Float32Array | null>(null);
   const guideRef = useRef<FramingGuide>(null);
   const lastPageRef = useRef(0);
   const quadRef = useRef<DetectedQuad | null>(null);
@@ -660,12 +662,13 @@ export function ScanCamera({
         vw,
         vh,
         guideRef.current === "steady" ? FILL_FOR_STEADY - STEADY_SLACK : FILL_FOR_STEADY,
+        guideRef.current === "back" ? OFF_SCREEN_SLACK - BACK_SLACK : OFF_SCREEN_SLACK,
       );
       guideRef.current = nextGuide;
       setGuide(nextGuide);
-      // Big enough is the guide's call, so "Hold steady" and auto-capture agree.
-      // The top edge may be anywhere: nothing is cropped to this outline, so it
-      // cannot cut off the name.
+      // Big enough and all on the screen is the guide's call, so "Hold steady"
+      // and auto-capture agree. The top edge may be anywhere on the screen:
+      // nothing is cropped to this outline.
       const confident =
         !!quad &&
         nextGuide === "steady" &&
@@ -693,14 +696,12 @@ export function ScanCamera({
       // has settled, so it never fires on a blurry or out-of-focus frame; feed
       // null otherwise so the hold timer resets.
       const snap = snapRef.current;
-      const thumb = snap ? snap.sceneThumb(gray, dw, dh) : null;
-      const changed = !!snap && !!thumb && snap.sceneChanged(thumbRef.current, thumb);
-      thumbRef.current = thumb;
       if (autoRef.current && settledRef.current && snap && snapStateRef.current) {
         const r = snap.autoSnapStep(snapStateRef.current, {
           quad: confident && sharp ? track.latest : null,
           now,
-          changed,
+          missed: track.misses > 0,
+          page: track.latest ? snap.pageLook(gray, dw, dh, track.latest) : null,
         });
         snapStateRef.current = r.state;
         if (r.fire && !atCapRef.current) shootRef.current();
@@ -1066,8 +1067,8 @@ export function ScanCamera({
           Too blurry — hold steady, a little farther from the page
         </div>
       )}
-      {/* Not beside "Move closer": the two would contradict each other. */}
-      {!starting && settled && !tooBlurry && auto && lowConfidence && !atCap && guide !== "closer" && (
+      {/* Not beside "Move closer" or "Move back": they would contradict each other. */}
+      {!starting && settled && !tooBlurry && auto && lowConfidence && !atCap && guide !== "closer" && guide !== "back" && (
         <div className="scan-camera-hint" role="status">
           Hold steady or tap the shutter
         </div>
@@ -1088,7 +1089,7 @@ export function ScanCamera({
         {/* In the bottom column's flow, so it always sits above the thumbnails. */}
         {!starting && settled && !atCap && !tooBlurry && guide && (
           <div className={"scan-camera-guide " + guide} role="status">
-            {guide === "closer" ? "Move closer" : "Hold steady"}
+            {guide === "closer" ? "Move closer" : guide === "back" ? "Move back" : "Hold steady"}
           </div>
         )}
         {shots.length > 0 && (

@@ -43,17 +43,17 @@ const cup = (dx, dy) => (X, Y) => {
   return 105 + 10 * Math.sin(y * 0.21 + x * 0.02);
 };
 /** A page with ruled writing, turned by `t`, on a desk with other things. */
-function page({ cx = 160, cy = 215, pw = 220, ph = 285, t = 0, desk = 110, paper = 225, clutter = false }) {
+function page({ bow = 0, grain = 0, cx = 160, cy = 215, pw = 220, ph = 285, t = 0, desk = 110, paper = 225, clutter = false }) {
   const cos = Math.cos(t), sin = Math.sin(t);
   const at = (x, y) => {
     const u = (x - cx) * cos + (y - cy) * sin + pw / 2;
-    const v = -(x - cx) * sin + (y - cy) * cos + ph / 2;
+    const v = -(x - cx) * sin + (y - cy) * cos + ph / 2 + bow * (Math.sin((Math.PI * u) / pw) - 0.5);
     if (u >= 0 && v >= 0 && u < pw && v < ph) {
       const row = Math.floor(v / 14);
       return row > 1 && v < ph - 16 && v % 14 < 2 && u > 18 && u < pw * (0.6 + (row % 4) * 0.09) ? 60 : paper;
     }
     if (clutter && (x < 40 && y > 260 && y < 330 || x > 250 && y < 45 || inEllipse(x, y, 40, 30, 30, 30))) return 30;
-    return desk;
+    return desk + grain * Math.sin(y * 0.2);
   };
   const corner = (u, v) => ({ x: cx + u * cos - v * sin, y: cy + u * sin + v * cos });
   const truth = [corner(-pw / 2, -ph / 2), corner(pw / 2, -ph / 2), corner(pw / 2, ph / 2), corner(-pw / 2, ph / 2)];
@@ -85,6 +85,15 @@ test("a page's own corners are found: turned, dim, on a white desk, beside clutt
     assert.ok(q, name + ": found");
     assert.ok(quadDrift(q, truth) < 4, `${name}: corners within 4 px (${quadDrift(q, truth).toFixed(1)})`);
   }
+});
+
+test("a curled page on a grained desk: no side runs off along the grain", () => {
+  for (const bow of [6, 9])
+    for (const grain of [3, 6]) {
+      const { at, truth } = page({ bow, grain, pw: 240, ph: 311 });
+      const q = findDocumentQuad(frame(at, random(5)));
+      assert.ok(q && quadDrift(q, truth) < bow + 4, `bow ${bow}, grain ${grain}: ${q && quadDrift(q, truth).toFixed(1)}`);
+    }
 });
 
 test("a page with a side out of the frame gets no outline", () => {

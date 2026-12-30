@@ -10,7 +10,7 @@ function bundle(path) {
   new Function("module", "exports", r.outputFiles[0].text)(m, m.exports);
   return m.exports;
 }
-const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS, sceneThumb, sceneChanged } = bundle("lib/auto-snap.ts");
+const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS, pageLook, pageMoving, otherPage } = bundle("lib/auto-snap.ts");
 
 const Q = (dx = 0) => [
   { x: dx, y: 0 },
@@ -89,29 +89,47 @@ test("no page in view never fires", () => {
   assert.equal(run(frames).fires, 0);
 });
 
-test("lifting the top page off a pile re-arms it though the outline has not moved", () => {
-  const frames = [];
-  for (let t = 0; t <= 1500; t += 100) frames.push({ quad: Q(), now: t });
-  for (let t = 1600; t <= 1900; t += 100) frames.push({ quad: Q(), now: t, changed: true });
-  for (let t = 2000; t <= 3500; t += 100) frames.push({ quad: Q(), now: t });
-  const { fires, fireTimes } = run(frames);
-  assert.equal(fires, 2, "one per page");
-  assert.ok(fireTimes[1] >= 2000 + AUTO_SNAP_DEFAULTS.holdMs - 100, "and not while the page is still moving");
+// A page as pageLook sees it: `rows` of writing, shifted by dx/dy, a hand, a light.
+const W = 200, H = 260;
+const look = ({ rows = [3, 5, 6, 9, 12], len = 120, dx = 0, dy = 0, hand = false, light = 1 } = {}) => {
+  const g = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const ink = rows.includes(Math.floor((y - dy) / 16)) && (y - dy) % 16 < 1 && x - dx > 20 && x - dx < 20 + len;
+      g[y * W + x] = (hand && x > 90 && x < 140 && y > 100 && y < 170 ? 130 : ink ? 130 : 225) * light;
+    }
+  return pageLook(g, W, H, [{ x: 0, y: 0 }, { x: W - 1, y: 0 }, { x: W - 1, y: H - 1 }, { x: 0, y: H - 1 }]);
+};
+
+test("telling pages apart: a hand is movement, other writing is another page, shake and light are neither", () => {
+  assert.equal(pageMoving(null, look()), false, "the first look");
+  assert.equal(pageMoving(look(), look({ hand: true })), true);
+  assert.equal(pageMoving(look(), look({ rows: [2, 4, 8] })), false, "writing alone is not a hand");
+  for (const same of [{ dx: 1, dy: -1 }, { light: 0.8 }, { light: 1.1, dy: 1 }]) {
+    assert.equal(pageMoving(look(), look(same)), false, JSON.stringify(same));
+    assert.equal(otherPage(look(), look(same)), false, JSON.stringify(same));
+  }
+  assert.equal(otherPage(look(), look({ rows: [2, 4, 8, 11] })), true);
 });
 
-test("sceneChanged: a hand across the picture, not a trembling phone or a dimmer room", () => {
-  const w = 120, h = 160;
-  const view = (dx, hand, light = 1) => {
-    const g = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const page = x >= 20 + dx && x < 100 + dx && y >= 25 && y < 135;
-        g[y * w + x] = (hand && x > 60 && y > 50 && y < 110 ? 110 : page ? 220 : 90) * light;
-      }
-    return sceneThumb(g, w, h);
-  };
-  assert.equal(sceneChanged(null, view(0, false)), false, "the first look");
-  assert.equal(sceneChanged(view(0, false), view(1, false)), false);
-  assert.equal(sceneChanged(view(0, false), view(0, false, 0.93)), false);
-  assert.equal(sceneChanged(view(0, false), view(0, true)), true);
+const seq = (parts) => {
+  const frames = [];
+  let t = 0;
+  for (const [n, f] of parts) for (let i = 0; i < n; i++, t += 120) frames.push({ quad: Q(), now: t, ...f });
+  return run(frames);
+};
+
+test("a pile scanned from one spot: the next page is taken, the same one is not taken twice", () => {
+  const one = look(), two = look({ rows: [2, 4, 8, 11] }), hand = look({ hand: true });
+  const pile = seq([[12, { page: one }], [2, { page: hand }], [12, { page: two }]]);
+  assert.equal(pile.fires, 2, "one photo each");
+  assert.ok(pile.fireTimes[1] >= 14 * 120 + AUTO_SNAP_DEFAULTS.holdMs, "after the hand has gone");
+  assert.equal(seq([[12, { page: one }], [2, { page: hand }], [12, { page: look({ dx: 1, dy: 1 }) }]]).fires, 1, "a hand passing over");
+  assert.equal(seq([[12, { page: one }], [12, { page: look({ light: 0.8 }) }]]).fires, 1, "a light going off");
+});
+
+test("a look that missed the page never fires, and does not re-arm the same page", () => {
+  const page = look();
+  assert.equal(seq([[3, { page }], [6, { page, missed: true }]]).fires, 0, "the page has gone");
+  assert.equal(seq([[12, { page }], [2, { page, missed: true }], [12, { page }]]).fires, 1);
 });

@@ -17,7 +17,9 @@ export type PageTrack = {
   /** The steadied outline to draw, or null. */
   shown: Quad | null;
   /** The latest detection the outline accepted, unsmoothed: what auto-capture
-   * judges stillness on, so smoothing never makes a moving page look still. */
+   * judges stillness on, so smoothing never makes a moving page look still.
+   * While `misses` is above 0 it is old news, and auto-capture must not count
+   * it as a page holding still. */
   latest: Quad | null;
   /** A detection waiting for a second one to agree with it. */
   pending: Quad | null;
