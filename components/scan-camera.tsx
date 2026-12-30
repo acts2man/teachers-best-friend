@@ -8,6 +8,7 @@ import {
   coverCrop,
   coverMapPoint,
   framingGuide,
+  FILL_FOR_STEADY,
   type FramingGuide,
   describeCameraError,
   laplacianVariance,
@@ -94,14 +95,19 @@ async function thumbUrlFor(blob: Blob): Promise<string> {
 }
 type EdgeLib = typeof import("@/lib/edge-detect");
 type SnapLib = typeof import("@/lib/auto-snap");
+type TrackLib = typeof import("@/lib/page-tracker");
 type DetectedQuad = { quad: import("@/lib/edge-detect").Quad; w: number; h: number; confident: boolean };
 
 const AUTO_KEY = "tbf.scan.autoSnap";
 const DETECT_W = 320; // downscaled working width for live detection
 const CAPTURE_CAP = 2000; // long-edge cap; matches uprightPage's downstream cap
-/** The framing guide's own detection floor: a page this small (of the frame)
- * is not outlined, but is told to come closer. */
+/** The smallest page (of the frame) worth outlining: it is told to come closer. */
 const FAR_PAGE_MIN_AREA = 0.05;
+/** Once "Hold steady" shows, the page may shrink this much (of the screen)
+ * before it turns back to "Move closer", so the two do not flicker. */
+const STEADY_SLACK = 0.04;
+/** No page found for this long: say what Auto is waiting for. */
+const NO_PAGE_HINT_MS = 1500;
 const DETECT_EVERY_MS = 120; // ~8 detections/sec keeps a mid-range phone smooth
 const SETTLE_MS = 700; // let the stream focus/settle before the first capture
 // On a borderline capture, grab a short burst and keep the sharpest frame -- the
@@ -241,6 +247,11 @@ export function ScanCamera({
   const autoRef = useRef(false);
   const edgeRef = useRef<EdgeLib | null>(null);
   const snapRef = useRef<SnapLib | null>(null);
+  const trackLibRef = useRef<TrackLib | null>(null);
+  const trackRef = useRef<import("@/lib/page-tracker").PageTrack | null>(null);
+  const thumbRef = useRef<Float32Array | null>(null);
+  const guideRef = useRef<FramingGuide>(null);
+  const lastPageRef = useRef(0);
   const quadRef = useRef<DetectedQuad | null>(null);
   const snapStateRef = useRef<import("@/lib/auto-snap").AutoSnapState | null>(null);
   const lastDetectRef = useRef(0);
@@ -281,6 +292,7 @@ export function ScanCamera({
   const [group, setGroup] = useState(0);
   const [auto, setAuto] = useState(() => readAuto());
   const [lowConfidence, setLowConfidence] = useState(false);
+  const [noPage, setNoPage] = useState(false);
   // "Move closer" / "Hold steady" from how much of the screen the page fills.
   const [guide, setGuide] = useState<FramingGuide>(null);
   const [error, setError] = useState("");
@@ -573,10 +585,16 @@ export function ScanCamera({
   // Load the (dependency-free) detection code only once the camera is open.
   useEffect(() => {
     let live = true;
-    Promise.all([import("@/lib/edge-detect"), import("@/lib/auto-snap")]).then(([edge, snap]) => {
+    Promise.all([
+      import("@/lib/edge-detect"),
+      import("@/lib/auto-snap"),
+      import("@/lib/page-tracker"),
+    ]).then(([edge, snap, tracker]) => {
       if (!live) return;
       edgeRef.current = edge;
       snapRef.current = snap;
+      trackLibRef.current = tracker;
+      trackRef.current = tracker.initialPageTrack;
       snapStateRef.current = snap.initialAutoSnapState;
     });
     return () => {
@@ -592,7 +610,8 @@ export function ScanCamera({
       const edge = edgeRef.current;
       const dc = detectCanvasRef.current;
       const oc = overlayCanvasRef.current;
-      if (!video || !video.videoWidth || !edge || !dc || !oc) return;
+      const tracker = trackLibRef.current;
+      if (!video || !video.videoWidth || !edge || !tracker || !dc || !oc) return;
       if (now - lastDetectRef.current < DETECT_EVERY_MS) return;
       lastDetectRef.current = now;
 
@@ -601,7 +620,7 @@ export function ScanCamera({
       // Detection runs on a small copy of the whole frame (frame aspect).
       const dw = DETECT_W;
       const dh = Math.max(1, Math.round((DETECT_W * fh) / fw));
-      if (dc.width !== dw) {
+      if (dc.width !== dw || dc.height !== dh) {
         dc.width = dw;
         dc.height = dh;
       }
@@ -620,28 +639,41 @@ export function ScanCamera({
       const imgData = dctx.getImageData(0, 0, dw, dh);
       // Score the live frame's sharpness on the same downscale the capture uses,
       // so the auto-snap gate and the threshold are comparable.
-      liveScoreRef.current = laplacianVariance(rgbaToGray(imgData.data), dw, dh);
+      const gray = rgbaToGray(imgData.data);
+      liveScoreRef.current = laplacianVariance(gray, dw, dh);
       const sharp = liveScoreRef.current >= BLUR_THRESHOLD;
-      const quad = edge.findDocumentQuad(imgData);
-      const confident = !!quad && edge.isConfidentQuad(quad, dw, dh);
-      quadRef.current = quad ? { quad, w: dw, h: dh, confident } : null;
-      setLowConfidence(!!quad && !confident);
+      // One look per frame, steadied across frames: the outline appears once
+      // two looks agree, follows the page, and never leaps about.
+      const before = trackRef.current ?? tracker.initialPageTrack;
+      const found = edge.findDocumentQuad(imgData, { minAreaFraction: FAR_PAGE_MIN_AREA, near: before.shown });
+      const track = tracker.trackPage(before, found, dw);
+      trackRef.current = track;
+      const quad = track.shown;
 
       octx.clearRect(0, 0, vw, vh);
       // Map each corner from the detection frame into the visible cover space,
       // so the outline sits on the page exactly as it appears on screen -- and
       // the framing guide measures the page against what the photo will hold.
       const onScreen = quad ? quad.map((p) => coverMapPoint(p.x, p.y, dw, dh, vw, vh)) : null;
-      // A page too small for the detector's usual floor still deserves "Move
-      // closer": look again with a lower one, for the guide only -- no outline
-      // and no auto-snap for it, both of which stay exactly as they were.
-      const far = quad ? null : edge.findDocumentQuad(imgData, { minAreaFraction: FAR_PAGE_MIN_AREA });
       const nextGuide = framingGuide(
-        onScreen ?? (far ? far.map((p) => coverMapPoint(p.x, p.y, dw, dh, vw, vh)) : null),
+        onScreen,
         vw,
         vh,
+        guideRef.current === "steady" ? FILL_FOR_STEADY - STEADY_SLACK : FILL_FOR_STEADY,
       );
-      setGuide((g) => (g === nextGuide ? g : nextGuide));
+      guideRef.current = nextGuide;
+      setGuide(nextGuide);
+      // Big enough is the guide's call, so "Hold steady" and auto-capture agree.
+      // The top edge may be anywhere: nothing is cropped to this outline, so it
+      // cannot cut off the name.
+      const confident =
+        !!quad &&
+        nextGuide === "steady" &&
+        edge.isConfidentQuad(quad, dw, dh, { minAreaFraction: 0, topMargin: 1 });
+      quadRef.current = quad ? { quad, w: dw, h: dh, confident } : null;
+      setLowConfidence(!!quad && !confident);
+      if (quad || !lastPageRef.current) lastPageRef.current = now;
+      setNoPage(now - lastPageRef.current > NO_PAGE_HINT_MS);
       if (quad && onScreen) {
         const pts = onScreen;
         // Solid green on a confident page; dashed/soft when only a guess.
@@ -661,10 +693,14 @@ export function ScanCamera({
       // has settled, so it never fires on a blurry or out-of-focus frame; feed
       // null otherwise so the hold timer resets.
       const snap = snapRef.current;
+      const thumb = snap ? snap.sceneThumb(gray, dw, dh) : null;
+      const changed = !!snap && !!thumb && snap.sceneChanged(thumbRef.current, thumb);
+      thumbRef.current = thumb;
       if (autoRef.current && settledRef.current && snap && snapStateRef.current) {
         const r = snap.autoSnapStep(snapStateRef.current, {
-          quad: confident && sharp ? quad : null,
+          quad: confident && sharp ? track.latest : null,
           now,
+          changed,
         });
         snapStateRef.current = r.state;
         if (r.fire && !atCapRef.current) shootRef.current();
@@ -1034,6 +1070,11 @@ export function ScanCamera({
       {!starting && settled && !tooBlurry && auto && lowConfidence && !atCap && guide !== "closer" && (
         <div className="scan-camera-hint" role="status">
           Hold steady or tap the shutter
+        </div>
+      )}
+      {!starting && settled && !tooBlurry && !shotLost && !noBackup && auto && noPage && !atCap && (
+        <div className="scan-camera-hint" role="status">
+          Fit the whole page in view, or tap the shutter
         </div>
       )}
       {!starting && atCap && (

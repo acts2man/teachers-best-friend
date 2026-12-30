@@ -33,6 +33,35 @@ export type AutoSnapConfig = {
 // a shorter hold never saves a bad page.
 export const AUTO_SNAP_DEFAULTS: AutoSnapConfig = { holdMs: 450, driftTol: 14 };
 
+/** A coarse picture of a frame: the average brightness of a 12 x 16 grid. */
+export function sceneThumb(gray: ArrayLike<number>, w: number, h: number): Float32Array {
+  const out = new Float32Array(12 * 16);
+  for (let r = 0; r < 16; r++)
+    for (let c = 0; c < 12; c++) {
+      const x1 = Math.floor(((c + 1) * w) / 12);
+      const y1 = Math.floor(((r + 1) * h) / 16);
+      let sum = 0;
+      let n = 0;
+      for (let y = Math.floor((r * h) / 16); y < y1; y += 2)
+        for (let x = Math.floor((c * w) / 12); x < x1; x += 2) {
+          sum += gray[y * w + x];
+          n++;
+        }
+      out[r * 12 + c] = n ? sum / n : 0;
+    }
+  return out;
+}
+
+/** Whether a hand or a page is moving through the picture: at least an eighth
+ * of it changed brightness a lot since the last look. A trembling phone does
+ * not come near this. */
+export function sceneChanged(a: Float32Array | null, b: Float32Array): boolean {
+  if (!a || a.length !== b.length) return false;
+  let n = 0;
+  for (let i = 0; i < b.length; i++) if (Math.abs(a[i] - b[i]) > 30) n++;
+  return n >= b.length / 8;
+}
+
 export const initialAutoSnapState: AutoSnapState = {
   steadySince: null,
   lastQuad: null,
@@ -45,7 +74,7 @@ export const initialAutoSnapState: AutoSnapState = {
  */
 export function autoSnapStep(
   state: AutoSnapState,
-  input: { quad: Quad | null; now: number },
+  input: { quad: Quad | null; now: number; changed?: boolean },
   config: AutoSnapConfig = AUTO_SNAP_DEFAULTS,
 ): { state: AutoSnapState; fire: boolean } {
   const { quad, now } = input;
@@ -57,7 +86,10 @@ export function autoSnapStep(
     return { state: { steadySince: null, lastQuad: null, cooling: false }, fire: false };
   }
 
-  const drift = quadDrift(quad, state.lastQuad);
+  // A big change in the picture counts as movement even when the outline stays
+  // put: lifting the top page off a pile leaves the next one's edges in the
+  // same place, and that is a new page.
+  const drift = input.changed ? Infinity : quadDrift(quad, state.lastQuad);
 
   // After a snap, wait until the page meaningfully changes (or leaves) before
   // arming again — this is what stops a double-snap of the same page.

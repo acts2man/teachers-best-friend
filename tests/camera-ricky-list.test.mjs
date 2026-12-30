@@ -25,10 +25,9 @@ test("the framing guide: move closer until the page fills the screen, then hold 
   assert.equal(cam.framingGuide(rect(0, 0, 390, 844 * 0.45), 390, 844), "steady", "the boundary is steady");
 });
 
-test("the guide is measured on screen, also for a page too small to outline", () => {
-  assert.match(src, /const far = quad \? null : edge\.findDocumentQuad\(imgData, \{ minAreaFraction: FAR_PAGE_MIN_AREA \}\);/);
-  assert.match(src, /const nextGuide = framingGuide\(\s*onScreen \?\? \(far \? far\.map/);
-  // The outline and auto-snap still use only the usual detection.
+test("the guide is measured on screen, also for a small, far page", () => {
+  assert.match(src, /edge\.findDocumentQuad\(imgData, \{ minAreaFraction: FAR_PAGE_MIN_AREA, near: before\.shown \}\)/);
+  assert.match(src, /const nextGuide = framingGuide\(\s*onScreen,/);
   assert.match(src, /quadRef\.current = quad \? \{ quad, w: dw, h: dh, confident \} : null;/);
   assert.match(src, /\{guide === "closer" \? "Move closer" : "Hold steady"\}/);
 });

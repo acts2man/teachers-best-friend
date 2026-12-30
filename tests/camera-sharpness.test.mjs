@@ -156,7 +156,7 @@ test("capture takes a sharpest-of-burst frame", () => {
     /burstFrames\(liveScoreRef\.current, BLUR_THRESHOLD, BURST_FRAMES\)/,
     "the frame count comes from burstFrames on the live score",
   );
-  assert.match(src, /laplacianVariance\(rgbaToGray\(/, "each frame is scored for sharpness");
+  assert.match(src, /gray = rgbaToGray\([\s\S]{0,80}?laplacianVariance\(gray, sw, sh\)/, "each frame is scored for sharpness");
   // Still cropped to exactly the visible cover region (#102).
   assert.match(src, /coverCrop\(fw, fh, vw, vh\)/, "capture still crops to the visible region");
   assert.match(src, /drawImage\(video, crop\.x, crop\.y, crop\.w, crop\.h/, "draws the cover crop");

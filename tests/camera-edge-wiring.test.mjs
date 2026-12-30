@@ -34,12 +34,20 @@ test("every capture crops to exactly the visible region, regardless of the detec
 });
 
 test("only a confident, sharp page auto-snaps; low confidence shows a hint", () => {
-  assert.match(src, /isConfidentQuad\(quad, dw, dh\)/, "confidence is computed each frame");
+  assert.match(src, /isConfidentQuad\(quad, dw, dh, \{ minAreaFraction: 0, topMargin: 1 \}\)/, "confidence is computed each frame");
   // Auto-snap is fed the quad only when confident AND sharp, else null (won't
   // fire): a blurry or out-of-focus frame never auto-captures.
-  assert.match(src, /confident && sharp \? quad : null/, "auto-snap gated on confidence + sharpness");
+  assert.match(src, /confident && sharp \? track\.latest : null/, "auto-snap gated on confidence + sharpness");
   assert.match(src, /Hold steady or tap the shutter/, "low-confidence hint text");
   assert.match(src, /auto && lowConfidence/, "the hint shows only in Auto when unsure");
+});
+
+test("the outline drawn is the steadied one, and Auto says what it is waiting for", () => {
+  assert.match(src, /import\("@\/lib\/page-tracker"\)/, "the tracker is loaded with the camera");
+  assert.match(src, /const track = tracker\.trackPage\(before, found, dw\);[\s\S]*?const quad = track\.shown;/);
+  // Enough of the screen is the guide's call, so "Hold steady" means Auto will fire.
+  assert.match(src, /const confident =\s*!!quad &&\s*nextGuide === "steady" &&/);
+  assert.match(src, /auto && noPage && !atCap[\s\S]*?Fit the whole page in view, or tap the shutter/);
 });
 
 test("Auto/Manual is a toggle, remembered per teacher", () => {

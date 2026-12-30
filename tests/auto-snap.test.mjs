@@ -10,7 +10,7 @@ function bundle(path) {
   new Function("module", "exports", r.outputFiles[0].text)(m, m.exports);
   return m.exports;
 }
-const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS } = bundle("lib/auto-snap.ts");
+const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS, sceneThumb, sceneChanged } = bundle("lib/auto-snap.ts");
 
 const Q = (dx = 0) => [
   { x: dx, y: 0 },
@@ -87,4 +87,31 @@ test("no page in view never fires", () => {
   const frames = [];
   for (let t = 0; t <= 3000; t += 100) frames.push({ quad: null, now: t });
   assert.equal(run(frames).fires, 0);
+});
+
+test("lifting the top page off a pile re-arms it though the outline has not moved", () => {
+  const frames = [];
+  for (let t = 0; t <= 1500; t += 100) frames.push({ quad: Q(), now: t });
+  for (let t = 1600; t <= 1900; t += 100) frames.push({ quad: Q(), now: t, changed: true });
+  for (let t = 2000; t <= 3500; t += 100) frames.push({ quad: Q(), now: t });
+  const { fires, fireTimes } = run(frames);
+  assert.equal(fires, 2, "one per page");
+  assert.ok(fireTimes[1] >= 2000 + AUTO_SNAP_DEFAULTS.holdMs - 100, "and not while the page is still moving");
+});
+
+test("sceneChanged: a hand across the picture, not a trembling phone or a dimmer room", () => {
+  const w = 120, h = 160;
+  const view = (dx, hand, light = 1) => {
+    const g = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const page = x >= 20 + dx && x < 100 + dx && y >= 25 && y < 135;
+        g[y * w + x] = (hand && x > 60 && y > 50 && y < 110 ? 110 : page ? 220 : 90) * light;
+      }
+    return sceneThumb(g, w, h);
+  };
+  assert.equal(sceneChanged(null, view(0, false)), false, "the first look");
+  assert.equal(sceneChanged(view(0, false), view(1, false)), false);
+  assert.equal(sceneChanged(view(0, false), view(0, false, 0.93)), false);
+  assert.equal(sceneChanged(view(0, false), view(0, true)), true);
 });
