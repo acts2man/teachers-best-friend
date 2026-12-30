@@ -48,6 +48,8 @@ test("the outline drawn is the steadied one, and Auto says what it is waiting fo
   // Enough of the screen is the guide's call, so "Hold steady" means Auto will fire.
   assert.match(src, /const confident =\s*!!quad &&\s*nextGuide === "steady" &&/);
   assert.match(src, /missed: track\.misses > 0,\s*page: track\.latest \? snap\.pageLook\(/);
+  assert.match(src, /setAskNewPage\(!!quad && snap\.maybeNewPage\(r\.state, now\)\)/);
+  assert.match(src, /auto && askNewPage[\s\S]*?New page\? Tap the shutter/);
   assert.match(src, /auto && noPage && !atCap[\s\S]*?Fit the whole page in view, or tap the shutter/);
 });
 

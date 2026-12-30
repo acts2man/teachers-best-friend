@@ -19,8 +19,9 @@ export type AutoSnapState = {
   /** The page as last seen, and as it was when photographed (pageLook). */
   lastPage?: PageLook | null;
   shotPage?: PageLook | null;
-  /** While cooling: something has moved across the page since the photo. */
-  disturbed?: boolean;
+  /** While cooling: when something last moved across the page, or hid it, since
+   * the photo. */
+  disturbed?: number;
 };
 
 export type AutoSnapConfig = {
@@ -141,6 +142,20 @@ export const initialAutoSnapState: AutoSnapState = {
   cooling: false,
 };
 
+/** How long after something crossed a photographed page to ask about it. */
+const ASK_AFTER_MS = 1000;
+
+/**
+ * Whether Auto is holding back on what may be a new page: something crossed the
+ * page after its photo, and what lies there now looks the same. Two students'
+ * short answers in pencil can, at this size, so the teacher is asked.
+ */
+export function maybeNewPage(state: AutoSnapState, now: number): boolean {
+  return (
+    state.cooling && state.steadySince === null && state.disturbed !== undefined && now - state.disturbed >= ASK_AFTER_MS
+  );
+}
+
 /**
  * Advance the auto-snap machine by one detection frame.
  * Returns the next state and whether to fire the shutter now.
@@ -169,7 +184,12 @@ export function autoSnapStep(
 
   // Not seen this time: never the look to fire on, and the hold starts again.
   // A cooldown goes on, or one missed look would photograph the page twice.
-  if (input.missed) return { state: { ...state, steadySince: null }, fire: false };
+  // Whatever hid the page may have swapped it, though.
+  if (input.missed)
+    return {
+      state: { ...state, steadySince: null, disturbed: state.cooling ? now : undefined },
+      fire: false,
+    };
 
   const page = input.page ?? null;
   const moving = pageMoving(state.lastPage ?? null, page);
@@ -180,13 +200,13 @@ export function autoSnapStep(
   // the top page off a pile leaves the next one's edges in the same place, so
   // once something has moved across it, what is on the page is compared too.
   if (state.cooling) {
-    const disturbed = state.disturbed || moving;
+    const disturbed = moving ? now : state.disturbed;
     if (drift > driftTol) {
       return { state: { steadySince: now, lastQuad: quad, cooling: false, lastPage: page }, fire: false };
     }
     // Something else has to lie there for the whole hold, so a hand that pauses
     // on the page and goes leaves the page still the one already taken.
-    const other = disturbed && !moving && otherPage(state.shotPage ?? null, page);
+    const other = disturbed !== undefined && !moving && otherPage(state.shotPage ?? null, page);
     const since = other ? (state.steadySince ?? now) : null;
     if (since !== null && now - since >= holdMs) {
       return { state: { steadySince: null, lastQuad: quad, cooling: true, lastPage: page, shotPage: page }, fire: true };

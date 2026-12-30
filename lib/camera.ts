@@ -246,6 +246,9 @@ export type FramingGuide = "closer" | "back" | "steady" | null;
  * handwriting large. */
 export const FILL_FOR_STEADY = 0.45;
 
+/** Or this much of the screen's width or height. */
+export const FULL_ACROSS = 0.9;
+
 /** The area of a polygon (shoelace formula), in square pixels. */
 export function polygonArea(points: { x: number; y: number }[]): number {
   let sum = 0;
@@ -258,7 +261,7 @@ export function polygonArea(points: { x: number; y: number }[]): number {
 }
 
 /** How far past the screen's edge a corner may be, as a share of the screen's
- * width, before the page counts as cut off: about the width of a page's margin. */
+ * shorter side, before the page counts as cut off: about the width of a page's margin. */
 export const OFF_SCREEN_SLACK = 0.06;
 
 /** The guide for a page outline already mapped into on-screen pixels. */
@@ -270,10 +273,17 @@ export function framingGuide(
   slack = OFF_SCREEN_SLACK,
 ): FramingGuide {
   if (!onScreen || onScreen.length < 3 || viewW <= 0 || viewH <= 0) return null;
-  const past = slack * viewW;
+  const past = slack * Math.min(viewW, viewH);
   if (onScreen.some((p) => p.x < -past || p.y < -past || p.x > viewW + past || p.y > viewH + past)) return "back";
   const fill = polygonArea(onScreen) / (viewW * viewH);
-  return fill >= minFill ? "steady" : "closer";
+  // A page already across the screen one way cannot come closer: a sideways
+  // worksheet on an upright phone, or an upright page on a sideways one.
+  const span = (at: (p: { x: number; y: number }) => number, size: number) => {
+    const all = onScreen.map(at);
+    return (Math.max(...all) - Math.min(...all)) / size;
+  };
+  const across = Math.max(span((p) => p.x, viewW), span((p) => p.y, viewH));
+  return fill >= minFill || across >= (FULL_ACROSS * minFill) / FILL_FOR_STEADY ? "steady" : "closer";
 }
 
 /**

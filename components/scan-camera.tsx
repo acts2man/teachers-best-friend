@@ -295,6 +295,7 @@ export function ScanCamera({
   const [auto, setAuto] = useState(() => readAuto());
   const [lowConfidence, setLowConfidence] = useState(false);
   const [noPage, setNoPage] = useState(false);
+  const [askNewPage, setAskNewPage] = useState(false);
   // "Move closer" / "Hold steady" from how much of the screen the page fills.
   const [guide, setGuide] = useState<FramingGuide>(null);
   const [error, setError] = useState("");
@@ -705,6 +706,7 @@ export function ScanCamera({
         });
         snapStateRef.current = r.state;
         if (r.fire && !atCapRef.current) shootRef.current();
+        setAskNewPage(!!quad && snap.maybeNewPage(r.state, now));
       }
     }
     rafRef.current = requestAnimationFrame(frame);
@@ -1076,6 +1078,11 @@ export function ScanCamera({
       {!starting && settled && !tooBlurry && !shotLost && !noBackup && auto && noPage && !atCap && (
         <div className="scan-camera-hint" role="status">
           Fit the whole page in view, or tap the shutter
+        </div>
+      )}
+      {!starting && settled && !tooBlurry && !shotLost && !noBackup && auto && askNewPage && !lowConfidence && !atCap && (
+        <div className="scan-camera-hint" role="status">
+          New page? Tap the shutter
         </div>
       )}
       {!starting && atCap && (

@@ -27,6 +27,9 @@ test("the framing guide: move closer until the page fills the screen, then hold 
   assert.equal(cam.framingGuide(rect(-40, 60, 350, 700), 390, 844), "back", "its left side is off the screen");
   assert.equal(cam.framingGuide(rect(20, -40, 350, 700), 390, 844), "back", "its top is, where the name goes");
   assert.equal(cam.framingGuide(rect(-10, 60, 410, 700), 390, 844), "steady", "a sliver of margin does not matter");
+  assert.equal(cam.framingGuide(rect(10, 280, 370, 286), 390, 844), "steady", "a sideways worksheet, as close as it goes");
+  assert.equal(cam.framingGuide(rect(250, -45, 370, 480), 844, 390), "back", "phone sideways, top and bottom cut off");
+  assert.equal(cam.framingGuide(rect(280, 8, 290, 375), 844, 390), "steady", "phone sideways, whole page in view");
 });
 
 test("the guide is measured on screen, also for a small, far page", () => {

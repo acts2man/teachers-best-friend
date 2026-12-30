@@ -10,7 +10,7 @@ function bundle(path) {
   new Function("module", "exports", r.outputFiles[0].text)(m, m.exports);
   return m.exports;
 }
-const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS, pageLook, pageMoving, otherPage } = bundle("lib/auto-snap.ts");
+const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS, pageLook, pageMoving, otherPage, maybeNewPage } = bundle("lib/auto-snap.ts");
 
 const Q = (dx = 0) => [
   { x: dx, y: 0 },
@@ -132,4 +132,17 @@ test("a look that missed the page never fires, and does not re-arm the same page
   const page = look();
   assert.equal(seq([[3, { page }], [6, { page, missed: true }]]).fires, 0, "the page has gone");
   assert.equal(seq([[12, { page }], [2, { page, missed: true }], [12, { page }]]).fires, 1);
+  assert.equal(seq([[12, { page }], [2, { page, missed: true }], [12, { page: look({ rows: [2, 4, 8, 11] }) }]]).fires, 2, "swapped while unseen");
+});
+
+test("a lookalike left after a hand crossed the page is asked about, not skipped in silence", () => {
+  const page = look(), hand = look({ hand: true });
+  let state = initialAutoSnapState, t = 0;
+  const step = (n, page) => {
+    for (let i = 0; i < n; i++, t += 120) state = autoSnapStep(state, { quad: Q(), now: t, page }).state;
+    return maybeNewPage(state, t);
+  };
+  assert.equal(step(12, page), false, "just taken");
+  assert.equal(step(2, hand), false, "the hand is still there");
+  assert.equal(step(12, page), true);
 });
