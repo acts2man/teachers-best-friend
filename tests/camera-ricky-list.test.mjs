@@ -23,14 +23,20 @@ test("the framing guide: move closer until the page fills the screen, then hold 
   assert.equal(cam.framingGuide(rect(20, 60, 350, 700), 390, 844), "steady", "a page across 74%");
   assert.equal(cam.FILL_FOR_STEADY, 0.45);
   assert.equal(cam.framingGuide(rect(0, 0, 390, 844 * 0.45), 390, 844), "steady", "the boundary is steady");
+  // The photo is what the screen shows, so a page running off it is not ready.
+  assert.equal(cam.framingGuide(rect(-40, 60, 350, 700), 390, 844), "back", "its left side is off the screen");
+  assert.equal(cam.framingGuide(rect(20, -40, 350, 700), 390, 844), "back", "its top is, where the name goes");
+  assert.equal(cam.framingGuide(rect(-10, 60, 410, 700), 390, 844), "steady", "a sliver of margin does not matter");
+  assert.equal(cam.framingGuide(rect(10, 280, 370, 286), 390, 844), "steady", "a sideways worksheet, as close as it goes");
+  assert.equal(cam.framingGuide(rect(250, -45, 370, 480), 844, 390), "back", "phone sideways, top and bottom cut off");
+  assert.equal(cam.framingGuide(rect(280, 8, 290, 375), 844, 390), "steady", "phone sideways, whole page in view");
 });
 
-test("the guide is measured on screen, also for a page too small to outline", () => {
-  assert.match(src, /const far = quad \? null : edge\.findDocumentQuad\(imgData, \{ minAreaFraction: FAR_PAGE_MIN_AREA \}\);/);
-  assert.match(src, /const nextGuide = framingGuide\(\s*onScreen \?\? \(far \? far\.map/);
-  // The outline and auto-snap still use only the usual detection.
+test("the guide is measured on screen, also for a small, far page", () => {
+  assert.match(src, /edge\.findDocumentQuad\(imgData, \{ minAreaFraction: FAR_PAGE_MIN_AREA, near: before\.shown \}\)/);
+  assert.match(src, /const nextGuide = framingGuide\(\s*onScreen,/);
   assert.match(src, /quadRef\.current = quad \? \{ quad, w: dw, h: dh, confident \} : null;/);
-  assert.match(src, /\{guide === "closer" \? "Move closer" : "Hold steady"\}/);
+  assert.match(src, /\{guide === "closer" \? "Move closer" : guide === "back" \? "Move back" : "Hold steady"\}/);
 });
 
 test("Next student is on the right of the shutter, Finished on the left", () => {

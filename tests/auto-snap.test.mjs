@@ -10,7 +10,7 @@ function bundle(path) {
   new Function("module", "exports", r.outputFiles[0].text)(m, m.exports);
   return m.exports;
 }
-const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS } = bundle("lib/auto-snap.ts");
+const { autoSnapStep, initialAutoSnapState, AUTO_SNAP_DEFAULTS, pageLook, pageMoving, otherPage, maybeNewPage } = bundle("lib/auto-snap.ts");
 
 const Q = (dx = 0) => [
   { x: dx, y: 0 },
@@ -87,4 +87,62 @@ test("no page in view never fires", () => {
   const frames = [];
   for (let t = 0; t <= 3000; t += 100) frames.push({ quad: null, now: t });
   assert.equal(run(frames).fires, 0);
+});
+
+// A page as pageLook sees it: `rows` of writing, shifted by dx/dy, a hand, a light.
+const W = 200, H = 260;
+const look = ({ rows = [3, 5, 6, 9, 12], len = 120, dx = 0, dy = 0, hand = false, light = 1 } = {}) => {
+  const g = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const ink = rows.includes(Math.floor((y - dy) / 16)) && (y - dy) % 16 < 1 && x - dx > 20 && x - dx < 20 + len;
+      g[y * W + x] = (hand && x > 90 && x < 140 && y > 100 && y < 170 ? 130 : ink ? 130 : 225) * light;
+    }
+  return pageLook(g, W, H, [{ x: 0, y: 0 }, { x: W - 1, y: 0 }, { x: W - 1, y: H - 1 }, { x: 0, y: H - 1 }]);
+};
+
+test("telling pages apart: a hand is movement, other writing is another page, shake and light are neither", () => {
+  assert.equal(pageMoving(null, look()), false, "the first look");
+  assert.equal(pageMoving(look(), look({ hand: true })), true);
+  assert.equal(pageMoving(look(), look({ rows: [2, 4, 8] })), false, "writing alone is not a hand");
+  for (const same of [{ dx: 1, dy: -1 }, { light: 0.8 }, { light: 1.1, dy: 1 }]) {
+    assert.equal(pageMoving(look(), look(same)), false, JSON.stringify(same));
+    assert.equal(otherPage(look(), look(same)), false, JSON.stringify(same));
+  }
+  assert.equal(otherPage(look(), look({ rows: [2, 4, 8, 11] })), true);
+});
+
+const seq = (parts) => {
+  const frames = [];
+  let t = 0;
+  for (const [n, f] of parts) for (let i = 0; i < n; i++, t += 120) frames.push({ quad: Q(), now: t, ...f });
+  return run(frames);
+};
+
+test("a pile scanned from one spot: the next page is taken, the same one is not taken twice", () => {
+  const one = look(), two = look({ rows: [2, 4, 8, 11] }), hand = look({ hand: true });
+  const pile = seq([[12, { page: one }], [2, { page: hand }], [12, { page: two }]]);
+  assert.equal(pile.fires, 2, "one photo each");
+  assert.ok(pile.fireTimes[1] >= 14 * 120 + AUTO_SNAP_DEFAULTS.holdMs, "after the hand has gone");
+  assert.equal(seq([[12, { page: one }], [2, { page: hand }], [12, { page: look({ dx: 1, dy: 1 }) }]]).fires, 1, "a hand passing over");
+  assert.equal(seq([[12, { page: one }], [12, { page: look({ light: 0.8 }) }]]).fires, 1, "a light going off");
+});
+
+test("a look that missed the page never fires, and does not re-arm the same page", () => {
+  const page = look();
+  assert.equal(seq([[3, { page }], [6, { page, missed: true }]]).fires, 0, "the page has gone");
+  assert.equal(seq([[12, { page }], [2, { page, missed: true }], [12, { page }]]).fires, 1);
+  assert.equal(seq([[12, { page }], [2, { page, missed: true }], [12, { page: look({ rows: [2, 4, 8, 11] }) }]]).fires, 2, "swapped while unseen");
+});
+
+test("a lookalike left after a hand crossed the page is asked about, not skipped in silence", () => {
+  const page = look(), hand = look({ hand: true });
+  let state = initialAutoSnapState, t = 0;
+  const step = (n, page) => {
+    for (let i = 0; i < n; i++, t += 120) state = autoSnapStep(state, { quad: Q(), now: t, page }).state;
+    return maybeNewPage(state, t);
+  };
+  assert.equal(step(12, page), false, "just taken");
+  assert.equal(step(2, hand), false, "the hand is still there");
+  assert.equal(step(12, page), true);
 });
